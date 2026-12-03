@@ -12,7 +12,7 @@ _Living document, updated as decisions are made. Started 2026-12-03._
 
 | # | Topic | Status |
 |---|---|---|
-| 1 | Goals and success criteria | Decided (one open question) |
+| 1 | Goals and success criteria | Decided |
 | 2 | Research agent | Proposal drafted, waiting on answers |
 | 3 | Ideas and approval email | Partly decided |
 | 4 | Content engine | Not started (some inputs captured) |
@@ -57,7 +57,7 @@ From the knowledge base:
 
 So the content engine only needs **two output formats** to cover all three platforms.
 
-**Volume:** 3–5 per day. _Open: does this mean 3–5 ideas generated per day, or 3–5 ideas approved and produced per day?_
+**Volume:** every day the engine proposes **3–5 ideas** (5 is the target; 3 is the minimum on days with little research) and marketing picks **1**, so **one piece of content is produced per day**.
 
 **People:**
 - Builders: Kenneth, with Claude
@@ -120,12 +120,12 @@ So the content engine only needs **two output formats** to cover all three platf
 
 ## 3. Ideas and approval email (partly decided)
 
-- Daily email with 3–5 ideas, each with a one-click "Create this" link.
+- Daily email with 3–5 ideas, each with a one-click "Create this" link. Marketing picks **one**.
 - If none fit, marketing types a suggestion, which triggers a new set of ideas.
 - Each idea shows how it was derived, with source links.
 - Ideas pass the compliance gate before they're sent.
 
-**To discuss:** exactly what an idea contains, the email layout, the email provider, what happens if nobody answers by a cutoff time, and whether marketing can pick several ideas.
+**To discuss:** exactly what an idea contains, the email layout, the email provider, what happens if nobody picks by a cutoff time, and whether ideas that weren't picked are saved for later days.
 
 ## 4. Content engine (not started)
 
@@ -177,7 +177,6 @@ Draft phase order (to be confirmed):
 ## All open questions
 
 **Planning:**
-- [ ] Volume: 3–5 ideas generated per day, or 3–5 approved and produced per day?
 - [ ] Region: confirm US / English; Houston or Texas focus?
 - [ ] Research: also watch competitor mentions and industry news?
 - [ ] Search API budget
