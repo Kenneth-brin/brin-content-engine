@@ -16,6 +16,7 @@ from procrastinate import App, PsycopgConnector
 from procrastinate.testing import InMemoryConnector
 
 from .config import database_url_from_env, procrastinate_conninfo
+from .ideas.flow import process_suggestions
 from .jobs import JOBS, SLOTS
 from .models import utcnow
 from .schedule import run_due
@@ -39,5 +40,11 @@ app = App(connector=_connector())
 def tick(timestamp: int) -> None:
     # The real time, not the tick's scheduled time: a tick that waited in the
     # queue behind a long job must see that its slots' windows may have closed.
-    for run in run_due(get_services(), SLOTS, JOBS, now=utcnow()):
+    services = get_services()
+    for run in run_due(services, SLOTS, JOBS, now=utcnow()):
         log.info("Job %s for %s: %s. %s", run.job, run.run_date, run.status, run.detail or "")
+    try:  # suggestions from the ideas email, checked every tick rather than once a day
+        for line in process_suggestions(services):
+            log.info("Suggestion: %s", line)
+    except Exception:  # a failure here must not stop the next tick
+        log.exception("Processing suggestions failed")

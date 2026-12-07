@@ -186,3 +186,92 @@ class Evidence(Base):
     product_fit: Mapped[int | None] = mapped_column(Integer)  # 0 to 5, from the judge
     judge_reason: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------- ideas and the daily email (Phase 2)
+
+# IdeaBatch.kind
+MORNING = "morning"
+SUGGESTION = "suggestion"
+# IdeaBatch.status
+QUEUED = "queued"  # a suggestion waiting for the worker
+SENT = "sent"
+EMPTY = "empty"  # no idea passed the gate; nothing was emailed
+
+# Idea.status
+PROPOSED = "proposed"
+PICKED = "picked"
+AUTO_PICKED = "auto_picked"
+BANKED = "banked"  # not picked; may be offered again while its evidence is recent
+DROPPED = "dropped"  # failed the compliance gate three times
+
+# Idea.label
+FRESH = "fresh"  # backed by research from the last 30 days
+EVERGREEN = "evergreen"  # from the knowledge base's content angles, no fresh evidence
+
+
+class IdeaBatch(Base):
+    """One email's worth of ideas: the morning set, or a set made from a suggestion."""
+
+    __tablename__ = "idea_batches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    run_date: Mapped[date] = mapped_column(Date, index=True)  # US Central
+    kind: Mapped[str] = mapped_column(String(16))
+    suggestion: Mapped[str | None] = mapped_column(Text)
+    requested_by: Mapped[str | None] = mapped_column(String(320))
+    status: Mapped[str] = mapped_column(String(16))
+    detail: Mapped[str | None] = mapped_column(Text)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Idea(Base):
+    __tablename__ = "ideas"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("idea_batches.id", ondelete="CASCADE"), index=True)
+    rank: Mapped[int] = mapped_column(Integer)  # 1 is the engine's top choice (used at the cutoff)
+    title: Mapped[str] = mapped_column(Text)
+    format: Mapped[str] = mapped_column(String(16))  # reel or image
+    stream: Mapped[str] = mapped_column(String(32))  # PP-01 ... industry-news, competitor, evergreen
+    hook: Mapped[str] = mapped_column(Text)
+    angle: Mapped[str] = mapped_column(Text)
+    cta: Mapped[str] = mapped_column(Text)
+    label: Mapped[str] = mapped_column(String(16))
+    cluster_id: Mapped[int | None] = mapped_column(Integer)
+    evidence_summary: Mapped[str] = mapped_column(Text)
+    sources: Mapped[str] = mapped_column(Text)  # JSON list of {url, site, published, quote, verified}
+    newest_evidence_on: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(16))
+    gate_notes: Mapped[str | None] = mapped_column(Text)  # what the compliance gate said, rewrites included
+    banked_from_id: Mapped[int | None] = mapped_column(Integer)  # offered again from an earlier batch
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DayPick(Base):
+    """The day's chosen idea. run_date is the key, so the first pick wins and any later one fails."""
+
+    __tablename__ = "day_picks"
+
+    run_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    idea_id: Mapped[int] = mapped_column(ForeignKey("ideas.id", ondelete="CASCADE"))
+    picked_by: Mapped[str] = mapped_column(String(320))  # an address, or "the 3 PM cutoff"
+    automatic: Mapped[bool] = mapped_column(Boolean, default=False)
+    picked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class IdeaLink(Base):
+    """A link in an ideas email. Only a digest of the token is stored, never the token."""
+
+    __tablename__ = "idea_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    digest: Mapped[str] = mapped_column(String(64), unique=True)
+    purpose: Mapped[str] = mapped_column(String(16))  # pick or suggest
+    batch_id: Mapped[int] = mapped_column(ForeignKey("idea_batches.id", ondelete="CASCADE"), index=True)
+    idea_id: Mapped[int | None] = mapped_column(ForeignKey("ideas.id", ondelete="CASCADE"))
+    recipient: Mapped[str] = mapped_column(String(320))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

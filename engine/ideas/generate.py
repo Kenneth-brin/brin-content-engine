@@ -1,0 +1,127 @@
+"""Turning research into ideas (PLAN.md, Topic 3).
+
+Themes come from today's research, every option that ran (during the A/B test
+week both), strongest first. Each theme brings up to 5 kept pieces of evidence,
+verified quotes first. Opus writes the ideas and points each at evidence ids;
+the ids are checked against what was actually given, and the evidence trail is
+built from the database, so an idea can only cite what research found.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..knowledge import KnowledgeBase
+from ..llm import OPUS, Claude
+from ..models import (
+    BANKED, EVERGREEN, FRESH, Evidence, EvidenceCluster, Idea, IdeaBatch, ResearchPlan, ResearchRun,
+)
+from . import prompts
+from .gate import Draft, run_gate
+from .trail import build_trail
+
+GENERATE_EFFORT = "high"
+MAX_THEMES = 8
+EVIDENCE_PER_THEME = 5
+RECENT_DAYS = 30
+BANK_DAYS = 14  # a banked idea may be offered again within this many days
+FRESH_DAYS = 30
+
+
+@dataclass
+class Prepared:
+    """An idea that passed the gate, with its trail, ready to save."""
+
+    draft: Draft
+    label: str
+    summary: str
+    sources: str
+    newest: date | None
+    banked_from_id: int | None = None
+
+
+def load_themes(session: Session, today: date) -> tuple[list[dict], dict[int, Evidence]]:
+    """Today's themes, strongest first, and every evidence row they show, by id."""
+    clusters = session.scalars(
+        select(EvidenceCluster).join(ResearchRun).join(ResearchPlan)
+        .where(ResearchPlan.run_date == today).order_by(EvidenceCluster.score.desc()).limit(MAX_THEMES)
+    ).all()
+    themes, shown = [], {}
+    for c in clusters:
+        rows = session.scalars(select(Evidence).where(Evidence.cluster_id == c.id, Evidence.kept.is_(True))).all()
+        rows = sorted(rows, key=lambda e: (not e.quote_verified, -(e.published_on or date.min).toordinal()))[:EVIDENCE_PER_THEME]
+        for e in rows:
+            shown[e.id] = e
+        themes.append({
+            "theme_id": c.id, "stream": c.stream, "title": c.title, "summary": c.summary, "score": float(c.score),
+            "fresh": c.fresh,
+            "evidence": [
+                {"evidence_id": e.id, "site": e.site, "published": e.published_on.isoformat() if e.published_on else None,
+                 "quote": e.quote, "upvotes": e.upvotes, "comments": e.comments}
+                for e in rows
+            ],
+        })
+    return themes, shown
+
+
+def recent_titles(session: Session, today: date) -> list[str]:
+    since = today - timedelta(days=RECENT_DAYS)
+    rows = session.scalars(select(Idea.title).join(IdeaBatch).where(IdeaBatch.run_date >= since).order_by(Idea.id.desc()).limit(60))
+    return list(dict.fromkeys(rows))
+
+
+def draft_ideas(
+    claude: Claude, kb: KnowledgeBase, session: Session, today: date, want: int, suggestion: str | None = None,
+) -> tuple[list[Prepared], list[Draft]]:
+    """Write ideas, run them through the gate and attach their trails. (passed, dropped)."""
+    themes, shown = load_themes(session, today)
+    streams = sorted({t["stream"] for t in themes})
+    answer = claude.structured(
+        step="ideas.suggest" if suggestion else "ideas.generate", model=OPUS, system=prompts.GENERATE_SYSTEM,
+        prompt=prompts.generate_prompt(kb, themes, recent_titles(session, today), want, suggestion),
+        schema=prompts.generate_schema(streams), effort=GENERATE_EFFORT,
+    )
+    theme_ids = {t["theme_id"] for t in themes}
+    drafts = []
+    for raw in answer.get("ideas", [])[: want + 2]:
+        ids = [i for i in dict.fromkeys(raw.get("evidence_ids") or []) if isinstance(i, int) and i in shown]
+        stream = raw.get("stream") if raw.get("stream") in streams else prompts.EVERGREEN_STREAM
+        if not ids:  # nothing real behind it: it is an evergreen idea, whatever the model called it
+            stream = prompts.EVERGREEN_STREAM
+        drafts.append(Draft(
+            title=str(raw.get("title", "")).strip()[:300], format=raw.get("format") if raw.get("format") in prompts.FORMATS else "image",
+            stream=stream, hook=str(raw.get("hook", "")).strip()[:600], angle=str(raw.get("angle", "")).strip()[:1500],
+            cta=str(raw.get("cta", "")).strip()[:300],
+            theme_id=raw.get("theme_id") if raw.get("theme_id") in theme_ids and ids else None, evidence_ids=ids,
+        ))
+    drafts = [d for d in drafts if d.title and d.hook and d.angle]
+    passed, dropped = run_gate(claude, kb, drafts)
+    prepared = []
+    for d in passed[:want]:
+        evidence = [shown[i] for i in d.evidence_ids]
+        summary, sources, newest = build_trail(evidence, today)
+        fresh = bool(evidence) and newest is not None and (today - newest).days <= FRESH_DAYS
+        prepared.append(Prepared(d, FRESH if fresh else EVERGREEN, summary, sources, newest))
+    return prepared, dropped
+
+
+def banked_ideas(session: Session, today: date, limit: int) -> list[Prepared]:
+    """Earlier ideas that were not picked, whose evidence is still recent, not offered again before."""
+    since = today - timedelta(days=BANK_DAYS)
+    reused = select(Idea.banked_from_id).where(Idea.banked_from_id.is_not(None))
+    rows = session.scalars(
+        select(Idea).join(IdeaBatch)
+        .where(Idea.status == BANKED, Idea.label == FRESH, IdeaBatch.run_date >= since, IdeaBatch.run_date < today,
+               Idea.newest_evidence_on >= today - timedelta(days=FRESH_DAYS), Idea.id.not_in(reused))
+        .order_by(Idea.newest_evidence_on.desc(), Idea.rank)
+        .limit(limit)
+    ).all()
+    out = []
+    for idea in rows:
+        draft = Draft(idea.title, idea.format, idea.stream, idea.hook, idea.angle, idea.cta, idea.cluster_id)
+        out.append(Prepared(draft, FRESH, idea.evidence_summary, idea.sources, idea.newest_evidence_on, banked_from_id=idea.id))
+    return out

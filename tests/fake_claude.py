@@ -72,10 +72,12 @@ def items_in_judge_prompt(prompt: str) -> list[dict]:
 
 
 class FakeClient:
-    """plan, judge and gather are callables taking the request kwargs, or lists of responses."""
+    """Each step is a callable taking the request kwargs, or a list of responses:
+    plan, judge and gather (research); generate, review and rewrite (ideas)."""
 
-    def __init__(self, plan=None, judge=None, gather=None):
+    def __init__(self, plan=None, judge=None, gather=None, generate=None, review=None, rewrite=None):
         self.plan, self.judge, self.gather = plan, judge, gather
+        self.generate, self.review, self.rewrite = generate, review, rewrite
         self.calls: list[dict] = []
         self.messages = self
 
@@ -89,10 +91,12 @@ class FakeClient:
         self.calls.append({**kwargs, "messages": list(kwargs.get("messages", []))})
         if "tools" in kwargs:
             return self._next(self.gather, kwargs)
-        schema = kwargs["output_config"]["format"]["schema"]
-        if "queries" in schema["properties"]:
-            return self._next(self.plan, kwargs)
-        return self._next(self.judge, kwargs)
+        props = kwargs["output_config"]["format"]["schema"]["properties"]
+        for key, source in (("queries", self.plan), ("themes", self.judge), ("verdicts", self.review),
+                            ("rewrites", self.rewrite), ("ideas", self.generate)):
+            if key in props:
+                return self._next(source, kwargs)
+        raise AssertionError(f"unexpected structured request: {sorted(props)}")
 
 
 # ---------------------------------------------------------------- ready-made behaviours
@@ -135,3 +139,61 @@ def judge_keep_all(kwargs):
         for s, ids in themes.items()
     ]
     return message([text(json.dumps({"items": decisions, "themes": theme_list}))], model="claude-opus-5-5")
+
+
+# ---------------------------------------------------------------- ideas (Phase 2)
+
+
+def themes_in_generate_prompt(prompt: str) -> list[dict]:
+    block = prompt.split("Research themes, strongest first:\n", 1)[1].split("\n\n", 1)[0]
+    return [] if block.startswith("none today") else json.loads(block)
+
+
+def wanted(prompt: str) -> int:
+    return int(re.search(r"Write (\d+) ideas\.", prompt).group(1))
+
+
+def idea(title, stream="evergreen", evidence_ids=(), theme_id=None, fmt="reel", hook=None, angle=None, cta=None):
+    return {
+        "title": title, "format": fmt, "stream": stream, "theme_id": theme_id, "evidence_ids": list(evidence_ids),
+        "hook": hook or f"Hook for {title}", "angle": angle or f"Angle for {title}. It shows the practice in control.",
+        "cta": cta or "Hear it answer before you decide: try the live demo.",
+    }
+
+
+def generate_from_themes(kwargs):
+    """One idea per theme (with its first two evidence ids), then evergreen ideas up to the number asked for."""
+    prompt = kwargs["messages"][0]["content"]
+    ideas = [idea(f"Idea about {t['title']}", t["stream"], [e["evidence_id"] for e in t["evidence"][:2]], t["theme_id"])
+             for t in themes_in_generate_prompt(prompt)]
+    n = 1
+    while len(ideas) < wanted(prompt):
+        ideas.append(idea(f"Evergreen idea {n}"))
+        n += 1
+    return message([text(json.dumps({"ideas": ideas[: wanted(prompt)]}))], model="claude-opus-5-5")
+
+
+def review_pass_all(kwargs):
+    shown = json.loads(kwargs["messages"][0]["content"].split("Ideas:\n", 1)[1])
+    verdicts = [{"id": i["id"], "passes": True, "problems": []} for i in shown]
+    return message([text(json.dumps({"verdicts": verdicts}))], model="claude-opus-5-5")
+
+
+def review_failing(word):
+    """Fails every idea whose title contains word."""
+
+    def respond(kwargs):
+        shown = json.loads(kwargs["messages"][0]["content"].split("Ideas:\n", 1)[1])
+        verdicts = [{"id": i["id"], "passes": word not in i["title"], "problems": [] if word not in i["title"] else ["Says too much."]}
+                    for i in shown]
+        return message([text(json.dumps({"verdicts": verdicts}))], model="claude-opus-5-5")
+
+    return respond
+
+
+def rewrite_cleanly(kwargs):
+    failed = json.loads(kwargs["messages"][0]["content"].split("each with its problems:\n", 1)[1])
+    rewrites = [{"id": f["id"], "title": f["title"].replace("AI", "Virtual assistant") + " (fixed)",
+                 "hook": "Every missed call, answered.", "angle": "The practice stays in control.", "cta": f["cta"]}
+                for f in failed]
+    return message([text(json.dumps({"rewrites": rewrites}))], model="claude-opus-5-5")

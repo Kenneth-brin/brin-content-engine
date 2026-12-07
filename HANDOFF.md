@@ -87,6 +87,21 @@ migration (the first migration installs its schema at the pinned version).
   - Independent reviews: review 2 (Phase 1) 12 findings, review 3 (whole code,
     fresh clone of the pushed branch) 9 findings. All fixed, each with a test
     that fails on the code as reviewed.
+- Phase 2 (ideas and the daily email) built on branch phase-2-ideas (on top of
+  phase-1-researcher, which is PR #1 with CI green). Off until IDEAS_ENABLED=1.
+  - 08:00 ideas from today's themes (both options during the A/B week), strongest
+    first; each idea cites evidence by id and its trail is built from the database,
+    so it can only cite what research found. Thin days: banked ideas whose evidence
+    is still recent (each reused once, re-checked), then evergreen content angles.
+  - Compliance gate: automatic checks, then Opus review of what passed; failures
+    rewritten up to 3 rounds, then dropped. No verdict is not a pass.
+  - One email per marketing person with personal links (only token digests are
+    stored; links expire at 3 PM). Opening a link only shows a page; the page's
+    button picks. First pick wins (day_picks has one row per day).
+  - Suggestions: up to 3 a day, processed on worker ticks, fenced in the prompt
+    as a request; none after the pick or the cutoff. 12:00 reminder if nothing is
+    picked; 15:00 the latest set's top idea is chosen. Unpicked ideas are banked.
+  - Production (Phase 3) is not built: a pick is saved and nothing is made yet.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and
