@@ -38,7 +38,8 @@ from .. import notices, state
 from ..costs import SpendCapReached
 from ..knowledge import load_knowledge_base
 from ..llm import HAIKU, OPUS, Claude, Truncated
-from ..models import DONE, FAILED, STOPPED, Evidence, EvidenceCluster, ResearchPlan, ResearchRun, utcnow
+from ..models import RUNNING, DONE, FAILED, STOPPED, Evidence, EvidenceCluster, ResearchPlan, ResearchRun, UsageEntry, utcnow
+from ..schedule import STALE_AFTER
 from ..schedule import today as central_today
 from ..services import Services
 from . import prompts
@@ -69,7 +70,10 @@ def run_research(
     with services.sessions() as session:
         if state.is_paused(session):
             return "Research did not run: the engine is paused."
-        already = session.scalar(select(func.count()).select_from(ResearchPlan).where(ResearchPlan.run_date == today))
+        already = session.scalar(
+            select(func.count()).select_from(ResearchRun).join(ResearchPlan)
+            .where(ResearchPlan.run_date == today, ResearchRun.status.in_(_PRODUCED), ResearchRun.gathered_streams != "")
+        )
         if already and not again:
             return f"Already researched today ({today}); research-now --again runs it once more."
         last = _last_researched(session)
@@ -143,6 +147,7 @@ class _Tally:
     items: list[dict] = field(default_factory=list)
     rejected: dict[str, int] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    gathered: list[str] = field(default_factory=list)  # streams really searched
 
     def reject(self, reason: str, count: int = 1) -> None:
         self.rejected[reason] = self.rejected.get(reason, 0) + count
@@ -154,6 +159,9 @@ def _run_option(services: Services, client: Any, job_run_id: int | None, plan_id
     claude = Claude(services, client, run_id=job_run_id)
     ceiling = settings.research_run_max_usd
     with services.sessions() as session:
+        busy = _settle_unfinished(session, option, day.today)
+        if busy:
+            return OptionOutcome(option, STOPPED, f"Option {option}: not run, another run of it is in progress today.")
         earlier = _spent_today(session, option, day.today)
         used_urls = _used_urls(session, option, day.today)
         run = ResearchRun(
@@ -163,6 +171,7 @@ def _run_option(services: Services, client: Any, job_run_id: int | None, plan_id
         session.add(run)
         session.commit()
         run_id = run.id
+    claude.research_run_id = run_id
 
     def day_spend() -> Decimal:
         return earlier + claude.spent
@@ -181,22 +190,27 @@ def _run_option(services: Services, client: Any, job_run_id: int | None, plan_id
             if status == FAILED:
                 raise RuntimeError("; ".join(tally.notes) or "every stream failed")
             if spend_cap:
-                _save_items(services, run_id, tally.items, "Not judged: spend cap.")
+                _save_quietly(services, run_id, tally.items, "Not judged: spend cap.")
             elif day_spend() >= ceiling:
                 status = STOPPED
                 tally.notes.append(f"not judged: today's ${ceiling} ceiling was reached")
-                _save_items(services, run_id, tally.items, "Not judged: the day's ceiling was reached.")
+                _save_quietly(services, run_id, tally.items, "Not judged: the day's ceiling was reached.")
             else:
-                kept = _judge_and_save(services, claude, run_id, option, day, tally.items)
+                kept, judge_stopped = _judge_and_save(
+                    services, claude, run_id, option, day, tally.items, lambda: day_spend() >= ceiling
+                )
+                if judge_stopped:
+                    status = STOPPED
+                    tally.notes.append(f"judge retry not run: today's ${ceiling} ceiling was reached")
     except SpendCapReached as exc:
         status, spend_cap = STOPPED, True
         tally.notes.append(f"spend cap: {exc}")
-        _save_items(services, run_id, tally.items, "Not judged: spend cap.")
+        _save_quietly(services, run_id, tally.items, "Not judged: spend cap.")
     except Exception as exc:  # recorded on the run; the other option still goes ahead
         log.exception("Research option %s failed", option)
         status = FAILED
         tally.notes.append(f"{type(exc).__name__}: {exc}"[:1000])
-        _save_items(services, run_id, tally.items, "Not judged: the option failed.")
+        _save_quietly(services, run_id, tally.items, "Not judged: the option failed.")
 
     with services.sessions() as session:
         run = session.get(ResearchRun, run_id)
@@ -206,6 +220,7 @@ def _run_option(services: Services, client: Any, job_run_id: int | None, plan_id
         run.items_rejected = sum(tally.rejected.values())
         run.items_kept = kept
         run.cost_usd = claude.spent
+        run.gathered_streams = ",".join(tally.gathered)[:200]
         run.finished_at = utcnow()
         rejected_text = ", ".join(f"{n} {reason}" for reason, n in sorted(tally.rejected.items())) or "none"
         run.detail = (f"Rejected: {rejected_text}." + (" " + "; ".join(tally.notes) + "." if tally.notes else ""))[:4000]
@@ -235,6 +250,8 @@ def _gather_streams(claude, option, model, effort, day: _Day, used_urls, gatheri
             prompt=prompts.gather_prompt(stream_queries, day.descriptions, day.today), record_tool=tool,
             streams=set(day.streams), today=day.today, over_budget=gathering_over,
         )
+        if result.requests:
+            tally.gathered.append(stream)
         known = {i["url"] for i in tally.items}
         for item in result.items:
             if item["url"] in used_urls:
@@ -262,20 +279,35 @@ def _gather_streams(claude, option, model, effort, day: _Day, used_urls, gatheri
     return status, False
 
 
+def _save_quietly(services: Services, run_id: int, items: list[dict], reason: str) -> None:
+    """Save evidence from a failure path. A failure here is logged, never raised, so the run's
+    status and cost are always written afterwards."""
+    try:
+        _save_items(services, run_id, items, reason)
+    except Exception:
+        log.exception("Could not save %s evidence items for research run %s", len(items), run_id)
+
+
 def _save_items(services: Services, run_id: int, items: list[dict], reason: str) -> None:
     with services.sessions() as session:
         session.add_all(Evidence(research_run_id=run_id, kept=False, judge_reason=reason, **item) for item in items)
         session.commit()
 
 
-def _judge_and_save(services: Services, claude: Claude, run_id: int, option: str, day: _Day, items: list[dict]) -> int:
+def _judge_and_save(
+    services: Services, claude: Claude, run_id: int, option: str, day: _Day, items: list[dict], over_ceiling
+) -> tuple[int, bool]:
+    """(items kept, stopped at the ceiling)."""
     if not items:
-        return 0
+        return 0, False
     ordered = sorted(items, key=lambda i: i["published_on"] or date.min, reverse=True)
     judged, unjudged = ordered[:MAX_JUDGE_ITEMS], ordered[MAX_JUDGE_ITEMS:]
     try:
         verdict = _judge(claude, option, day, judged)
     except Truncated:  # one retry on half the items, so a long day still gets judged
+        if over_ceiling():  # the cut-off call may itself have crossed the ceiling
+            _save_items(services, run_id, ordered, "Not judged: the day's ceiling was reached.")
+            return 0, True
         half = len(judged) // 2 or 1
         judged, unjudged = judged[:half], judged[half:] + unjudged
         verdict = _judge(claude, option, day, judged)
@@ -314,7 +346,7 @@ def _judge_and_save(services: Services, claude: Claude, run_id: int, option: str
             for m in members:
                 m.cluster_id = cluster.id
         session.commit()
-        return sum(1 for r in rows if r.kept)
+        return sum(1 for r in rows if r.kept), False
 
 
 def _judge(claude: Claude, option: str, day: _Day, items: list[dict]) -> dict:
@@ -355,11 +387,12 @@ _PRODUCED = (DONE, STOPPED)  # a day counts as researched only when an option pr
 
 
 def _last_researched(session) -> dict[str, date]:
+    """The last day each stream was really searched, by any run (a stream the spend cap or an
+    error stopped before its first search does not count)."""
     last: dict[str, date] = {}
     rows = session.execute(
-        select(ResearchPlan.streams, ResearchPlan.run_date).where(
-            ResearchPlan.id.in_(select(ResearchRun.plan_id).where(ResearchRun.status.in_(_PRODUCED)))
-        )
+        select(ResearchRun.gathered_streams, ResearchPlan.run_date).join(ResearchPlan)
+        .where(ResearchRun.gathered_streams != "")
     )
     for streams, run_date in rows:
         for stream in streams.split(","):
@@ -368,12 +401,37 @@ def _last_researched(session) -> dict[str, date]:
     return last
 
 
-def _spent_today(session, option: str, today: date) -> Decimal:
-    total = session.scalar(
-        select(func.coalesce(func.sum(ResearchRun.cost_usd), 0)).join(ResearchPlan)
+def _spent_today(session, option: str, today: date, research_run_id: int | None = None) -> Decimal:
+    """What this option's research cost today, from the cost log: every call is recorded the moment
+    it is made, so a run that crashed half way still counts. research_run_id narrows it to one run."""
+    query = (
+        select(func.coalesce(func.sum(UsageEntry.cost_usd), 0))
+        .join(ResearchRun, UsageEntry.research_run_id == ResearchRun.id).join(ResearchPlan)
         .where(ResearchPlan.run_date == today, ResearchRun.option == option)
     )
-    return Decimal(total or 0)
+    if research_run_id is not None:
+        query = query.where(ResearchRun.id == research_run_id)
+    return Decimal(session.scalar(query) or 0)
+
+
+def _settle_unfinished(session, option: str, today: date) -> bool:
+    """True when another run of this option is still going today. One left 'running' for longer than
+    STALE_AFTER was interrupted (a crash or redeploy): it is closed as failed, with its real cost."""
+    unfinished = session.scalars(
+        select(ResearchRun).join(ResearchPlan)
+        .where(ResearchPlan.run_date == today, ResearchRun.option == option, ResearchRun.status == RUNNING)
+    ).all()
+    busy = False
+    for run in unfinished:
+        started = run.started_at if run.started_at.tzinfo else run.started_at.replace(tzinfo=utcnow().tzinfo)
+        if utcnow() - started < STALE_AFTER:
+            busy = True
+            continue
+        run.status, run.finished_at = FAILED, utcnow()
+        run.cost_usd = _spent_today(session, option, today, run.id)
+        run.detail = ((run.detail or "") + " Interrupted: the run never finished.").strip()
+    session.commit()
+    return busy
 
 
 def _recent_themes(session, today: date) -> list[str]:

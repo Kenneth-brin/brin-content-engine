@@ -104,6 +104,7 @@ class Claude:
         self.client = client
         self.services = services
         self.run_id = run_id
+        self.research_run_id: int | None = None  # set by research, so each call is tagged with its run
         self.spent = Decimal(0)
         self.searches = 0
         self.fetches = 0
@@ -122,7 +123,9 @@ class Claude:
             log.warning("%s: served by %s, which has no price; recorded at %s prices", step, served, model)
             served = model
         with self.services.sessions() as session:
-            entry = costs.record_claude(session, step=step, model=served, usage=usage, run_id=self.run_id)
+            entry = costs.record_claude(
+                session, step=step, model=served, usage=usage, run_id=self.run_id, research_run_id=self.research_run_id
+            )
         self.spent += Decimal(entry.cost_usd)
         self.searches += usage.web_searches
         self.fetches += fetches

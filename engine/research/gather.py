@@ -94,8 +94,9 @@ def scan(content: list[Any], seen: Seen) -> None:
                     seen.page_ages.setdefault(url, _field(item, "page_age"))
         elif kind == "web_fetch_tool_result" and _field(result, "type") == "web_fetch_result":
             if url := normalise_url(_field(result, "url", "")):
-                text = _field(_field(_field(result, "content"), "source"), "data")
-                seen.pages[url] = text if isinstance(text, str) else ""
+                source = _field(_field(result, "content"), "source")
+                text = _field(source, "data") if _field(source, "type") == "text" else None
+                seen.pages[url] = text if isinstance(text, str) else ""  # "" means fetched but not checkable (a PDF)
 
 
 def urls_seen(content: list[Any]) -> set[str]:
@@ -111,6 +112,7 @@ class GatherResult:
     stopped: str | None = None  # why the loop ended early, if it did
     hit_ceiling: bool = False
     error: Exception | None = None  # what ended it, if something failed; items so far are still here
+    requests: int = 0  # answered requests: 0 means the stream was never actually searched
 
     @property
     def rejected_total(self) -> int:
@@ -155,6 +157,7 @@ def gather(
             if container:
                 request["container"] = container  # resumed turns keep the search filter's sandbox
             response = claude.create(step=step, **request)
+            result.requests += 1
             if (box := _field(response, "container")) is not None and _field(box, "id"):
                 container = _field(box, "id")
             content = _field(response, "content", []) or []
@@ -206,8 +209,8 @@ def scrub_handles(text: str) -> str:
     return _HANDLE.sub("[user]", text).strip()
 
 
-_RELATIVE = re.compile(r"^(\d+)\s+(day|week|month|year)s?\s+ago$", re.IGNORECASE)
-_DAYS = {"day": 1, "week": 7, "month": 30, "year": 365}
+_RELATIVE = re.compile(r"^(\d+|an?)\s+(minute|hour|day|week|month|year)s?\s+ago$", re.IGNORECASE)
+_DAYS = {"minute": 0, "hour": 0, "day": 1, "week": 7, "month": 30, "year": 365}
 
 
 def parse_page_age(value: Any, today: date) -> date | None:
@@ -216,8 +219,14 @@ def parse_page_age(value: Any, today: date) -> date | None:
         return None
     text = value.strip()
     if match := _RELATIVE.match(text):
-        return today - timedelta(days=int(match.group(1)) * _DAYS[match.group(2).lower()])
-    for fmt in ("%B %d, %Y", "%b %d, %Y", "%Y-%m-%d"):
+        count = 1 if match.group(1).lower() in ("a", "an") else int(match.group(1))
+        return today - timedelta(days=count * _DAYS[match.group(2).lower()])
+    try:
+        return date.fromisoformat(text[:10])  # also covers ISO date-times such as 2026-12-01T10:00:00Z
+    except ValueError:
+        pass
+    text = re.sub(r"\bSept\b", "Sep", text)
+    for fmt in ("%B %d, %Y", "%b %d, %Y"):
         try:
             return datetime.strptime(text[:20], fmt).date()
         except ValueError:
@@ -225,6 +234,7 @@ def parse_page_age(value: Any, today: date) -> date | None:
     return None
 
 
+_PROFILE = re.compile(r"^https://reddit\.com/(?:u|user)/", re.IGNORECASE)
 _NOT_WORD = re.compile(r"[^0-9a-z]+")
 _ELLIPSIS = re.compile(r"\.\.\.|" + chr(0x2026))
 
@@ -235,19 +245,30 @@ def _plain(text: str) -> str:
 
 def quote_on_page(quote: str, page: str) -> bool:
     """True when every part of the quote (split at ellipses) appears on the page,
-    ignoring case, punctuation and spacing."""
-    plain_page = _plain(page)
+    ignoring case, punctuation and spacing. Short parts must match whole words,
+    so an invented "$40k" between two real sentences is caught."""
+    plain_page = f" {_plain(page)} "
     parts = [_plain(p) for p in _ELLIPSIS.split(quote)]
-    parts = [p for p in parts if len(p) >= MIN_QUOTE_PART] or [_plain(quote)]
-    return all(p and p in plain_page for p in parts)
+    parts = [p for p in parts if p]
+    if not parts:
+        return False
+    for part in parts:
+        needle = part if len(part) >= MIN_QUOTE_PART else f" {part} "
+        if needle not in plain_page:
+            return False
+    return True
 
 
 def _count(rejected: dict[str, int], reason: str) -> None:
     rejected[reason] = rejected.get(reason, 0) + 1
 
 
+MAX_COUNT = 2_147_483_647  # the database column's limit; a bigger "upvote" count is a misread view count
+
+
 def _whole_or_none(value: Any) -> int | None:
-    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+    ok = isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_COUNT
+    return value if ok else None
 
 
 def _check(recorded: list[dict], seen: Seen, streams: set[str], today: date, rejected: dict[str, int]) -> list[dict]:
@@ -262,6 +283,9 @@ def _check(recorded: list[dict], seen: Seen, streams: set[str], today: date, rej
             continue
         if url not in seen.urls:
             _count(rejected, "URL not in its search results")
+            continue
+        if _PROFILE.search(url):
+            _count(rejected, "a person's profile page, not a post")
             continue
         if url in urls:
             _count(rejected, "duplicate")

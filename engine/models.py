@@ -50,6 +50,8 @@ class UsageEntry(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     run_id: Mapped[int | None] = mapped_column(ForeignKey("job_runs.id", ondelete="SET NULL"))
+    # The research run this call belonged to, so a day's spend per option is known even after a crash.
+    research_run_id: Mapped[int | None] = mapped_column(Integer, index=True)
     step: Mapped[str] = mapped_column(String(64))  # e.g. research.gather, ideas, compliance
     provider: Mapped[str] = mapped_column(String(32))  # anthropic, higgsfield, ...
     model: Mapped[str] = mapped_column(String(64))
@@ -132,6 +134,8 @@ class ResearchRun(Base):
     items_found: Mapped[int] = mapped_column(Integer, default=0)
     items_rejected: Mapped[int] = mapped_column(Integer, default=0)  # cited a URL its searches never returned
     items_kept: Mapped[int] = mapped_column(Integer, default=0)
+    # Streams that were really searched (at least one answered request): what rotation counts.
+    gathered_streams: Mapped[str] = mapped_column(String(200), default="")
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), default=Decimal(0))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

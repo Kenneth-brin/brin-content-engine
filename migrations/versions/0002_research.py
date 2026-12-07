@@ -38,6 +38,7 @@ def upgrade() -> None:
         sa.Column("items_found", sa.Integer, nullable=False),
         sa.Column("items_rejected", sa.Integer, nullable=False),
         sa.Column("items_kept", sa.Integer, nullable=False),
+        sa.Column("gathered_streams", sa.String(200), nullable=False),
         sa.Column("cost_usd", sa.Numeric(12, 6), nullable=False),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("finished_at", sa.DateTime(timezone=True)),
@@ -83,9 +84,15 @@ def upgrade() -> None:
     )
     op.create_index("ix_evidence_research_run_id", "evidence", ["research_run_id"])
     op.create_index("ix_evidence_url", "evidence", ["url"])
+    with op.batch_alter_table("usage_entries") as batch:
+        batch.add_column(sa.Column("research_run_id", sa.Integer))
+    op.create_index("ix_usage_entries_research_run_id", "usage_entries", ["research_run_id"])
 
 
 def downgrade() -> None:
+    op.drop_index("ix_usage_entries_research_run_id", table_name="usage_entries")
+    with op.batch_alter_table("usage_entries") as batch:
+        batch.drop_column("research_run_id")
     op.drop_index("ix_evidence_url", table_name="evidence")
     op.drop_index("ix_evidence_research_run_id", table_name="evidence")
     op.drop_table("evidence")

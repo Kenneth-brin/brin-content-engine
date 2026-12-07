@@ -64,21 +64,29 @@ migration (the first migration installs its schema at the pinned version).
 ## Current state
 
 - Phase 0 (foundation) committed (d3e4c23).
-- Phase 1 (researcher) built and verified on 2026-12-07, not committed yet,
-  waiting for Kenneth's go. Research is OFF until RESEARCH_OPTIONS is set.
+- Phase 1 (researcher) built and verified on 2026-12-07, pushed to the
+  phase-1-researcher branch (not merged into main). Research is OFF until
+  RESEARCH_OPTIONS is set.
   - Flow: rotation picks 2 pain points (plus industry news and competitors every
     day); Opus plans up to 12 searches; per option, the gatherer (A: Haiku,
     B: Opus) searches with web_search/web_fetch and reports through the strict
     record_evidence tool; Opus judges and groups evidence into scored themes.
   - Evidence checks in code: URL must come from its own search results; dates
     readable and within 30 days, cross-checked with the search result's date;
-    quotes checked word for word against fetched pages (quote_verified);
-    usernames scrubbed from every field.
-  - Money: monthly cap on every call; RESEARCH_RUN_MAX_USD per option per day
-    (gathering stops at 70% of it, the judge only runs under it); 8 searches
-    per gather conversation; research once a day (research-now --again for more).
-  - Independent review: 12 findings plus smaller items, all fixed, each with a
-    test that fails on the reviewed code.
+    quotes checked word for word against fetched pages, every fragment
+    (quote_verified; PDFs are fetched but cannot be checked, so unverified);
+    usernames scrubbed from every text field; Reddit profile pages refused.
+  - Money: monthly cap on every call; RESEARCH_RUN_MAX_USD per option per day,
+    worked out from the cost log (each call is tagged with its research run,
+    so a crash cannot reset it); gathering stops at 70% of it and the judge,
+    retry included, only runs under it; 8 searches per gather conversation;
+    research once a day (research-now --again for more); a second run of an
+    option that is still going is refused, and one left running for 3 hours
+    is closed as interrupted.
+  - Rotation counts a stream only when it was really searched.
+  - Independent reviews: review 2 (Phase 1) 12 findings, review 3 (whole code,
+    fresh clone of the pushed branch) 9 findings. All fixed, each with a test
+    that fails on the code as reviewed.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and
@@ -102,3 +110,12 @@ migration (the first migration installs its schema at the pinned version).
 - The compliance negation waiver can let a rare phrasing through ("Not only
   answered but booked"). The LLM review in Phase 2 is the second layer.
 - Run compliance checks only on publishable text, never on research quotes.
+- Two runs of the same option started within milliseconds of each other could
+  both pass the in-progress check (no database lock). The scheduler runs one
+  job at a time, so this needs a manual run fired at the very same moment.
+- Evidence links to posts on X, Instagram or Facebook carry the poster's handle
+  in the URL itself. They are kept (a source link is needed); Reddit profile
+  pages are refused. Decide in Phase 2 whether marketing sees such links.
+- The customer-subject waiver in the compliance checks lets "you confirm" and
+  "staff can book" through; a sentence with an unusual subject may still be
+  refused or waived wrongly. The LLM review in Phase 2 is the second layer.

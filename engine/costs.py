@@ -60,11 +60,19 @@ def month_key(now: datetime) -> str:
 
 
 def record_claude(
-    session: Session, *, step: str, model: str, usage: Usage, run_id: int | None = None, now: datetime | None = None
+    session: Session,
+    *,
+    step: str,
+    model: str,
+    usage: Usage,
+    run_id: int | None = None,
+    research_run_id: int | None = None,
+    now: datetime | None = None,
 ) -> UsageEntry:
     now = now or utcnow()
     entry = UsageEntry(
         run_id=run_id,
+        research_run_id=research_run_id,
         step=step,
         provider="anthropic",
         model=model,

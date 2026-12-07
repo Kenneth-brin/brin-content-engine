@@ -25,6 +25,7 @@ _I = re.IGNORECASE
 # Special characters by code point, so no editor or tool can turn them into the
 # characters themselves in this file (the repo bans literal em dashes).
 EM_DASH, BAR, TWO_EM, THREE_EM, EN_DASH = chr(0x2014), chr(0x2015), chr(0x2E3A), chr(0x2E3B), chr(0x2013)
+FIGURE_DASH, MINUS = chr(0x2012), chr(0x2212)
 HYPHENS = "".join(chr(c) for c in (0x2010, 0x2011)) + "-"  # hyphen, non-breaking hyphen, hyphen-minus
 _H = f"[\\s{HYPHENS}]+"  # a space or any hyphen between two words
 _NUM = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a\s+few|few)"
@@ -36,16 +37,21 @@ class Rule:
     pattern: re.Pattern[str]
     message: str
     negatable: bool = False  # waived when a negation word comes just before
+    customer_subject: bool = False  # waived when the customer does it ("you confirm", "staff can book")
 
 
-def _rule(rule_id: str, pattern: str, message: str, flags: int = 0, negatable: bool = False) -> Rule:
-    return Rule(rule_id, re.compile(pattern, flags), message, negatable)
+def _rule(
+    rule_id: str, pattern: str, message: str, flags: int = 0, negatable: bool = False, customer_subject: bool = False
+) -> Rule:
+    return Rule(rule_id, re.compile(pattern, flags), message, negatable, customer_subject)
 
 
 RULES: tuple[Rule, ...] = (
     _rule(
         "em-dash",
-        f"[{EM_DASH}{BAR}{TWO_EM}{THREE_EM}]|-{{2,}}|\\s{EN_DASH}\\s",
+        f"[{EM_DASH}{BAR}{TWO_EM}{THREE_EM}]|-{{2,}}|\\s{EN_DASH}\\s"
+        f"|(?<=\\w)[ \\t]+[-{FIGURE_DASH}{MINUS}][ \\t]+(?=\\w)"  # a spaced hyphen or minus used as a dash
+        f"|(?<=[A-Za-z]){EN_DASH}(?=[A-Za-z])",  # an en dash between words (between numbers it is a range)
         "No em dashes (or stand-ins like -- or a spaced en dash). Use a comma, colon or full stop.",
     ),
     _rule(
@@ -53,7 +59,7 @@ RULES: tuple[Rule, ...] = (
         r"(?<![A-Za-z])(?:[Aa]\.[Ii]\.?|AIs?|Ais?|ais?)(?![a-z])"  # AI, Ai, ai, A.I., AIs (alone or before a capital)
         r"|(?<=[a-z])AI|(?<=[a-z])Ai(?![a-z])"  # GenAI, #MedSpaAI, #medspaAI, medspaAi
         r"|(?<![A-Za-z])AI(?=[a-z])"  # AIpowered, #AIassistant
-        r"|(?i:artificial\s+intelligence)",
+        rf"|(?i:artificial[\s{HYPHENS}]+intelligence)",
         'Never "AI". Say "virtual assistant".',
     ),
     _rule(
@@ -70,6 +76,7 @@ RULES: tuple[Rule, ...] = (
         "It does not book or confirm appointments by itself. It offers a time and holds it; the practice approves.",
         _I,
         negatable=True,
+        customer_subject=True,
     ),
     _rule(
         "24-7-booking",
@@ -87,13 +94,14 @@ RULES: tuple[Rule, ...] = (
     ),
     _rule(
         "hipaa",
-        rf"\bHIPAA[\s{HYPHENS}]*(?:compliant|compliance|certified|approved)\b|\bcompliant\s+with\s+HIPAA\b",
+        rf"\bHIPAA[\s{HYPHENS}]*(?:compliant|compliance|certified|approved|ready|secure|safe)\b"
+        r"|\bcompliant\s+with\s+HIPAA\b",
         'No HIPAA claims ("HIPAA compliant" or similar) until there is approved wording.',
         _I,
     ),
     _rule(
         "guaranteed",
-        r"\bguarantee(?:d|s)?\b(?!\s+nothing)",
+        r"\bguarantee(?:d|s)?\b(?!\s+nothing\b(?!\s+but\b))",  # "guarantees nothing" is fine; "nothing but results" is not
         "No guarantees (revenue, results or otherwise).",
         _I,
         negatable=True,
@@ -107,7 +115,7 @@ RULES: tuple[Rule, ...] = (
     _rule("struck-price", r"~~|<s>|<del>|<strike>", "No struck-through prices."),
     _rule(
         "places-left",
-        rf"\b{_NUM}\s+(?:introductory\s+)?(?:places|spots|seats)\s+(?:are\s+)?(?:left|remaining)\b"
+        rf"\b{_NUM}\s+(?:introductory\s+)?(?:places|spots|seats)\s+(?:are\s+)?(?:left|remaining|remain|available)\b"
         rf"|\bonly\s+{_NUM}\s+(?:introductory\s+)?(?:places|spots|seats)\b",
         "Never give a count of introductory places remaining.",
         _I,
@@ -115,13 +123,30 @@ RULES: tuple[Rule, ...] = (
 )
 
 # Two prices side by side: the introductory and standard prices never appear together.
-_PRICE_79 = re.compile(r"\$\s*79\b")
-_PRICE_99 = re.compile(r"\$\s*99\b")
+_PRICE_79 = re.compile(r"\$\s*79\b|\b79\s*(?:dollars|usd)\b", _I)
+_PRICE_99 = re.compile(r"\$\s*99\b|\b99\s*(?:dollars|usd)\b", _I)
 
 _APOSTROPHE = chr(0x2019)
 _NEGATIONS = {"not", "never", "no", "nothing", "nobody", "none", "without", "cannot"}
 _CLAUSE_END = re.compile(r"[.;:!?,\n]")
 _WORD = re.compile(r"[\w'" + _APOSTROPHE + r"]+")
+
+
+# Who may book or confirm: the customer's own people. "your" is left out on purpose: in
+# "your new assistant books appointments" the product is the subject.
+_CUSTOMER = {"you", "staff", "team", "owner", "owners", "desk", "practice", "practices", "manager",
+             "managers", "coordinator", "coordinators", "receptionist", "receptionists"}
+_HELPERS = {"can", "will", "then", "still", "always", "who", "just", "simply", "only", "also"}
+
+
+def _customer_does_it(text: str, start: int) -> bool:
+    """True when the word just before (or before a helper like 'can') is the customer: 'you confirm',
+    'staff can confirm', 'owners who book'."""
+    clause = _CLAUSE_END.split(text[max(0, start - 80):start])[-1]
+    words = [w.lower() for w in _WORD.findall(clause)]
+    if words and words[-1] in _CUSTOMER:
+        return True
+    return len(words) >= 2 and words[-2] in _CUSTOMER and words[-1] in _HELPERS
 
 
 def _negated(text: str, start: int) -> bool:
@@ -152,6 +177,8 @@ def check_text(text: str) -> list[Violation]:
     for rule in RULES:
         for match in rule.pattern.finditer(text):
             if rule.negatable and _negated(text, match.start()):
+                continue
+            if rule.customer_subject and _customer_does_it(text, match.start()):
                 continue
             found.append((match.start(), Violation(rule.id, rule.message, _excerpt(text, match.start(), match.end()))))
     low, high = _PRICE_79.search(text), _PRICE_99.search(text)
