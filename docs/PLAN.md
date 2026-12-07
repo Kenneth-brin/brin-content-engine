@@ -2,7 +2,7 @@
 
 _Living document, updated as decisions are made. Started 2026-12-03._
 
-**Status:** plan complete; Phase 0 (foundation) built 2026-12-07, see ../HANDOFF.md. **Resume at:** Kenneth's go for Phase 1 (researcher); founder budget figure pending.
+**Status:** plan complete; Phase 0 committed, Phase 1 (researcher) built 2026-12-07, see ../HANDOFF.md. **Resume at:** first live research run and the A/B test week; founder budget figure pending.
 
 **Related docs:**
 - [product-knowledge-base.md](product-knowledge-base.md): source of truth about Brin Front Desk (generated from the product codebase 2026-12-03)

@@ -1,0 +1,314 @@
+"""Gathering: Claude searches the web and records evidence (PLAN.md, Topic 2, steps 2 and 3).
+
+Claude runs web_search and web_fetch on Anthropic's side and reports what it
+found through the strict record_evidence tool. Every recorded item is then
+checked in code:
+  - its URL must have come back from one of this conversation's searches or
+    fetches, so a made-up source can never get through;
+  - its date must be readable ("unknown" is fine) and within 30 days, and the
+    search result's own date (page_age), when there is one, must agree;
+  - when the page was fetched, the quote must appear on it word for word
+    (quote_verified); a quote that is not on the fetched page is refused;
+  - usernames are removed from every text field;
+  - the same page twice counts once.
+
+Limits per conversation: MAX_SEARCHES searches (max_uses is per request, so
+each request gets only what is left), MAX_TURNS requests, and the caller's
+cost ceiling, checked before every request. Whatever was recorded before a
+limit, an error or the spend cap is kept: the error is returned, not raised.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from typing import Any
+from urllib.parse import urlsplit, urlunsplit
+
+from ..llm import DEFAULT_MAX_TOKENS, Claude, Refused, _field
+
+MAX_TURNS = 8  # requests per gather conversation, pause_turn resumes included
+MAX_SEARCHES = 8  # per gather conversation
+MAX_FETCHES = 6  # per gather conversation (a fetch has no fee, only tokens)
+MAX_FETCH_TOKENS = 6000  # a fetched page is cut to about this many tokens
+MAX_DAYS_OLD = 30
+MAX_QUOTE = 500
+MAX_URL = 1000  # bytes; longer URLs are refused (Postgres index entries are limited to about 2,700 bytes)
+MIN_QUOTE_PART = 12  # quote fragments shorter than this are not checked on their own
+
+CEILING = "the run's cost ceiling was reached"
+
+
+def web_tools(searches_left: int = MAX_SEARCHES, fetches_left: int = MAX_FETCHES) -> list[dict]:
+    """max_uses applies to one request, so each request gets only what this conversation has left.
+    A tool must allow at least one use, so fetches never go below one (fetches cost tokens only)."""
+    return [
+        {
+            "type": "web_search_20260318",
+            "name": "web_search",
+            "max_uses": max(1, searches_left),
+            "user_location": {"type": "approximate", "country": "US"},
+        },
+        {"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": max(1, fetches_left), "max_content_tokens": MAX_FETCH_TOKENS},
+    ]
+
+
+def normalise_url(url: str) -> str | None:
+    """One spelling per page, so a recorded URL matches the search result it came from."""
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ("http", "https") or not parts.netloc:
+        return None
+    host = parts.netloc.lower()
+    for prefix in ("www.", "old.", "m."):
+        if host.startswith(prefix):
+            host = host[len(prefix):]
+            break
+    path = parts.path.rstrip("/") or "/"
+    return urlunsplit(("https", host, path, parts.query, ""))
+
+
+@dataclass
+class Seen:
+    """What this conversation's searches and fetches actually returned."""
+
+    page_ages: dict[str, str | None] = field(default_factory=dict)  # url -> the search result's page_age
+    pages: dict[str, str] = field(default_factory=dict)  # url -> fetched text
+
+    @property
+    def urls(self) -> set[str]:
+        return set(self.page_ages) | set(self.pages)
+
+
+def scan(content: list[Any], seen: Seen) -> None:
+    for block in content or []:
+        kind = _field(block, "type")
+        result = _field(block, "content")
+        if kind == "web_search_tool_result" and isinstance(result, list):
+            for item in result:
+                if _field(item, "type") == "web_search_result" and (url := normalise_url(_field(item, "url", ""))):
+                    seen.page_ages.setdefault(url, _field(item, "page_age"))
+        elif kind == "web_fetch_tool_result" and _field(result, "type") == "web_fetch_result":
+            if url := normalise_url(_field(result, "url", "")):
+                text = _field(_field(_field(result, "content"), "source"), "data")
+                seen.pages[url] = text if isinstance(text, str) else ""
+
+
+def urls_seen(content: list[Any]) -> set[str]:
+    seen = Seen()
+    scan(content, seen)
+    return seen.urls
+
+
+@dataclass
+class GatherResult:
+    items: list[dict] = field(default_factory=list)  # checked and cleaned
+    rejected: dict[str, int] = field(default_factory=dict)  # reason -> count
+    stopped: str | None = None  # why the loop ended early, if it did
+    hit_ceiling: bool = False
+    error: Exception | None = None  # what ended it, if something failed; items so far are still here
+
+    @property
+    def rejected_total(self) -> int:
+        return sum(self.rejected.values())
+
+
+def gather(
+    claude: Claude,
+    *,
+    step: str,
+    model: str,
+    effort: str,
+    system: str,
+    prompt: str,
+    record_tool: dict,
+    streams: set[str],
+    today: date,
+    over_budget: Callable[[], bool],
+) -> GatherResult:
+    messages: list[dict] = [{"role": "user", "content": prompt}]
+    container: str | None = None
+    seen = Seen()
+    recorded: list[dict] = []
+    result = GatherResult()
+    searches_at_start, fetches_at_start = claude.searches, claude.fetches
+
+    try:
+        for _turn in range(MAX_TURNS):
+            if over_budget():
+                result.stopped, result.hit_ceiling = CEILING, True
+                break
+            searches_left = MAX_SEARCHES - (claude.searches - searches_at_start)
+            if searches_left <= 0:
+                result.stopped = f"the {MAX_SEARCHES}-search limit was reached"
+                break
+            fetches_left = MAX_FETCHES - (claude.fetches - fetches_at_start)
+            request: dict[str, Any] = dict(
+                model=model, max_tokens=DEFAULT_MAX_TOKENS, system=system, messages=messages,
+                tools=[*web_tools(searches_left, fetches_left), record_tool], output_config={"effort": effort},
+                cache_control={"type": "ephemeral"},  # the conversation grows each turn: re-read it from cache
+            )
+            if container:
+                request["container"] = container  # resumed turns keep the search filter's sandbox
+            response = claude.create(step=step, **request)
+            if (box := _field(response, "container")) is not None and _field(box, "id"):
+                container = _field(box, "id")
+            content = _field(response, "content", []) or []
+            scan(content, seen)
+            reason = _field(response, "stop_reason")
+            if reason == "refusal":
+                raise Refused(f"{step}: Claude declined.")
+            messages.append({"role": "assistant", "content": content})
+
+            tool_results = []
+            for block in content:
+                if _field(block, "type") == "tool_use" and _field(block, "name") == "record_evidence":
+                    items = (_field(block, "input", {}) or {}).get("items", [])
+                    recorded.extend(item for item in items if isinstance(item, dict))
+                    tool_results.append({
+                        "type": "tool_result",
+                        "tool_use_id": _field(block, "id"),
+                        "content": f"Recorded {len(items)}. Keep searching, or reply with one short line when you are done.",
+                    })
+            if tool_results:  # every record_evidence call needs its result before anything else
+                messages.append({"role": "user", "content": tool_results})
+                continue
+            if reason == "pause_turn":
+                continue  # resend as is: the server resumes its own search loop
+            if reason == "max_tokens":
+                result.stopped = "an answer was cut off at max_tokens"
+            break
+        else:
+            result.stopped = f"the {MAX_TURNS}-turn limit was reached"
+    except Exception as exc:  # the spend cap, a refusal, an API error: keep what was recorded
+        result.error = exc
+
+    result.items = _check(recorded, seen, streams, today, result.rejected)
+    return result
+
+
+# ---------------------------------------------------------------- checking what was recorded
+
+_HANDLE = re.compile(
+    r"(?:https?://)?(?:www\.|old\.)?reddit\.com/u(?:ser)?/[a-z0-9_-]+/?"  # profile links
+    r"|(?<![\w/])/?u/[a-z0-9_-]{2,}"  # u/name and /u/name
+    r"|(?<![\w/])@[a-z0-9_.]{2,}",  # @handle (an email address is left alone)
+    re.IGNORECASE,
+)
+
+
+def scrub_handles(text: str) -> str:
+    """No usernames are kept: Reddit names, profile links and @handles become [user]."""
+    return _HANDLE.sub("[user]", text).strip()
+
+
+_RELATIVE = re.compile(r"^(\d+)\s+(day|week|month|year)s?\s+ago$", re.IGNORECASE)
+_DAYS = {"day": 1, "week": 7, "month": 30, "year": 365}
+
+
+def parse_page_age(value: Any, today: date) -> date | None:
+    """A search result's page_age ("April 30, 2025", "3 days ago", "2025-04-30") as a date, if readable."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    if match := _RELATIVE.match(text):
+        return today - timedelta(days=int(match.group(1)) * _DAYS[match.group(2).lower()])
+    for fmt in ("%B %d, %Y", "%b %d, %Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(text[:20], fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+_NOT_WORD = re.compile(r"[^0-9a-z]+")
+_ELLIPSIS = re.compile(r"\.\.\.|" + chr(0x2026))
+
+
+def _plain(text: str) -> str:
+    return " ".join(_NOT_WORD.sub(" ", text.lower()).split())
+
+
+def quote_on_page(quote: str, page: str) -> bool:
+    """True when every part of the quote (split at ellipses) appears on the page,
+    ignoring case, punctuation and spacing."""
+    plain_page = _plain(page)
+    parts = [_plain(p) for p in _ELLIPSIS.split(quote)]
+    parts = [p for p in parts if len(p) >= MIN_QUOTE_PART] or [_plain(quote)]
+    return all(p and p in plain_page for p in parts)
+
+
+def _count(rejected: dict[str, int], reason: str) -> None:
+    rejected[reason] = rejected.get(reason, 0) + 1
+
+
+def _whole_or_none(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _check(recorded: list[dict], seen: Seen, streams: set[str], today: date, rejected: dict[str, int]) -> list[dict]:
+    kept: list[dict] = []
+    urls: set[str] = set()
+    oldest = today - timedelta(days=MAX_DAYS_OLD)
+    latest = today + timedelta(days=1)  # a day's leeway: a post can carry tomorrow's date in another time zone
+    for item in recorded:
+        url = normalise_url(str(item.get("url", "")))
+        if url is None or len(url.encode("utf-8")) > MAX_URL:  # bytes: the database index has a byte limit
+            _count(rejected, "bad URL")
+            continue
+        if url not in seen.urls:
+            _count(rejected, "URL not in its search results")
+            continue
+        if url in urls:
+            _count(rejected, "duplicate")
+            continue
+        raw_quote = " ".join(str(item.get("quote", "")).split())
+        if not raw_quote:
+            _count(rejected, "no quote")
+            continue
+        if item.get("stream") not in streams:
+            _count(rejected, "unknown stream")
+            continue
+        claimed = str(item.get("published", "")).strip()
+        published = None
+        if claimed and claimed.lower() != "unknown":
+            try:
+                published = date.fromisoformat(claimed[:10])
+            except ValueError:
+                _count(rejected, "unreadable date")
+                continue
+        if published is not None and published > latest:
+            published = None  # a future date is a misreading, not a date
+        listed = parse_page_age(seen.page_ages.get(url), today)
+        if listed is not None and listed > latest:
+            listed = None
+        if (published is not None and published < oldest) or (listed is not None and listed < oldest):
+            _count(rejected, "older than 30 days")
+            continue
+        if published is None:
+            published = listed  # the search result's own date, when the post's is unknown
+        verified = False
+        if url in seen.pages and seen.pages[url]:
+            if not quote_on_page(raw_quote, seen.pages[url]):
+                _count(rejected, "quote not on the fetched page")
+                continue
+            verified = True
+        urls.add(url)
+        kept.append({
+            "url": url,
+            "stream": item["stream"],
+            "source_type": str(item.get("source_type") or "other")[:32],
+            "site": scrub_handles(str(item.get("site") or urlsplit(url).netloc))[:200],
+            "title": scrub_handles(str(item.get("title") or ""))[:500],
+            "quote": scrub_handles(raw_quote)[:MAX_QUOTE],
+            "quote_verified": verified,
+            "published_on": published,
+            "upvotes": _whole_or_none(item.get("upvotes")),
+            "comments": _whole_or_none(item.get("comments")),
+            "why_relevant": scrub_handles(str(item.get("why_relevant") or ""))[:1000],
+        })
+    return kept

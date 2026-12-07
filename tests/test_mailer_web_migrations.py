@@ -118,7 +118,8 @@ def test_migrations_up_and_down_on_sqlite(tmp_path):
     config.attributes["database_url"] = url
     command.upgrade(config, "head")
     tables = set(inspect(create_engine(url)).get_table_names())
-    assert {"job_runs", "usage_entries", "notices", "engine_state"} <= tables
+    assert {"job_runs", "usage_entries", "notices", "engine_state", "research_plans", "research_runs", "evidence",
+            "evidence_clusters"} <= tables
     command.downgrade(config, "base")
     assert set(inspect(create_engine(url)).get_table_names()) <= {"alembic_version"}
 

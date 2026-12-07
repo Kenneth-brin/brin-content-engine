@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -93,3 +93,92 @@ class EngineState(Base):
     value: Mapped[str] = mapped_column(String(200))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(200))
+
+
+# ---------------------------------------------------------------- research (Phase 1)
+
+# ResearchRun.status
+STOPPED = "stopped"  # ended early on purpose (the run's cost ceiling or the spend cap)
+
+
+class ResearchPlan(Base):
+    """What to research on one day: the pain points picked by rotation and the
+    searches the planner wrote. Shared by option A and option B on test days."""
+
+    __tablename__ = "research_plans"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    job_run_id: Mapped[int | None] = mapped_column(ForeignKey("job_runs.id", ondelete="SET NULL"))
+    run_date: Mapped[date] = mapped_column(Date, index=True)
+    streams: Mapped[str] = mapped_column(String(200))  # "PP-01,PP-04,industry-news,competitor"
+    queries: Mapped[str] = mapped_column(Text)  # JSON list of {stream, query, intent}
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ResearchRun(Base):
+    """One option's research for one plan: gathering then judging."""
+
+    __tablename__ = "research_runs"
+    __table_args__ = (UniqueConstraint("plan_id", "option", name="uq_research_runs_plan_option"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("research_plans.id", ondelete="CASCADE"))
+    option: Mapped[str] = mapped_column(String(1))  # "A" or "B"
+    gatherer_model: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default=RUNNING)
+    detail: Mapped[str | None] = mapped_column(Text)
+    searches: Mapped[int] = mapped_column(Integer, default=0)
+    fetches: Mapped[int] = mapped_column(Integer, default=0)
+    items_found: Mapped[int] = mapped_column(Integer, default=0)
+    items_rejected: Mapped[int] = mapped_column(Integer, default=0)  # cited a URL its searches never returned
+    items_kept: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), default=Decimal(0))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class EvidenceCluster(Base):
+    """A theme: several posts about the same pain, scored for the ideas step."""
+
+    __tablename__ = "evidence_clusters"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    research_run_id: Mapped[int] = mapped_column(ForeignKey("research_runs.id", ondelete="CASCADE"), index=True)
+    stream: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(Text)  # in the customer's words
+    summary: Mapped[str] = mapped_column(Text)
+    evidence_count: Mapped[int] = mapped_column(Integer)
+    newest_on: Mapped[date | None] = mapped_column(Date)
+    similar_to_recent: Mapped[bool] = mapped_column(Boolean, default=False)
+    fresh: Mapped[bool] = mapped_column(Boolean, default=False)  # backed by evidence from the last 30 days
+    score: Mapped[Decimal] = mapped_column(Numeric(6, 4))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Evidence(Base):
+    """One real post or page, with the quote that shows the pain. No author
+    names or usernames are kept."""
+
+    __tablename__ = "evidence"
+    __table_args__ = (UniqueConstraint("research_run_id", "url", name="uq_evidence_run_url"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    research_run_id: Mapped[int] = mapped_column(ForeignKey("research_runs.id", ondelete="CASCADE"), index=True)
+    cluster_id: Mapped[int | None] = mapped_column(ForeignKey("evidence_clusters.id", ondelete="SET NULL"))
+    stream: Mapped[str] = mapped_column(String(32))  # PP-01 ... or industry-news / competitor
+    url: Mapped[str] = mapped_column(Text, index=True)
+    site: Mapped[str] = mapped_column(String(200))
+    source_type: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(Text)
+    quote: Mapped[str] = mapped_column(Text)
+    # True when the page was fetched and the quote was found on it word for word.
+    quote_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    published_on: Mapped[date | None] = mapped_column(Date)
+    upvotes: Mapped[int | None] = mapped_column(Integer)
+    comments: Mapped[int | None] = mapped_column(Integer)
+    why_relevant: Mapped[str] = mapped_column(Text)
+    kept: Mapped[bool] = mapped_column(Boolean, default=False)
+    relevance: Mapped[int | None] = mapped_column(Integer)  # 0 to 5, from the judge
+    product_fit: Mapped[int | None] = mapped_column(Integer)  # 0 to 5, from the judge
+    judge_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

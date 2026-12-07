@@ -24,6 +24,10 @@ DAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 # A cap above this is a typo, not a budget (the plan's cap is $150).
 MAX_SPEND_CAP_USD = Decimal("10000")
+
+# Research gatherer options (PLAN.md, Topic 5): A = Haiku gathers, B = Opus does everything.
+RESEARCH_OPTION_NAMES = ("A", "B")
+DEFAULT_RESEARCH_RUN_MAX_USD = Decimal("3")
 DEFAULT_RUN_DAYS = "mon,tue,wed,thu,fri"
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -76,6 +80,24 @@ def _money(env: dict, name: str) -> Decimal | None:
     return amount
 
 
+def _research_options(value: str | None) -> tuple[str, ...]:
+    """'A,B' into ('A', 'B'). Empty means research is off."""
+    names = [part.strip().upper() for part in (value or "").split(",") if part.strip()]
+    unknown = sorted(set(names) - set(RESEARCH_OPTION_NAMES))
+    if unknown:
+        raise SettingsError("RESEARCH_OPTIONS can only name A and/or B (unknown: " + ", ".join(unknown) + ")")
+    return tuple(name for name in RESEARCH_OPTION_NAMES if name in names)
+
+
+def _whole(env: dict, name: str, default: int, highest: int) -> int:
+    raw = (env.get(name) or "").strip()
+    if not raw:
+        return default
+    if not raw.isdigit() or not 1 <= int(raw) <= highest:
+        raise SettingsError(f"{name} must be a whole number from 1 to {highest}")
+    return int(raw)
+
+
 def normalise_database_url(url: str) -> str:
     """Supabase and Railway hand out postgres:// or postgresql:// URLs;
     SQLAlchemy with psycopg 3 wants postgresql+psycopg://."""
@@ -114,6 +136,11 @@ class Settings:
     monthly_spend_cap_usd: Decimal | None
     run_days: frozenset[int] = field(default_factory=lambda: _run_days(None))
     knowledge_base_path: Path = DEFAULT_KNOWLEDGE_BASE
+    # Research. Empty options: research is off, no paid call is made.
+    research_options: tuple[str, ...] = ()
+    research_pain_points_per_day: int = 2
+    # The most one option's research may cost in a day; gathering stops there.
+    research_run_max_usd: Decimal = DEFAULT_RESEARCH_RUN_MAX_USD
 
     @property
     def alert_recipients(self) -> list[str]:
@@ -139,6 +166,9 @@ class Settings:
             monthly_spend_cap_usd=_money(env, "MONTHLY_SPEND_CAP_USD"),
             run_days=_run_days(env.get("RUN_DAYS")),
             knowledge_base_path=Path(env.get("KNOWLEDGE_BASE_PATH") or DEFAULT_KNOWLEDGE_BASE),
+            research_options=_research_options(env.get("RESEARCH_OPTIONS")),
+            research_pain_points_per_day=_whole(env, "RESEARCH_PAIN_POINTS_PER_DAY", 2, 5),
+            research_run_max_usd=_money(env, "RESEARCH_RUN_MAX_USD") or DEFAULT_RESEARCH_RUN_MAX_USD,
         )
         cap = settings.monthly_spend_cap_usd
         if cap is not None and cap > MAX_SPEND_CAP_USD:
@@ -147,6 +177,8 @@ class Settings:
             missing = [name for name in REQUIRED_FOR_JOBS if not env.get(name)]
             if missing:
                 raise SettingsError("RUN_JOBS=1 needs these settings: " + ", ".join(missing))
+        if settings.run_jobs and settings.research_options and not env.get("ANTHROPIC_API_KEY"):
+            raise SettingsError("RESEARCH_OPTIONS with RUN_JOBS=1 needs ANTHROPIC_API_KEY")
         if mail_backend == "resend" and not settings.resend_api_key:
             raise SettingsError("MAIL_BACKEND=resend needs RESEND_API_KEY")
         if mail_backend == "resend" and "@" not in settings.mail_from:

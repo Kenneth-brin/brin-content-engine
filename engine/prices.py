@@ -16,6 +16,9 @@ from decimal import Decimal
 MILLION = Decimal(1_000_000)
 
 # Claude's web search tool: $10 per 1,000 searches, on top of the tokens its results add.
+# Web fetch has no fee beyond tokens. The code execution behind web search's
+# dynamic filtering is free whenever web search or web fetch is in the request
+# (code execution tool docs, checked 2026-12-07), so nothing else needs logging.
 WEB_SEARCH_USD = Decimal("0.01")
 
 

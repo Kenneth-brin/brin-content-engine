@@ -64,3 +64,17 @@ def test_database_urls():
     assert normalise_database_url("postgresql://u:p@h/d") == "postgresql+psycopg://u:p@h/d"
     assert procrastinate_conninfo("postgresql+psycopg://u:p@h/d") == "postgresql://u:p@h/d"
     assert procrastinate_conninfo("sqlite:///engine.db") is None
+
+
+def test_check_settings_command_stops_on_bad_settings(monkeypatch, capsys):
+    """start.sh runs this first, so a misconfigured service stops at once with a plain message."""
+    from engine.__main__ import main
+
+    for name in ("RUN_JOBS", "RESEARCH_OPTIONS", "ANTHROPIC_API_KEY", "MAIL_BACKEND"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("RUN_JOBS", "1")
+    assert main(["check-settings"]) == 1
+    assert "RUN_JOBS=1 needs these settings" in capsys.readouterr().err
+    monkeypatch.delenv("RUN_JOBS")
+    assert main(["check-settings"]) == 0
+    assert "Settings OK" in capsys.readouterr().out

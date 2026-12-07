@@ -63,29 +63,42 @@ migration (the first migration installs its schema at the pinned version).
 
 ## Current state
 
-- Phase 0 (foundation) built and verified on 2026-12-07, waiting for Kenneth's
-  go before Phase 1. Not committed yet.
-- Built: settings and safety switches, Supabase-ready models and migrations
-  (with Procrastinate's queue), knowledge base loader, automatic compliance
-  checks, cost log and spend cap (80% warning, stop at 100%), one-email-per-
-  incident alerts, Resend/file mailer, scheduler with a free daily heartbeat
-  job, health check, pause switch, Dockerfile, start.sh, railway.json, CI.
-- Not deployed. Kenneth's setup list is in PLAN.md, Topic 8.
-- Reviewed 2026-12-07 by an independent review pass: 14 issues found (13 by the
-  reviewer, 1 more by Claude) and fixed, each with a test that fails when the bug
-  is put back. Highlights: alerts are stored before sending and retried each tick;
-  interrupted runs are failed and alerted; the tick uses the real time; the
-  compliance checks cover hashtag, camel-case and plural forms and allow
-  negated brand-voice lines.
-- Next: Phase 1, the researcher (options A and B side by side for a week).
+- Phase 0 (foundation) committed (d3e4c23).
+- Phase 1 (researcher) built and verified on 2026-12-07, not committed yet,
+  waiting for Kenneth's go. Research is OFF until RESEARCH_OPTIONS is set.
+  - Flow: rotation picks 2 pain points (plus industry news and competitors every
+    day); Opus plans up to 12 searches; per option, the gatherer (A: Haiku,
+    B: Opus) searches with web_search/web_fetch and reports through the strict
+    record_evidence tool; Opus judges and groups evidence into scored themes.
+  - Evidence checks in code: URL must come from its own search results; dates
+    readable and within 30 days, cross-checked with the search result's date;
+    quotes checked word for word against fetched pages (quote_verified);
+    usernames scrubbed from every field.
+  - Money: monthly cap on every call; RESEARCH_RUN_MAX_USD per option per day
+    (gathering stops at 70% of it, the judge only runs under it); 8 searches
+    per gather conversation; research once a day (research-now --again for more).
+  - Independent review: 12 findings plus smaller items, all fixed, each with a
+    test that fails on the reviewed code.
+- Commands: python -m engine research-now [--again], research-report --days 7,
+  check-settings (start.sh runs it first).
+- Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and
+  RESEARCH_OPTIONS=A,B; run research-now once by hand and read the evidence;
+  then the test week, then choose A or B. Phase 2 (ideas and email) after.
 
-## Known gaps for Phase 1
+## Known gaps
 
-- ensure_budget() checks before a call, so the one call that crosses the cap
-  (or two at once) can overshoot it by that call's cost. Phase 1 adds per-run
-  limits (searches, rewrites, tokens per call) from PLAN.md Topic 7 so one call
-  stays small.
+- The call that crosses a ceiling or the monthly cap can overshoot it by that
+  one call's cost (checks happen before each call).
+- A request that times out on our side but completes at Anthropic is billed
+  and not recorded (the SDK retries up to 3 times). Rare; watch the Console
+  bill against the cost log in the first weeks.
+- Haiku's price tier is picked from the request's input tokens, which may add
+  up several server-side search steps; option A's logged cost may be slightly
+  high. Compare against the Console during the test week.
+- Quotes can only be verified when the page was fetched; search-only evidence
+  has quote_verified false. Phase 2 should prefer verified quotes.
+- Server-side refusal fallbacks are off: a declined attempt is not in the
+  top-level usage, so the cost log would undercount. A refusal skips the stream.
 - The compliance negation waiver can let a rare phrasing through ("Not only
   answered but booked"). The LLM review in Phase 2 is the second layer.
-- Run compliance checks only on publishable text (hooks, scripts, captions,
-  on-screen text), never on research quotes, which may legitimately say "booked".
+- Run compliance checks only on publishable text, never on research quotes.

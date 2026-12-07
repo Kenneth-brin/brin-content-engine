@@ -1,7 +1,7 @@
-"""The scheduled jobs and their slots.
+"""The scheduled jobs and their slots (US Central).
 
-Phase 0 has one: a daily heartbeat that proves the scheduler, database,
-knowledge base and spend check all work in production, at no cost.
+  research   06:00 to 07:45  Phase 1: the day's research, ready for the 8 AM ideas email
+  heartbeat  07:00 to 20:00  proves the scheduler, database, knowledge base and spend check work, at no cost
 """
 
 from __future__ import annotations
@@ -27,10 +27,18 @@ def heartbeat(services: Services, run: JobRun) -> str:
     return line
 
 
+def research(services: Services, run: JobRun) -> str:
+    from .research.run import run_research  # the Anthropic SDK loads only when research runs
+
+    return run_research(services, job_run_id=run.id, today=run.run_date)
+
+
 SLOTS: tuple[Slot, ...] = (
+    Slot("research", at=time(6, 0), until=time(7, 45)),
     Slot("heartbeat", at=time(7, 0), until=time(20, 0)),
 )
 
 JOBS: dict[str, JobFunc] = {
+    "research": research,
     "heartbeat": heartbeat,
 }

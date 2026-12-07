@@ -6,6 +6,10 @@
 # restarts the whole service instead of leaving half of it running.
 set -euo pipefail
 
+# 0. Settings first: a missing or wrong setting stops the service here, with a
+#    plain message, instead of failing later on every tick.
+python -m engine check-settings
+
 # 1. The database schema up to date (our tables and Procrastinate's queue).
 alembic upgrade head
 
