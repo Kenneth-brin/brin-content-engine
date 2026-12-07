@@ -1,0 +1,137 @@
+"""A scripted stand-in for the Anthropic client. No network, no cost.
+
+Responses are SimpleNamespace objects shaped like the SDK's (attributes, not
+dicts), so the engine reads them exactly as it reads real ones.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from types import SimpleNamespace as NS
+
+
+def usage(input_tokens=1000, output_tokens=200, searches=0, fetches=0, cache_read=0):
+    return NS(
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cache_read_input_tokens=cache_read,
+        cache_creation_input_tokens=0,
+        cache_creation=NS(ephemeral_5m_input_tokens=0, ephemeral_1h_input_tokens=0),
+        server_tool_use=NS(web_search_requests=searches, web_fetch_requests=fetches),
+    )
+
+
+def text(value: str):
+    return NS(type="text", text=value)
+
+
+def search_results(*urls, page_ages=None):
+    ages = page_ages or {}
+    items = [NS(type="web_search_result", url=u, title="t", page_age=ages.get(u), encrypted_content="x") for u in urls]
+    return NS(type="web_search_tool_result", tool_use_id="srvtoolu_1", content=items)
+
+
+def search_error():
+    error = NS(type="web_search_tool_result_error", error_code="max_uses_exceeded")
+    return NS(type="web_search_tool_result", tool_use_id="srvtoolu_2", content=error)
+
+
+def fetch_result(url, text=None):
+    document = NS(type="document", source=NS(type="text", media_type="text/plain", data=text)) if text is not None else None
+    result = NS(type="web_fetch_result", url=url, retrieved_at="x", content=document)
+    return NS(type="web_fetch_tool_result", tool_use_id="srvtoolu_3", content=result)
+
+
+def record(tool_id, items):
+    return NS(type="tool_use", id=tool_id, name="record_evidence", input={"items": items})
+
+
+def message(content, stop="end_turn", model="claude-haiku-5-5", container=None, **usage_args):
+    return NS(
+        content=content, stop_reason=stop, model=model, stop_details=None,
+        container=NS(id=container) if container else None, usage=usage(**usage_args),
+    )
+
+
+def item(url, stream="PP-01", published="2026-12-14", quote="We miss calls all day while with clients.", **extra):
+    base = dict(
+        url=url, stream=stream, source_type="reddit", site="r/MedSpa", title="Missed calls", quote=quote,
+        published=published, upvotes=12, comments=5, why_relevant="describes missed calls",
+    )
+    base.update(extra)
+    return base
+
+
+def stream_of(prompt: str) -> str:
+    return re.search(r"Searches to run:\n- \[([^\]]+)\]", prompt).group(1)
+
+
+def items_in_judge_prompt(prompt: str) -> list[dict]:
+    return json.loads(prompt.split("Items:\n", 1)[1])
+
+
+class FakeClient:
+    """plan, judge and gather are callables taking the request kwargs, or lists of responses."""
+
+    def __init__(self, plan=None, judge=None, gather=None):
+        self.plan, self.judge, self.gather = plan, judge, gather
+        self.calls: list[dict] = []
+        self.messages = self
+
+    def _next(self, source, kwargs):
+        if callable(source):
+            return source(kwargs)
+        return source.pop(0)
+
+    def create(self, **kwargs):
+        # A snapshot: the engine keeps appending to the same messages list after the call.
+        self.calls.append({**kwargs, "messages": list(kwargs.get("messages", []))})
+        if "tools" in kwargs:
+            return self._next(self.gather, kwargs)
+        schema = kwargs["output_config"]["format"]["schema"]
+        if "queries" in schema["properties"]:
+            return self._next(self.plan, kwargs)
+        return self._next(self.judge, kwargs)
+
+
+# ---------------------------------------------------------------- ready-made behaviours
+
+
+def plan_for_all_streams(kwargs):
+    streams = kwargs["output_config"]["format"]["schema"]["properties"]["queries"]["items"]["properties"]["stream"]["enum"]
+    queries = [{"stream": s, "query": f"{s} complaints med spa", "intent": "find posts"} for s in streams]
+    return message([text(json.dumps({"queries": queries}))], model="claude-opus-5-5")
+
+
+def gather_two_posts_per_stream(prefix=""):
+    """First turn: searches and records two posts for the stream; second turn: done."""
+
+    def respond(kwargs):
+        messages = kwargs["messages"]
+        if len(messages) == 1:
+            stream = stream_of(messages[0]["content"])
+            urls = [f"https://www.reddit.com/r/MedSpa/{prefix}{stream}-{n}/" for n in (1, 2)]
+            return message(
+                [search_results(*urls), record("toolu_1", [item(u, stream=stream) for u in urls])],
+                stop="tool_use", model=kwargs["model"], searches=2,
+            )
+        return message([text("Done.")], model=kwargs["model"])
+
+    return respond
+
+
+def judge_keep_all(kwargs):
+    items = items_in_judge_prompt(kwargs["messages"][0]["content"])
+    decisions = [
+        {"id": i["id"], "keep": True, "stream": i["stream"], "relevance": 4, "product_fit": 4, "reason": "real pain"}
+        for i in items
+    ]
+    themes = {}
+    for i in items:
+        themes.setdefault(i["stream"], []).append(i["id"])
+    theme_list = [
+        {"stream": s, "title": f"Theme for {s}", "summary": "People describe it.", "item_ids": ids, "similar_to_recent": False}
+        for s, ids in themes.items()
+    ]
+    return message([text(json.dumps({"items": decisions, "themes": theme_list}))], model="claude-opus-5-5")

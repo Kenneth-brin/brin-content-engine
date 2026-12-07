@@ -2,7 +2,7 @@
 
 **How to run it:** Paste everything from `PROMPT START` to `PROMPT END` into the coding agent that works in the product's codebase. If Brin has more than one product, run it once in each product's repo.
 
-**What you get:** one Markdown file, `docs/product-knowledge-base.md`, in the product repo. Copy it into the engine repo's `knowledge-base/` folder afterwards.
+**What you get:** one Markdown file, `docs/product-knowledge-base.md`, in the product repo. Copy it into the engine repo as `docs/product-knowledge-base.md` afterwards.
 
 **Your part:** the code can't tell the agent everything, such as who the customers are or which claims marketing is allowed to make. The agent will ask you about those gaps. Answer what you can and say "skip" for the rest; skipped items stay in the file as TODOs.
 
@@ -75,7 +75,7 @@ Work through the codebase before you write anything. Useful places:
 Fill in every section. Write `None` if a section genuinely doesn't apply, and `TODO: <question>` if it's unknown.
 
 ```markdown
-# <Product Name> — Product Knowledge Base
+# <Product Name>: Product Knowledge Base
 
 _Last updated: YYYY-MM-DD · Source: codebase + interview with <name>_
 

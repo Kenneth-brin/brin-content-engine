@@ -1,0 +1,15 @@
+# Only what the image needs. Never secrets, never local data.
+.env
+.env.*
+.git
+.github
+.venv
+.claude
+.pytest_cache
+.ruff_cache
+**/__pycache__
+**/*.pyc
+*.db
+outbox
+tests
+prompts

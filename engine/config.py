@@ -1,0 +1,186 @@
+"""Settings, read from environment variables only.
+
+Values are never logged or printed. Error messages name a missing setting,
+never its value.
+
+Two switches keep a laptop or a test from touching anything real:
+  RUN_JOBS=1         starts the scheduled jobs (research, emails, production).
+  MAIL_BACKEND=resend sends real email. The default, file, writes emails to a
+                     folder and sends nothing.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+# Every schedule and every "today" or "this month" is US Central.
+CENTRAL = ZoneInfo("America/Chicago")
+
+DAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+# A cap above this is a typo, not a budget (the plan's cap is $150).
+MAX_SPEND_CAP_USD = Decimal("10000")
+
+# Research gatherer options (PLAN.md, Topic 5): A = Haiku gathers, B = Opus does everything.
+RESEARCH_OPTION_NAMES = ("A", "B")
+DEFAULT_RESEARCH_RUN_MAX_USD = Decimal("3")
+DEFAULT_RUN_DAYS = "mon,tue,wed,thu,fri"
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_KNOWLEDGE_BASE = ROOT / "docs" / "product-knowledge-base.md"
+
+# Settings the scheduled jobs need before they may run for real.
+REQUIRED_FOR_JOBS = (
+    "DATABASE_URL",
+    "MAIL_FROM",
+    "FOUNDER_EMAIL",
+    "OPS_EMAIL",
+    "MONTHLY_SPEND_CAP_USD",
+)
+
+
+class SettingsError(RuntimeError):
+    pass
+
+
+def _split_addresses(value: str | None) -> list[str]:
+    if not value:
+        return []
+    return [part.strip() for part in value.split(",") if part.strip()]
+
+
+def _run_days(value: str | None) -> frozenset[int]:
+    """'mon,tue,...' into weekday numbers (Monday is 0), as date.weekday() gives them."""
+    names = [part.strip().lower()[:3] for part in (value or DEFAULT_RUN_DAYS).split(",") if part.strip()]
+    unknown = sorted(set(names) - set(DAY_NAMES))
+    if unknown:
+        raise SettingsError("RUN_DAYS can only name: " + ", ".join(DAY_NAMES) + " (unknown: " + ", ".join(unknown) + ")")
+    if not names:
+        raise SettingsError("RUN_DAYS must name at least one day")
+    return frozenset(DAY_NAMES.index(name) for name in names)
+
+
+def _money(env: dict, name: str) -> Decimal | None:
+    raw = (env.get(name) or "").strip().lstrip("$")
+    if not raw:
+        return None
+    try:
+        amount = Decimal(raw)
+    except InvalidOperation:
+        amount = None
+    # Infinity would switch the cap off and NaN cannot be compared: both are refused.
+    if amount is None or not amount.is_finite():
+        raise SettingsError(f"{name} must be an amount in US dollars, for example 150")
+    if amount <= 0:
+        raise SettingsError(f"{name} must be above zero")
+    return amount
+
+
+def _research_options(value: str | None) -> tuple[str, ...]:
+    """'A,B' into ('A', 'B'). Empty means research is off."""
+    names = [part.strip().upper() for part in (value or "").split(",") if part.strip()]
+    unknown = sorted(set(names) - set(RESEARCH_OPTION_NAMES))
+    if unknown:
+        raise SettingsError("RESEARCH_OPTIONS can only name A and/or B (unknown: " + ", ".join(unknown) + ")")
+    return tuple(name for name in RESEARCH_OPTION_NAMES if name in names)
+
+
+def _whole(env: dict, name: str, default: int, highest: int) -> int:
+    raw = (env.get(name) or "").strip()
+    if not raw:
+        return default
+    if not raw.isdigit() or not 1 <= int(raw) <= highest:
+        raise SettingsError(f"{name} must be a whole number from 1 to {highest}")
+    return int(raw)
+
+
+def normalise_database_url(url: str) -> str:
+    """Supabase and Railway hand out postgres:// or postgresql:// URLs;
+    SQLAlchemy with psycopg 3 wants postgresql+psycopg://."""
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
+def database_url_from_env(env: dict | None = None) -> str:
+    env = dict(os.environ if env is None else env)
+    return normalise_database_url(env.get("DATABASE_URL") or "sqlite:///engine.db")
+
+
+def procrastinate_conninfo(database_url: str) -> str | None:
+    """The plain libpq URL Procrastinate wants, or None for SQLite (the queue
+    only runs on Postgres)."""
+    if database_url.startswith("postgresql+psycopg://"):
+        return "postgresql://" + database_url[len("postgresql+psycopg://"):]
+    return None
+
+
+@dataclass
+class Settings:
+    database_url: str
+    run_jobs: bool
+    mail_backend: str
+    mail_from: str
+    resend_api_key: str | None
+    outbox_dir: str
+    founder_emails: list[str]
+    marketing_emails: list[str]
+    # Kenneth, or whoever runs the engine. Alerts go to them and the founder.
+    ops_emails: list[str]
+    monthly_spend_cap_usd: Decimal | None
+    run_days: frozenset[int] = field(default_factory=lambda: _run_days(None))
+    knowledge_base_path: Path = DEFAULT_KNOWLEDGE_BASE
+    # Research. Empty options: research is off, no paid call is made.
+    research_options: tuple[str, ...] = ()
+    research_pain_points_per_day: int = 2
+    # The most one option's research may cost in a day; gathering stops there.
+    research_run_max_usd: Decimal = DEFAULT_RESEARCH_RUN_MAX_USD
+
+    @property
+    def alert_recipients(self) -> list[str]:
+        """Kenneth and the founder, without repeats (decided in PLAN.md, Topic 7)."""
+        return list(dict.fromkeys(self.ops_emails + self.founder_emails))
+
+    @classmethod
+    def from_env(cls, env: dict | None = None) -> "Settings":
+        env = dict(os.environ if env is None else env)
+        mail_backend = (env.get("MAIL_BACKEND") or "file").strip().lower()
+        if mail_backend not in ("file", "resend"):
+            raise SettingsError("MAIL_BACKEND must be file or resend")
+        settings = cls(
+            database_url=database_url_from_env(env),
+            run_jobs=env.get("RUN_JOBS", "") == "1",
+            mail_backend=mail_backend,
+            mail_from=env.get("MAIL_FROM", ""),
+            resend_api_key=env.get("RESEND_API_KEY") or None,
+            outbox_dir=env.get("OUTBOX_DIR") or "outbox",
+            founder_emails=_split_addresses(env.get("FOUNDER_EMAIL")),
+            marketing_emails=_split_addresses(env.get("MARKETING_EMAIL")),
+            ops_emails=_split_addresses(env.get("OPS_EMAIL")),
+            monthly_spend_cap_usd=_money(env, "MONTHLY_SPEND_CAP_USD"),
+            run_days=_run_days(env.get("RUN_DAYS")),
+            knowledge_base_path=Path(env.get("KNOWLEDGE_BASE_PATH") or DEFAULT_KNOWLEDGE_BASE),
+            research_options=_research_options(env.get("RESEARCH_OPTIONS")),
+            research_pain_points_per_day=_whole(env, "RESEARCH_PAIN_POINTS_PER_DAY", 2, 5),
+            research_run_max_usd=_money(env, "RESEARCH_RUN_MAX_USD") or DEFAULT_RESEARCH_RUN_MAX_USD,
+        )
+        cap = settings.monthly_spend_cap_usd
+        if cap is not None and cap > MAX_SPEND_CAP_USD:
+            raise SettingsError(f"MONTHLY_SPEND_CAP_USD looks like a typo: above ${MAX_SPEND_CAP_USD} a month is refused")
+        if settings.run_jobs:
+            missing = [name for name in REQUIRED_FOR_JOBS if not env.get(name)]
+            if missing:
+                raise SettingsError("RUN_JOBS=1 needs these settings: " + ", ".join(missing))
+        if settings.run_jobs and settings.research_options and not env.get("ANTHROPIC_API_KEY"):
+            raise SettingsError("RESEARCH_OPTIONS with RUN_JOBS=1 needs ANTHROPIC_API_KEY")
+        if mail_backend == "resend" and not settings.resend_api_key:
+            raise SettingsError("MAIL_BACKEND=resend needs RESEND_API_KEY")
+        if mail_backend == "resend" and "@" not in settings.mail_from:
+            raise SettingsError("MAIL_BACKEND=resend needs MAIL_FROM, for example Brin Content <content@brinsolutions.com>")
+        return settings
