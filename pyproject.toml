@@ -1,0 +1,9 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 140
+extend-exclude = ["migrations/script.py.mako"]
+
+[tool.ruff.lint]
+# Correctness, not style: pyflakes (F), pycodestyle errors and warnings (E, W)
+# and likely bugs (B). Same set as brin-social-poster.
+select = ["E", "F", "W", "B"]
