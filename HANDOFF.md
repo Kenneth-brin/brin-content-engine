@@ -114,13 +114,14 @@ migration (the first migration installs its schema at the pinned version).
 - Phase 3 (reels and images) in progress on branch phase-3-content (on top of
   phase-2-ideas, PR #2). Off until CONTENT_ENABLED=1 (needs IDEAS_ENABLED=1).
   - Reel template 1, "Three things it will not do" (storyline A, the 9:12 PM caller),
-    in reels/three-things: HyperFrames, 1080x1920, 24.5 s, every word a variable with a
-    length limit. v3 (2026-12-08) is the one for marketing to judge: every answer is a
+    in reels/three-things: HyperFrames, 1080x1920, 28.3 s, every word a variable with a
+    length limit. v4 (2026-12-08) is the one for marketing to judge: every answer is a
     fixed reply the demo line speaks word for word when the caller's words trip that
     refusal gate (the med spa clinical refusal; the ruled-out topic refusal for a
     discount; the demo tenant's own emergency script for skin gone white after filler).
-    v1 and v2 showed lines the demo does not say in those situations. Waiting for
-    marketing to judge it as the quality bar before more templates are built.
+    v1 and v2 showed lines the demo does not say in those situations; v3 showed answers 2
+    and 3 too briefly to read. Waiting for marketing to judge v4 as the quality bar before
+    more templates are built.
   - Structured script (engine/content): each worker tick, today's pick is claimed (a
     piece row, unique per idea, status waiting), even while paused or at the spend cap,
     so midnight cannot lose it; unless paused, each waiting piece is moved to scripting
@@ -143,9 +144,29 @@ migration (the first migration installs its schema at the pinned version).
   - Independent review 5 (the script step): 3 bugs and 7 smaller issues, all fixed
     with tests that fail on the reviewed code; 47 of 48 sabotage checks caught (the
     48th changes nothing, as only today's picks are claimed).
-  - Next steps: render the scripted piece on the worker (Dockerfile needs Node,
-    Chromium and ffmpeg), automatic QA, hand-off to the poster's Drive Inbox, status
-    tracking, reject and regenerate, image templates, weekly summary.
+  - Render and automatic QA (engine/content/render.py), free: each scripted piece is
+    claimed (scripted to rendering, one conditional update), the template is copied to a
+    temporary folder with the day's text written in, `hyperframes check` must show no
+    error and no layout warning the template was not reviewed for, then `hyperframes
+    render` with strict variables, then ffprobe (1080x1920 h264, AAC sound, the template's
+    length, the poster's limits). A crash, a timeout (which stops the CLI and everything it
+    started) or a check that could not start its browser gets one more try; a QA problem
+    fails the piece and its file is deleted. Each attempt writes its own file
+    (piece-N-A.mp4) and every outcome is written only while the piece is still that
+    attempt's, so a late run never undoes a newer one. The CLI gets a minimal environment
+    (no keys, no database address). Failure emails are in plain words for everyone, with
+    the technical output sent to Kenneth alone. A script still not rendered 3 days after
+    its pick is failed, like a waiting one. The video sits in RENDERS_DIR, which is not
+    kept across deploys: the hand-off step must render again when the file is missing.
+  - Independent review 6 (render step): 2 bugs (a relative RENDERS_DIR broke every render
+    outside Docker; a check whose Chrome never started failed the piece instead of
+    retrying) and 7 smaller issues, all fixed with tests; 44 sabotage checks caught.
+  - The image has Node 22, FFmpeg, Chrome's libraries, HyperFrames 0.10.22 (telemetry
+    off) and its Chrome headless shell. CI's image job renders the template inside the
+    image (`python -m engine render-test`). Locally: HYPERFRAMES_CMD="npx --yes
+    hyperframes@0.10.22"; RUN_RENDER_TESTS=1 runs a real render in pytest.
+  - Next steps: hand-off to the poster's Drive Inbox (post.txt, the poster's checks),
+    status tracking, reject and regenerate, image templates, weekly summary.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and
@@ -158,6 +179,12 @@ migration (the first migration installs its schema at the pinned version).
   catalog; confirm its licence allows commercial posting before the first post.
 - The Instagram bio link must carry its own UTM tag (utm_source=instagram); that is
   set by marketing in the Instagram profile, not by the engine.
+- The image installs hyperframes@0.10.22 exactly, but its own dependencies (puppeteer-core
+  and others) follow their ranges, so two image builds can differ slightly. CI renders inside
+  every image built, which catches a breaking change; pin with a lockfile if one ever bites.
+- Render memory on Railway: each render uses RENDER_WORKERS Chrome processes (default 2,
+  about 256 MB each) beside the web process and the worker. Watch the first renders' memory;
+  lower RENDER_WORKERS to 1 if the service restarts.
 - The reel's question check uses trigger phrases from the product's vocabulary, not
   the product's full matcher (which stems words and has exceptions): it is strict on
   purpose, and the LLM review is the second layer. If brinfd changes a gate's words

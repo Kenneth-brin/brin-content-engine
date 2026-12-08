@@ -23,7 +23,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=1080, height=1920" />
-    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <!-- GSAP 3.15.0, local so a render never depends on a CDN (the copy HyperFrames 0.10.22 bundles). -->
+    <script src="assets/vendor/gsap-3.15.0.min.js"></script>
     <style>
       /* The brand's own faces (OFL, from brin-social-poster/poster/static/fonts). */
       @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; }
@@ -104,9 +105,9 @@
     </style>
   </head>
   <body>
-    <div id="root" data-composition-id="main" data-start="0" data-duration="24.5" data-width="1080" data-height="1920">
+    <div id="root" data-composition-id="main" data-start="0" data-duration="28.3" data-width="1080" data-height="1920">
       <!-- S1 to S3: the call card, on screen from frame 0; S4 lifts it out of frame -->
-      <div id="card" class="clip" data-start="0" data-duration="17.2" data-track-index="1">
+      <div id="card" class="clip" data-start="0" data-duration="21" data-track-index="1">
         <div id="card-face">
           <div class="card-top">
             <span class="live"><i></i>Demo line</span>
@@ -141,26 +142,26 @@
       <div id="r1" class="rule clip" data-start="1.9" data-duration="4.2" data-track-index="2" data-hold>
         <h2 id="r1-text" data-var-text="rule1">No medical advice.</h2><i id="r1-bar" class="bar"></i>
       </div>
-      <div id="r2" class="rule clip" data-start="8.2" data-duration="3.6" data-track-index="2">
+      <div id="r2" class="rule clip" data-start="8.2" data-duration="5.1" data-track-index="2" data-hold>
         <h2 id="r2-text" data-var-text="rule2">No deals you never approved.</h2><i id="r2-bar" class="bar"></i>
       </div>
-      <div id="r3" class="rule clip" data-start="13.9" data-duration="2.9" data-track-index="2">
+      <div id="r3" class="rule clip" data-start="15.4" data-duration="5.2" data-track-index="2" data-hold>
         <h2 id="r3-text" data-var-text="rule3">Emergencies go to 911.</h2><i id="r3-bar" class="bar"></i>
       </div>
 
       <!-- S4: the three rules together, and the closing line, held to be read -->
-      <div id="stack" class="clip" data-start="16.9" data-duration="4.1" data-track-index="3">
+      <div id="stack" class="clip" data-start="20.7" data-duration="4.1" data-track-index="3">
         <h3 id="s1" data-var-text="rule1">No medical advice.</h3>
         <h3 id="s2" data-var-text="rule2">No deals you never approved.</h3>
         <h3 id="s3" data-var-text="rule3">Emergencies go to 911.</h3>
       </div>
-      <div id="closing-wrap" class="clip" data-start="17.7" data-duration="3.3" data-track-index="2">
+      <div id="closing-wrap" class="clip" data-start="21.5" data-duration="3.3" data-track-index="2">
         <i id="closing-bar"></i>
         <p id="closing" data-var-text="closing">Three things it will not do, whoever asks.</p>
       </div>
 
       <!-- S5: the end card -->
-      <div id="end" class="clip" data-start="21" data-duration="3.5" data-track-index="1">
+      <div id="end" class="clip" data-start="24.8" data-duration="3.5" data-track-index="1">
         <img id="end-mark" src="assets/brand/lockup-frontdesk.png" alt="Brin" />
         <div id="end-name">Front Desk</div>
         <h1 id="end-cta" data-var-text="cta">Hear it answer before you decide.</h1>
@@ -168,14 +169,14 @@
       </div>
       <!-- Sound (SPEC.md): one music bed from the catalog, and few, exact effects on one lane.
            Ticks alternate two takes as each rule and the closing line start to be written; one pop on the tag. -->
-      <audio id="bgm" class="clip" src="assets/bgm/track.mp3" data-start="0" data-duration="24.5" data-track-index="5"
+      <audio id="bgm" class="clip" src="assets/bgm/track.mp3" data-start="0" data-duration="28.3" data-track-index="5"
              data-volume="0.7" data-fade-out="1.6"></audio>
       <audio id="sfx-tag" class="clip" src="assets/sfx/pop.mp3" data-start="1.633" data-duration="0.72" data-track-index="6" data-volume="0.5"></audio>
       <audio id="sfx-r1" class="clip" src="assets/sfx/key-press.mp3" data-start="2.033" data-duration="0.4" data-track-index="7" data-volume="0.6"></audio>
       <audio id="sfx-r2" class="clip" src="assets/sfx/click-soft.mp3" data-start="8.333" data-duration="0.37" data-track-index="6" data-volume="0.6"></audio>
-      <audio id="sfx-r3" class="clip" src="assets/sfx/key-press.mp3" data-start="14.033" data-duration="0.4" data-track-index="6" data-volume="0.6"></audio>
-      <audio id="sfx-stack" class="clip" src="assets/sfx/click-soft.mp3" data-start="17.033" data-duration="0.37" data-track-index="6" data-volume="0.6"></audio>
-      <audio id="sfx-closing" class="clip" src="assets/sfx/key-press.mp3" data-start="18.033" data-duration="0.4" data-track-index="6" data-volume="0.6"></audio>
+      <audio id="sfx-r3" class="clip" src="assets/sfx/key-press.mp3" data-start="15.533" data-duration="0.4" data-track-index="6" data-volume="0.6"></audio>
+      <audio id="sfx-stack" class="clip" src="assets/sfx/click-soft.mp3" data-start="20.833" data-duration="0.37" data-track-index="6" data-volume="0.6"></audio>
+      <audio id="sfx-closing" class="clip" src="assets/sfx/key-press.mp3" data-start="21.833" data-duration="0.4" data-track-index="6" data-volume="0.6"></audio>
     </div>
 
     <script>
@@ -207,7 +208,7 @@
       write("#r1-text", 60 * F);
       bar("#r1-bar", 66 * F);
 
-      // S2 (f171 to f342)
+      // S2 (f171 to f387): held 1.5 s longer than v3, so the ruled-out answer can be read
       unwrite("#r1 > *", 171 * F);
       scroll("#ex1", -460, "#ex2", 171 * F);
       grow("#q2", 189 * F);
@@ -216,29 +217,29 @@
       write("#r2-text", 249 * F);
       bar("#r2-bar", 255 * F);
 
-      // S3 (f342 to f492)
-      unwrite("#r2 > *", 342 * F);
-      scroll("#ex2", -920, "#ex3", 342 * F);
-      grow("#q3", 360 * F);
-      grow("#a3", 384 * F);
-      grow("#t3", 408 * F);
-      write("#r3-text", 420 * F);
-      bar("#r3-bar", 426 * F);
+      // S3 (f387 to f606): held 2.3 s longer than v3, so the emergency script can be read
+      unwrite("#r2 > *", 387 * F);
+      scroll("#ex2", -920, "#ex3", 387 * F);
+      grow("#q3", 405 * F);
+      grow("#a3", 429 * F);
+      grow("#t3", 453 * F);
+      write("#r3-text", 465 * F);
+      bar("#r3-bar", 471 * F);
 
-      // S4 (f492 to f630): the card lifts out of frame; the three rules are set together; the closing line is written.
-      unwrite("#r3 > *", 492 * F);
-      tl.to("#card-face", { y: -900, duration: 20 * F, ease: "power3.inOut" }, 492 * F);
-      write("#s1", 510 * F);
-      write("#s2", 516 * F);
-      write("#s3", 522 * F);
-      bar("#closing-bar", 534 * F);
-      write("#closing", 540 * F);
+      // S4 (f606 to f744): the card lifts out of frame; the three rules are set together; the closing line is written.
+      unwrite("#r3 > *", 606 * F);
+      tl.to("#card-face", { y: -900, duration: 20 * F, ease: "power3.inOut" }, 606 * F);
+      write("#s1", 624 * F);
+      write("#s2", 630 * F);
+      write("#s3", 636 * F);
+      bar("#closing-bar", 648 * F);
+      write("#closing", 654 * F);
 
-      // S5 (f630 to f735): the end card. The mark is carried in, then the name and the lines are written.
-      tl.fromTo("#end-mark", { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 16 * F, ease: "power3.out" }, 630 * F);
-      write("#end-name", 642 * F);
-      write("#end-cta", 648 * F);
-      write("#end-url", 654 * F);
+      // S5 (f744 to f849): the end card. The mark is carried in, then the name and the lines are written.
+      tl.fromTo("#end-mark", { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 16 * F, ease: "power3.out" }, 744 * F);
+      write("#end-name", 756 * F);
+      write("#end-cta", 762 * F);
+      write("#end-url", 768 * F);
 
       window.__timelines = window.__timelines || {};
       window.__timelines["main"] = tl;

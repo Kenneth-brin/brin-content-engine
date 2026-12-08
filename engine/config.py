@@ -147,6 +147,11 @@ class Settings:
     public_base_url: str = "http://localhost:8000"
     # Reels and images from the picked idea (Phase 3). Off unless CONTENT_ENABLED=1.
     content_enabled: bool = False
+    # How to run the HyperFrames CLI (the image installs it as "hyperframes"), where renders go,
+    # and how many Chrome processes one render may use.
+    hyperframes_cmd: str = "hyperframes"
+    renders_dir: Path = Path("renders")
+    render_workers: int = 2
 
     @property
     def alert_recipients(self) -> list[str]:
@@ -178,6 +183,9 @@ class Settings:
             ideas_enabled=env.get("IDEAS_ENABLED", "") == "1",
             public_base_url=(env.get("PUBLIC_BASE_URL") or "http://localhost:8000").rstrip("/"),
             content_enabled=env.get("CONTENT_ENABLED", "") == "1",
+            hyperframes_cmd=(env.get("HYPERFRAMES_CMD") or "hyperframes").strip(),
+            renders_dir=Path(env.get("RENDERS_DIR") or "renders"),
+            render_workers=_whole(env, "RENDER_WORKERS", 2, 8),
         )
         cap = settings.monthly_spend_cap_usd
         if cap is not None and cap > MAX_SPEND_CAP_USD:

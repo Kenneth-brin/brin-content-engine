@@ -13,3 +13,9 @@
 outbox
 tests
 prompts
+reels/*/renders
+reels/*/.hyperframes
+reels/*/.thumbnails
+reels/*/.media
+reels/*/node_modules
+renders

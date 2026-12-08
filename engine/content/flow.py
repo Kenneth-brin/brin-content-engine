@@ -1,4 +1,4 @@
-"""From the day's pick to an approved script (PLAN.md, Topic 4).
+"""From the day's pick to a rendered piece (PLAN.md, Topic 4).
 
 Every worker tick, process_picks():
   1. claims today's picked idea: a piece row (one per idea, unique), status
@@ -18,13 +18,20 @@ Anthropic (up to MAX_ATTEMPTS tries). A piece still waiting MAX_WAIT after
 its day, or stuck in scripting STUCK_AFTER after its last paid call (the
 worker stopped mid-run), is failed. no_template and failed tell Kenneth, the
 founder and marketing, so the day is never silently without a post.
+
+Then process_renders() renders each scripted piece (render.py: template fill,
+check, render, probe), free of charge. scripted -> rendering -> rendered. A
+crash or timeout gets one more try (MAX_RENDER_ATTEMPTS); anything the
+automatic QA finds fails the piece, as the same text would fail again.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import tempfile
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -33,11 +40,14 @@ from .. import notices, state
 from ..costs import SpendCapReached
 from ..knowledge import load_knowledge_base
 from ..llm import Claude
-from ..models import FAILED, NO_TEMPLATE, SCRIPTED, SCRIPTING, WAITING, DayPick, Idea, Piece, utcnow
+from ..models import (
+    FAILED, NO_TEMPLATE, RENDERED, RENDERING, SCRIPTED, SCRIPTING, WAITING, DayPick, Idea, Piece, utcnow,
+)
 from ..schedule import today as central_today
 from ..services import Services
+from .render import HyperframesRenderer, RenderError
 from .script import links_for, write_script
-from .templates import REEL_TEMPLATES
+from .templates import REEL_TEMPLATES, TEMPLATES
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +55,9 @@ log = logging.getLogger(__name__)
 STUCK_AFTER = timedelta(minutes=60)
 MAX_WAIT = timedelta(days=3)  # a post this late is no longer the day's post
 MAX_ATTEMPTS = 3  # tries through passing outages at Anthropic
+# Longer than one render's own limits (check 10 min, render 25 min, probe 1 min).
+RENDER_STUCK_AFTER = timedelta(minutes=45)
+MAX_RENDER_ATTEMPTS = 2
 
 
 def process_picks(services: Services, client=None, now: datetime | None = None) -> list[str]:
@@ -124,7 +137,8 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
                 _back_to_waiting(session, piece, f"Will try again: {type(exc).__name__}: {exc}")
                 return f"Piece {piece.id} will be tried again: {exc}"
             log.exception("Piece %s failed", piece.id)
-            _failed(services, session, piece, idea, f"{type(exc).__name__}: {exc}")
+            _failed(services, session, piece, idea, "Something broke in the engine while writing the script.",
+                    f"{type(exc).__name__}: {exc}")
             return f"Piece {piece.id} failed: {exc}"
         values = {"gate_notes": "\n".join(outcome.notes), "updated_at": utcnow()}
         if outcome.script is not None:
@@ -182,8 +196,10 @@ def _no_template(services: Services, session, piece: Piece, idea: Idea, reason: 
     )
 
 
-def _failed(services: Services, session, piece: Piece, idea: Idea, reason: str) -> None:
-    piece.status, piece.detail, piece.updated_at = FAILED, reason[:2000], utcnow()
+def _failed(services: Services, session, piece: Piece, idea: Idea, reason: str, technical: str | None = None) -> None:
+    """reason is in plain words, for everyone; technical (error output, check codes) goes to Kenneth only."""
+    detail = f"{reason} {technical}" if technical else reason
+    piece.status, piece.detail, piece.updated_at = FAILED, detail[:2000], utcnow()
     session.commit()
     notes = f"\n\nWhat the compliance gate said:\n{piece.gate_notes}" if piece.gate_notes else ""
     notices.notify_once(
@@ -192,6 +208,12 @@ def _failed(services: Services, session, piece: Piece, idea: Idea, reason: str) 
         text=(f"The idea picked on {piece.run_date:%a %d %b}, \"{idea.title}\", was not made. {reason}{notes}\n\n"
               "Nothing goes to the founder for approval for it unless someone makes this post by hand."),
     )
+    if technical and services.settings.ops_emails:
+        notices.notify_once(
+            session, services.mailer, key=f"piece-failed-detail:{piece.id}", recipients=services.settings.ops_emails,
+            subject=f"Technical details: piece {piece.id}, \"{idea.title}\", could not be made",
+            text=f"{reason}\n\n{technical[:6000]}",
+        )
 
 
 def _aware(moment: datetime, like: datetime) -> datetime:
@@ -206,8 +228,114 @@ def _fail_stuck(services: Services, session, now: datetime) -> None:
 
 
 def _fail_overdue(services: Services, session, today) -> None:
-    for piece in session.scalars(select(Piece).where(Piece.status == WAITING)).all():
+    """A piece not ready MAX_WAIT after its day is no longer the day's post: waiting or scripted, it is failed."""
+    for piece in session.scalars(select(Piece).where(Piece.status.in_((WAITING, SCRIPTED)))).all():
         if today - piece.run_date >= MAX_WAIT:
             idea = session.get(Idea, piece.idea_id)
-            why = piece.detail or "The engine was paused."
-            _failed(services, session, piece, idea, f"It waited {MAX_WAIT.days} days and was not made. {why}")
+            if piece.status == WAITING:
+                _failed(services, session, piece, idea, f"It waited {MAX_WAIT.days} days and was not made.",
+                        piece.detail or "The engine was paused.")
+            else:
+                _failed(services, session, piece, idea,
+                        f"Its script was ready but the video was not made within {MAX_WAIT.days} days.", piece.detail)
+
+
+# ---------------------------------------------------------------- rendering
+
+QA_PLAIN = "The finished video did not pass the automatic checks (for example, text that does not fit the screen)."
+
+
+def process_renders(services: Services, renderer=None, now: datetime | None = None) -> list[str]:
+    settings = services.settings
+    if not (settings.run_jobs and settings.ideas_enabled and settings.content_enabled):
+        return []
+    moment = now or utcnow()
+    with services.sessions() as session:
+        if state.is_paused(session):
+            return []
+        _retry_stuck_renders(services, session, moment)
+        _fail_overdue(services, session, central_today(moment))
+        ready = session.scalars(select(Piece.id).where(Piece.status == SCRIPTED).order_by(Piece.id)).all()
+    if not ready:
+        return []
+    renderer = renderer or HyperframesRenderer(settings.hyperframes_cmd, settings.render_workers)
+    return [line for piece_id in ready if (line := _render(services, renderer, piece_id, now))]
+
+
+def video_file(services: Services, piece_id: int, attempt: int) -> Path:
+    """Each attempt writes its own file, so a late attempt can never overwrite or delete another's video."""
+    return (Path(services.settings.renders_dir) / f"piece-{piece_id}-{attempt}.mp4").resolve()
+
+
+def _render(services: Services, renderer, piece_id: int, now: datetime | None) -> str | None:
+    moment = now or utcnow()
+    with services.sessions() as session:
+        claimed = session.execute(  # scripted to rendering, only if still scripted: never twice
+            update(Piece).where(Piece.id == piece_id, Piece.status == SCRIPTED)
+            .values(status=RENDERING, updated_at=moment, render_attempts=Piece.render_attempts + 1)
+        ).rowcount
+        session.commit()
+        if claimed != 1:
+            return None
+        piece = session.get(Piece, piece_id)
+        attempt = piece.render_attempts
+        idea = session.get(Idea, piece.idea_id)
+        out = video_file(services, piece_id, attempt)
+
+        def settle(**values) -> bool:
+            """Write the outcome only if the piece is still this attempt's: a stale run changes nothing."""
+            done = session.execute(
+                update(Piece).where(Piece.id == piece_id, Piece.status == RENDERING, Piece.render_attempts == attempt)
+                .values(updated_at=utcnow(), **values)
+            ).rowcount
+            session.commit()
+            session.refresh(piece)
+            return done == 1
+
+        def fail(reason: str, technical: str | None = None, **values) -> str:
+            out.unlink(missing_ok=True)  # never left where a later step could pick it up
+            if not settle(status=FAILED, **values):
+                return f"Piece {piece_id}: render attempt {attempt} ended after it was replaced; nothing changed."
+            _failed(services, session, piece, idea, reason, technical)
+            return f"Piece {piece_id}: {reason}"
+
+        template = TEMPLATES.get(piece.template or "")
+        if template is None:
+            return fail("Its video template is no longer in the engine.", f"Template {piece.template!r} is unknown.")
+        try:
+            with tempfile.TemporaryDirectory(prefix=f"piece-{piece_id}-", ignore_cleanup_errors=True) as work:
+                result = renderer(template, json.loads(piece.variables), out, Path(work))
+        except RenderError as exc:
+            out.unlink(missing_ok=True)  # a crash can leave half a file
+            if attempt >= MAX_RENDER_ATTEMPTS:
+                return fail("The video could not be made: the renderer broke twice.", str(exc))
+            if not settle(status=SCRIPTED, detail=f"Render tried again: {exc}"[:2000]):
+                return f"Piece {piece_id}: render attempt {attempt} ended after it was replaced; nothing changed."
+            log.warning("Piece %s: the render broke, tried again on a later tick: %s", piece_id, exc)
+            return f"Piece {piece_id} will be rendered again: {exc}"
+        except Exception as exc:
+            log.exception("Piece %s: render failed", piece_id)
+            return fail("Something broke in the engine while making the video.", f"{type(exc).__name__}: {exc}")
+        qa = json.dumps({"problems": result.problems, "notes": result.notes, "probe": result.probe}, ensure_ascii=False)
+        if result.problems:
+            return fail(QA_PLAIN, "; ".join(result.problems), qa=qa)
+        if not settle(status=RENDERED, detail=None, video_path=str(out), video_sha256=result.sha256, qa=qa,
+                      rendered_at=utcnow()):
+            out.unlink(missing_ok=True)
+            log.warning("Piece %s: render attempt %s finished after it was replaced", piece_id, attempt)
+            return f"Piece {piece_id}: render attempt {attempt} ended after it was replaced; nothing changed."
+        return f"Piece {piece_id}: rendered and through the automatic QA."
+
+
+def _retry_stuck_renders(services: Services, session, now: datetime) -> None:
+    for piece in session.scalars(select(Piece).where(Piece.status == RENDERING)).all():
+        if now - _aware(piece.updated_at, now) < RENDER_STUCK_AFTER:
+            continue
+        video_file(services, piece.id, piece.render_attempts).unlink(missing_ok=True)  # whatever the stuck run left
+        if piece.render_attempts < MAX_RENDER_ATTEMPTS:
+            piece.status, piece.detail, piece.updated_at = SCRIPTED, "Render interrupted; tried again.", now
+            session.commit()
+        else:
+            _failed(services, session, piece, session.get(Idea, piece.idea_id),
+                    "The video could not be made: the renderer stopped part way, twice.",
+                    "Interrupted: the worker stopped while rendering, twice.")

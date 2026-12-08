@@ -9,6 +9,8 @@
                                        ANTHROPIC_API_KEY and MONTHLY_SPEND_CAP_USD). Once a day unless
                                        --again; the day's ceiling per option is shared with the scheduled run.
     python -m engine research-report [--days 7]   option A vs option B for the last N days
+    python -m engine render-test [--out FILE]   render each reel template with its own text and run the
+                                       automatic QA (free; needs the HyperFrames CLI and ffprobe)
 """
 
 from __future__ import annotations
@@ -30,10 +32,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m engine")
     parser.add_argument(
         "command",
-        choices=("status", "pause", "resume", "check-kb", "check-settings", "tick", "research-now", "research-report"),
+        choices=("status", "pause", "resume", "check-kb", "check-settings", "tick", "research-now", "research-report",
+                 "render-test"),
     )
     parser.add_argument("--days", type=int, default=7, help="research-report: how many days back")
     parser.add_argument("--again", action="store_true", help="research-now: run even if today was already researched")
+    parser.add_argument("--out", help="render-test: where to keep the video (default: a temporary folder)")
     args = parser.parse_args(argv)
 
     if args.command == "check-settings":  # start.sh runs this first, so bad settings stop the service at once
@@ -49,6 +53,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Settings OK. Jobs {jobs}, research {research}, ideas {ideas}, content {content}, "
               f"email {settings.mail_backend}.")
         return 0
+
+    if args.command == "render-test":  # no database needed: CI runs it inside the built image
+        return _render_test(Settings.from_env(), args.out)
 
     services = get_services()
 
@@ -103,6 +110,38 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {run.run_date} {run.job}: {run.status}. {run.detail or ''}")
     return 0
 
+
+
+def _render_test(settings: Settings, out: str | None) -> int:
+    """Render every reel template with its declared text, through the same check, render and probe as a piece."""
+    import tempfile
+    from pathlib import Path
+
+    from .content.render import HyperframesRenderer, RenderError
+    from .content.templates import REEL_TEMPLATES
+
+    renderer = HyperframesRenderer(settings.hyperframes_cmd, settings.render_workers)
+    failed = 0
+    for template in REEL_TEMPLATES:
+        values = {slot.id: slot.default for slot in template.slots.values()}
+        with tempfile.TemporaryDirectory(prefix=f"render-test-{template.id}-", ignore_cleanup_errors=True) as work:
+            target = Path(out) if out else Path(work) / f"{template.id}.mp4"
+            try:
+                result = renderer(template, values, target, Path(work) / "work")
+            except RenderError as exc:
+                print(f"{template.id}: the render broke. {exc}")
+                failed += 1
+                continue
+            for note in result.notes:
+                print(f"{template.id}: note: {note}")
+            for problem in result.problems:
+                print(f"{template.id}: PROBLEM: {problem}")
+            failed += bool(result.problems)
+            if not result.problems:
+                fmt = result.probe.get("format", {})
+                print(f"{template.id}: OK, {float(fmt.get('duration', 0)):.1f} s, {int(fmt.get('size', 0)) / 1048576:.1f} MB, "
+                      f"sha256 {result.sha256[:12]}")
+    return 1 if failed else 0
 
 if __name__ == "__main__":
     sys.exit(main())

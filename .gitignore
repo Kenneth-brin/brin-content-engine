@@ -12,6 +12,7 @@ outbox/
 # HyperFrames working files and renders (renders go to the poster, not git)
 reels/*/.hyperframes/
 reels/*/renders/
+/renders/
 reels/*/node_modules/
 reels/*/.thumbnails/
 reels/*/.media/

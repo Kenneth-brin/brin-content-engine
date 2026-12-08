@@ -288,6 +288,8 @@ class IdeaLink(Base):
 WAITING = "waiting"  # claimed, not made yet: paused, at the spend cap, or a passing outage
 SCRIPTING = "scripting"  # the script is being written; never picked up twice
 SCRIPTED = "scripted"  # passed the compliance gate; ready to render
+RENDERING = "rendering"  # being rendered; never picked up twice
+RENDERED = "rendered"  # rendered and through the automatic QA; ready for the poster
 NO_TEMPLATE = "no_template"  # no template can tell this idea yet; nothing was made
 # FAILED (above): the gate failed it three times, or something broke
 
@@ -311,5 +313,12 @@ class Piece(Base):
     captions: Mapped[str | None] = mapped_column(Text)  # JSON: facebook, instagram, linkedin, links in
     gate_notes: Mapped[str | None] = mapped_column(Text)
     detail: Mapped[str | None] = mapped_column(Text)
+    render_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Where the rendered file is on this server. The disk is not kept across deploys: a missing
+    # file is rendered again (free, and the same text gives the same video).
+    video_path: Mapped[str | None] = mapped_column(Text)
+    video_sha256: Mapped[str | None] = mapped_column(String(64))
+    qa: Mapped[str | None] = mapped_column(Text)  # JSON: the automatic QA's notes and the video's numbers
+    rendered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

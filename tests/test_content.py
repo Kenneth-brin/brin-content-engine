@@ -421,7 +421,12 @@ def test_a_broken_call_fails_the_piece_and_reports_it(content_services, session)
     process_picks(content_services, client=client(script=refuse), now=NOW)
     p = piece(session)
     assert p.status == FAILED and "Refused" in p.detail
-    assert session.scalar(select(Notice.key)) == f"piece-failed:{p.id}"
+    keys = set(session.scalars(select(Notice.key)))
+    assert keys == {f"piece-failed:{p.id}", f"piece-failed-detail:{p.id}"}
+    plain, technical = (next(m for m in content_services.mailer.sent if m.subject.startswith(s))
+                        for s in ("No post made", "Technical details"))
+    assert "Something broke in the engine" in plain.text and "Refused" not in plain.text  # plain words for everyone
+    assert "Refused" in technical.text and technical.to == ["ops@example.test"]  # the error output for Kenneth only
 
 
 def test_a_problem_loading_the_knowledge_base_fails_the_piece_at_once(content_services, session, monkeypatch):

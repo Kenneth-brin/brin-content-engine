@@ -1,0 +1,47 @@
+"""A stand-in for the HyperFrames CLI and ffprobe, for the render tests. No Chrome, no FFmpeg.
+
+    check . --json    prints FAKE_CHECK (a JSON report), or a passing one
+    render . --output X ...   writes X, or fails with FAKE_RENDER_FAIL ("partial": after writing part of X),
+                              or sleeps FAKE_RENDER_SLEEP seconds first
+    -v error ...      (as ffprobe) prints FAKE_PROBE, or a 1080x1920 h264 + aac probe of FAKE_DURATION seconds
+
+Every call appends its arguments, folder and environment switches to FAKE_LOG as one JSON line.
+"""
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+args = sys.argv[1:]
+if log := os.environ.get("FAKE_LOG"):
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"args": args, "cwd": os.getcwd(),
+                            "telemetry_off": os.environ.get("HYPERFRAMES_NO_TELEMETRY") == "1",
+                            "secrets": sorted(k for k in os.environ if k in ("ANTHROPIC_API_KEY", "DATABASE_URL",
+                                                                             "RESEND_API_KEY"))}) + "\n")
+
+if args[:1] == ["check"]:
+    print(os.environ.get("FAKE_CHECK") or json.dumps({"ok": True, "lint": {"ok": True, "findings": []}}))
+elif args[:1] == ["render"]:
+    if seconds := os.environ.get("FAKE_RENDER_SLEEP"):
+        time.sleep(float(seconds))
+    out = Path(args[args.index("--output") + 1])
+    if os.environ.get("FAKE_RENDER_FAIL"):
+        if os.environ.get("FAKE_RENDER_FAIL") == "partial":  # crashed after writing part of the file
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(b"half a vid")
+        print("Chrome crashed while capturing frame 212", file=sys.stderr)
+        sys.exit(3)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(b"not really a video " * 64)
+elif args[:1] == ["-v"]:
+    print(os.environ.get("FAKE_PROBE") or json.dumps({
+        "streams": [{"codec_type": "video", "codec_name": "h264", "width": 1080, "height": 1920, "pix_fmt": "yuv420p"},
+                    {"codec_type": "audio", "codec_name": "aac"}],
+        "format": {"duration": os.environ.get("FAKE_DURATION", "28.3"), "size": "1216"},
+    }))
+else:
+    print(f"unexpected call: {args}", file=sys.stderr)
+    sys.exit(2)

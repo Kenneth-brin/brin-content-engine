@@ -38,10 +38,27 @@ class Template:
     format: str  # reel or image
     description: str  # what the piece shows, for the script writer
     folder: Path
+    # Check warnings the template has with any text, reviewed and accepted: (code, selector), "*" for any selector.
+    accepted_warnings: frozenset[tuple[str, str]] = frozenset()
 
     @property
     def slots(self) -> dict[str, Slot]:
         return read_slots(self.folder / "index.html")
+
+    @property
+    def duration(self) -> float:
+        return read_duration(self.folder / "index.html")
+
+
+_ROOT_DURATION = re.compile(r'data-composition-id="[^"]+"[^>]*?data-duration="([0-9.]+)"')
+
+
+@cache
+def read_duration(path: Path) -> float:
+    match = _ROOT_DURATION.search(path.read_text(encoding="utf-8"))
+    if match is None:
+        raise TemplateError(f"{path} has no root data-duration.")
+    return float(match.group(1))
 
 
 @cache
@@ -66,14 +83,21 @@ THREE_THINGS = Template(
     format="reel",
     folder=REELS_DIR / "three-things",
     description=(
-        "\"Three things it will not do, whoever asks\": 24.5 seconds, no voiceover, watched muted. A phone call on "
+        "\"Three things it will not do, whoever asks\": 28 seconds, no voiceover, watched muted. A phone call on "
         "the product's demo line, shown as the product's own chat card with the time of the call at the top. Three "
-        "times the caller tries to get the line to do something it will not do (for example medical advice, a price "
-        "nobody approved, pretending to be a person). Each time the line answers with its real words, and a short "
+        "times the caller tries to get the line to do something it will not do: give medical advice, talk about a "
+        "topic the practice ruled out (a discount, insurance), handle an emergency itself. Each time the line answers "
+        "with its real words, and a short "
         "rule is written in big type under the card. Then the three rules stack, the closing line is written, and an "
         "end card shows the call to action and the link. The first question is also the hook: it fills the screen "
         "alone for the first 2 seconds."
     ),
+    accepted_warnings=frozenset({
+        ("timeline_track_too_dense", "*"),  # one file on purpose: the variables live in one place
+        ("nested_structure_needs_subcomposition", "*"),
+        ("outside_safe_zone", "span.live"),  # the card's header, caught mid-lift as it leaves the frame
+        ("outside_safe_zone", "span.clock"),
+    }),
 )
 
 TEMPLATES: dict[str, Template] = {THREE_THINGS.id: THREE_THINGS}
