@@ -46,7 +46,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         jobs = "on" if settings.run_jobs else "off"
         research = ",".join(settings.research_options) or "off"
-        print(f"Settings OK. Jobs {jobs}, research {research}, email {settings.mail_backend}.")
+        ideas = "on" if settings.ideas_enabled else "off"
+        print(f"Settings OK. Jobs {jobs}, research {research}, ideas {ideas}, email {settings.mail_backend}.")
         return 0
 
     services = get_services()

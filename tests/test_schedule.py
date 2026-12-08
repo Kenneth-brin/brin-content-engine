@@ -84,7 +84,9 @@ def test_a_failing_job_is_recorded_and_alerted_once(services, session):
 def test_heartbeat_end_to_end(services, session):
     runs = run_due(services, jobs.SLOTS, jobs.JOBS, now=TUE_0805)
     # At 08:05 the research window (06:00 to 07:45) has closed: recorded as missed, never run late.
-    assert [(r.job, r.status) for r in runs] == [("research", SKIPPED), ("heartbeat", DONE)]
+    # Ideas (08:00) are off in tests, so that slot runs and says so.
+    assert [(r.job, r.status) for r in runs] == [("research", SKIPPED), ("heartbeat", DONE), ("ideas", DONE)]
+    assert runs[2].detail.startswith("Ideas are off")
     assert "5 pain points" in runs[1].detail and "of $150" in runs[1].detail
     assert session.scalar(select(JobRun.status).where(JobRun.job == "heartbeat")) == DONE
 

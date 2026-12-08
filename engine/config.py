@@ -141,6 +141,10 @@ class Settings:
     research_pain_points_per_day: int = 2
     # The most one option's research may cost in a day; gathering stops there.
     research_run_max_usd: Decimal = DEFAULT_RESEARCH_RUN_MAX_USD
+    # Ideas and the daily email (Phase 2). Off unless IDEAS_ENABLED=1.
+    ideas_enabled: bool = False
+    # Where the pick and suggestion pages live, e.g. the Railway domain. No trailing slash.
+    public_base_url: str = "http://localhost:8000"
 
     @property
     def alert_recipients(self) -> list[str]:
@@ -169,6 +173,8 @@ class Settings:
             research_options=_research_options(env.get("RESEARCH_OPTIONS")),
             research_pain_points_per_day=_whole(env, "RESEARCH_PAIN_POINTS_PER_DAY", 2, 5),
             research_run_max_usd=_money(env, "RESEARCH_RUN_MAX_USD") or DEFAULT_RESEARCH_RUN_MAX_USD,
+            ideas_enabled=env.get("IDEAS_ENABLED", "") == "1",
+            public_base_url=(env.get("PUBLIC_BASE_URL") or "http://localhost:8000").rstrip("/"),
         )
         cap = settings.monthly_spend_cap_usd
         if cap is not None and cap > MAX_SPEND_CAP_USD:
@@ -179,6 +185,12 @@ class Settings:
                 raise SettingsError("RUN_JOBS=1 needs these settings: " + ", ".join(missing))
         if settings.run_jobs and settings.research_options and not env.get("ANTHROPIC_API_KEY"):
             raise SettingsError("RESEARCH_OPTIONS with RUN_JOBS=1 needs ANTHROPIC_API_KEY")
+        if settings.run_jobs and settings.ideas_enabled:
+            missing = [n for n in ("ANTHROPIC_API_KEY", "MARKETING_EMAIL", "PUBLIC_BASE_URL") if not env.get(n)]
+            if missing:
+                raise SettingsError("IDEAS_ENABLED=1 with RUN_JOBS=1 needs these settings: " + ", ".join(missing))
+            if not settings.public_base_url.startswith("https://"):
+                raise SettingsError("IDEAS_ENABLED=1 with RUN_JOBS=1 needs PUBLIC_BASE_URL to be an https address")
         if mail_backend == "resend" and not settings.resend_api_key:
             raise SettingsError("MAIL_BACKEND=resend needs RESEND_API_KEY")
         if mail_backend == "resend" and "@" not in settings.mail_from:
