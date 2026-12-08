@@ -46,14 +46,16 @@ MOTION:  enter (bubbles): grow from the tail corner, scale 0.9 to 1 and opacity 
 
 SHOTS:   S1 f0 to f195 (0 to 6.5 s): frame 0 already shows the card at {time} with the
               caller's {q1} ("Is Botox safe while I'm pregnant?"). f18 the line's {a1} grows
-              in (the product's clinical refusal, verbatim). f60 the "Passed to your team" tag
+              in (the med spa clinical refusal, verbatim from policy/profiles/med_spa.py). f60 the "Passed to your team" tag
               pops. f78 {rule1} "No medical advice." is written under the card. Hold.
          S2 f195 to f375 (6.5 to 12.5 s): the thread scrolls up, rule 1 wipes out. f213 {q2}
-              ("Just give me a ballpark for lip filler?"), f240 {a2} (the product's price
-              fallback, verbatim), f282 {rule2} "Only prices you approved." Hold.
-         S3 f375 to f540 (12.5 to 18 s): scroll, wipe out. f393 {q3} ("Wait, am I talking to a
-              real person?"), f418 {a3} ("You are speaking with a virtual assistant.",
-              greeting.py IDENTITY_LINE), f450 {rule3} "Always says what it is." Hold.
+              ("Can I get a discount on lip filler?"), f240 {a2} (the ruled-out topic refusal,
+              verbatim from assistant.gate_check), f282 {rule2} "No deals you never approved." Hold.
+         S3 f375 to f540 (12.5 to 18 s): scroll, wipe out. f393 {q3} ("My lip went white
+              after filler. Is that normal?"), f418 {a3} (the demo's own emergency script,
+              verbatim from seed.py), f450 {rule3} "Emergencies go to 911." Hold.
+         Every answer is a fixed reply the demo line speaks word for word when the caller's
+              words trip that refusal gate (emergency, then clinical, then ruled-out topics).
          S4 f540 to f630 (18 to 21 s): the card lifts and shrinks; the three rules stack under
               it; f594 {closing} "Three things it will not do, whoever asks." is written.
          S5 f630 to f735 (21 to 24.5 s): the end card: mark carried in, "Front Desk", {cta}

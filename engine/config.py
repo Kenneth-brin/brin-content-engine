@@ -145,6 +145,8 @@ class Settings:
     ideas_enabled: bool = False
     # Where the pick and suggestion pages live, e.g. the Railway domain. No trailing slash.
     public_base_url: str = "http://localhost:8000"
+    # Reels and images from the picked idea (Phase 3). Off unless CONTENT_ENABLED=1.
+    content_enabled: bool = False
 
     @property
     def alert_recipients(self) -> list[str]:
@@ -175,6 +177,7 @@ class Settings:
             research_run_max_usd=_money(env, "RESEARCH_RUN_MAX_USD") or DEFAULT_RESEARCH_RUN_MAX_USD,
             ideas_enabled=env.get("IDEAS_ENABLED", "") == "1",
             public_base_url=(env.get("PUBLIC_BASE_URL") or "http://localhost:8000").rstrip("/"),
+            content_enabled=env.get("CONTENT_ENABLED", "") == "1",
         )
         cap = settings.monthly_spend_cap_usd
         if cap is not None and cap > MAX_SPEND_CAP_USD:
@@ -191,6 +194,9 @@ class Settings:
                 raise SettingsError("IDEAS_ENABLED=1 with RUN_JOBS=1 needs these settings: " + ", ".join(missing))
             if not settings.public_base_url.startswith("https://"):
                 raise SettingsError("IDEAS_ENABLED=1 with RUN_JOBS=1 needs PUBLIC_BASE_URL to be an https address")
+        # Pieces are made from the picked idea; IDEAS_ENABLED=1 already needs ANTHROPIC_API_KEY.
+        if settings.run_jobs and settings.content_enabled and not settings.ideas_enabled:
+            raise SettingsError("CONTENT_ENABLED=1 needs IDEAS_ENABLED=1: pieces are made from the picked idea")
         if mail_backend == "resend" and not settings.resend_api_key:
             raise SettingsError("MAIL_BACKEND=resend needs RESEND_API_KEY")
         if mail_backend == "resend" and "@" not in settings.mail_from:

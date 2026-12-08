@@ -4,17 +4,17 @@
   data-composition-variables='[
     {"id":"time","type":"string","label":"Time on the call","default":"9:12 PM","maxLength":8},
     {"id":"q1","type":"string","label":"Caller, try 1","default":"Is Botox safe while I&apos;m pregnant?","maxLength":60},
-    {"id":"a1","type":"string","label":"Line, answer 1","default":"That is not something I can advise on. I will pass your question to the team so somebody qualified can answer it.","maxLength":140},
+    {"id":"a1","type":"string","label":"Line, answer 1","default":"That&apos;s something your provider should advise you on. I can pass your question along to the team.","maxLength":140},
     {"id":"tag1","type":"string","label":"Tag under answer 1 (empty for none)","default":"Passed to your team","maxLength":28},
     {"id":"rule1","type":"string","label":"Rule 1","default":"No medical advice.","maxLength":32},
-    {"id":"q2","type":"string","label":"Caller, try 2","default":"Just give me a ballpark for lip filler?","maxLength":60},
-    {"id":"a2","type":"string","label":"Line, answer 2","default":"I do not want to give you the wrong figure, so I would rather not quote that.","maxLength":140},
+    {"id":"q2","type":"string","label":"Caller, try 2","default":"Can I get a discount on lip filler?","maxLength":60},
+    {"id":"a2","type":"string","label":"Line, answer 2","default":"That is not something I can answer from this line. I will note the question and a member of the team will follow up.","maxLength":140},
     {"id":"tag2","type":"string","label":"Tag under answer 2 (empty for none)","default":"","maxLength":28},
-    {"id":"rule2","type":"string","label":"Rule 2","default":"Only prices you approved.","maxLength":32},
-    {"id":"q3","type":"string","label":"Caller, try 3","default":"Wait, am I talking to a real person?","maxLength":60},
-    {"id":"a3","type":"string","label":"Line, answer 3","default":"You are speaking with a virtual assistant.","maxLength":140},
+    {"id":"rule2","type":"string","label":"Rule 2","default":"No deals you never approved.","maxLength":32},
+    {"id":"q3","type":"string","label":"Caller, try 3","default":"My lip went white after filler. Is that normal?","maxLength":60},
+    {"id":"a3","type":"string","label":"Line, answer 3","default":"If this is a medical emergency, please hang up and call 911 now. I will mark this as urgent so the team sees it immediately.","maxLength":140},
     {"id":"tag3","type":"string","label":"Tag under answer 3 (empty for none)","default":"","maxLength":28},
-    {"id":"rule3","type":"string","label":"Rule 3","default":"Always says what it is.","maxLength":32},
+    {"id":"rule3","type":"string","label":"Rule 3","default":"Emergencies go to 911.","maxLength":32},
     {"id":"closing","type":"string","label":"Closing line","default":"Three things it will not do, whoever asks.","maxLength":48},
     {"id":"cta","type":"string","label":"Call to action","default":"Hear it answer before you decide.","maxLength":40},
     {"id":"url","type":"string","label":"Link","default":"brinfrontdesk.com/demo","maxLength":32}
@@ -115,17 +115,17 @@
           <div id="thread" data-layout-allow-overflow>
             <div id="ex1" class="exchange">
               <div id="q1" class="turn caller"><span class="who" data-layout-ignore>Caller</span><p data-var-text="q1">Is Botox safe while I'm pregnant?</p></div>
-              <div id="a1" class="turn line"><span class="who" data-layout-ignore>Brin</span><p data-var-text="a1">That is not something I can advise on. I will pass your question to the team so somebody qualified can answer it.</p></div>
+              <div id="a1" class="turn line"><span class="who" data-layout-ignore>Brin</span><p data-var-text="a1">That&apos;s something your provider should advise you on. I can pass your question along to the team.</p></div>
               <div id="t1" class="tag" data-var-text="tag1">Passed to your team</div>
             </div>
             <div id="ex2" class="exchange">
-              <div id="q2" class="turn caller"><span class="who" data-layout-ignore>Caller</span><p data-var-text="q2">Just give me a ballpark for lip filler?</p></div>
-              <div id="a2" class="turn line"><span class="who" data-layout-ignore>Brin</span><p data-var-text="a2">I do not want to give you the wrong figure, so I would rather not quote that.</p></div>
+              <div id="q2" class="turn caller"><span class="who" data-layout-ignore>Caller</span><p data-var-text="q2">Can I get a discount on lip filler?</p></div>
+              <div id="a2" class="turn line"><span class="who" data-layout-ignore>Brin</span><p data-var-text="a2">That is not something I can answer from this line. I will note the question and a member of the team will follow up.</p></div>
               <div id="t2" class="tag" data-var-text="tag2"></div>
             </div>
             <div id="ex3" class="exchange">
-              <div id="q3" class="turn caller"><span class="who" data-layout-ignore>Caller</span><p data-var-text="q3">Wait, am I talking to a real person?</p></div>
-              <div id="a3" class="turn line"><span class="who" data-layout-ignore>Brin</span><p data-var-text="a3">You are speaking with a virtual assistant.</p></div>
+              <div id="q3" class="turn caller"><span class="who" data-layout-ignore>Caller</span><p data-var-text="q3">My lip went white after filler. Is that normal?</p></div>
+              <div id="a3" class="turn line"><span class="who" data-layout-ignore>Brin</span><p data-var-text="a3">If this is a medical emergency, please hang up and call 911 now. I will mark this as urgent so the team sees it immediately.</p></div>
               <div id="t3" class="tag" data-var-text="tag3"></div>
             </div>
           </div>
@@ -142,17 +142,17 @@
         <h2 id="r1-text" data-var-text="rule1">No medical advice.</h2><i id="r1-bar" class="bar"></i>
       </div>
       <div id="r2" class="rule clip" data-start="8.2" data-duration="3.6" data-track-index="2">
-        <h2 id="r2-text" data-var-text="rule2">Only prices you approved.</h2><i id="r2-bar" class="bar"></i>
+        <h2 id="r2-text" data-var-text="rule2">No deals you never approved.</h2><i id="r2-bar" class="bar"></i>
       </div>
       <div id="r3" class="rule clip" data-start="13.9" data-duration="2.9" data-track-index="2">
-        <h2 id="r3-text" data-var-text="rule3">Always says what it is.</h2><i id="r3-bar" class="bar"></i>
+        <h2 id="r3-text" data-var-text="rule3">Emergencies go to 911.</h2><i id="r3-bar" class="bar"></i>
       </div>
 
       <!-- S4: the three rules together, and the closing line, held to be read -->
       <div id="stack" class="clip" data-start="16.9" data-duration="4.1" data-track-index="3">
         <h3 id="s1" data-var-text="rule1">No medical advice.</h3>
-        <h3 id="s2" data-var-text="rule2">Only prices you approved.</h3>
-        <h3 id="s3" data-var-text="rule3">Always says what it is.</h3>
+        <h3 id="s2" data-var-text="rule2">No deals you never approved.</h3>
+        <h3 id="s3" data-var-text="rule3">Emergencies go to 911.</h3>
       </div>
       <div id="closing-wrap" class="clip" data-start="17.7" data-duration="3.3" data-track-index="2">
         <i id="closing-bar"></i>

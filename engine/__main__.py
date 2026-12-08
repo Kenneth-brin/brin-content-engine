@@ -4,7 +4,7 @@
     python -m engine pause     stop all scheduled jobs until resumed
     python -m engine resume
     python -m engine check-kb  load the knowledge base and report what it found
-    python -m engine tick      run whatever is due now (needs RUN_JOBS=1)
+    python -m engine tick      one worker tick now: due jobs, suggestions, the day's pick (needs RUN_JOBS=1)
     python -m engine research-now [--again]   run today's research now (paid: needs RESEARCH_OPTIONS,
                                        ANTHROPIC_API_KEY and MONTHLY_SPEND_CAP_USD). Once a day unless
                                        --again; the day's ceiling per option is shared with the scheduled run.
@@ -20,10 +20,8 @@ import sys
 from sqlalchemy import select
 
 from . import costs, state
-from .jobs import JOBS, SLOTS
 from .knowledge import load_knowledge_base
-from .models import JobRun
-from .schedule import run_due
+from .models import JobRun, utcnow
 from .config import Settings, SettingsError
 from .services import get_services
 
@@ -47,7 +45,9 @@ def main(argv: list[str] | None = None) -> int:
         jobs = "on" if settings.run_jobs else "off"
         research = ",".join(settings.research_options) or "off"
         ideas = "on" if settings.ideas_enabled else "off"
-        print(f"Settings OK. Jobs {jobs}, research {research}, ideas {ideas}, email {settings.mail_backend}.")
+        content = "on" if settings.content_enabled else "off"
+        print(f"Settings OK. Jobs {jobs}, research {research}, ideas {ideas}, content {content}, "
+              f"email {settings.mail_backend}.")
         return 0
 
     services = get_services()
@@ -63,8 +63,10 @@ def main(argv: list[str] | None = None) -> int:
         if not services.settings.run_jobs:
             print("RUN_JOBS is not 1, so nothing runs.")
             return 1
-        for run in run_due(services, SLOTS, JOBS):
-            print(f"{run.job} {run.run_date}: {run.status}. {run.detail or ''}")
+        from .tick import run_tick
+
+        for line in run_tick(services, utcnow()):
+            print(line)
         return 0
 
     if args.command == "research-now":

@@ -38,3 +38,15 @@ Rendered: renders/three-things-v1.mp4, 1080 x 1920, 30 fps, 24.5 s, H.264 + AAC,
 ## Open
 - Marketing judges this as the quality bar before more templates are built (PLAN.md, Phase 3).
 - Captions for posting must repeat every word shown (brand rule); written by the script step.
+
+## v2 and v3 (2026-12-08): the product's real words
+
+- v2: answer 1 is the med spa clinical refusal (policy/profiles/med_spa.py), the line a
+  med spa caller and the demo hear; v1 showed the generic fallback.
+- v3: the independent review of the script step found that answers 2 and 3 (the price
+  fallback and the identity line) are not what the demo says when asked those
+  questions: the voice model words those replies itself. Scenes 2 and 3 now use fixed
+  gate replies: "Can I get a discount on lip filler?" gets the ruled-out topic refusal
+  (assistant.gate_check), and "My lip went white after filler. Is that normal?" gets the
+  demo tenant's own emergency script (seed.py). Rules: "No deals you never approved."
+  and "Emergencies go to 911." Check and snapshots clean; renders/three-things-v3.mp4.
