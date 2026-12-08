@@ -93,8 +93,8 @@ migration (the first migration installs its schema at the pinned version).
     first; each idea cites evidence by id and its trail is built from the database,
     so it can only cite what research found. Thin days: banked ideas whose evidence
     is still recent (each reused once, re-checked), then evergreen content angles.
-  - Compliance gate: automatic checks, then Opus review of what passed; failures
-    rewritten up to 3 rounds, then dropped. No verdict is not a pass.
+  - Compliance gate: automatic checks, then Opus review of what passed; an idea
+    gets up to 3 checks (2 rewrites), then is dropped. No verdict is not a pass.
   - One email per marketing person with personal links (only token digests are
     stored; links expire at 3 PM). Opening a link only shows a page; the page's
     button picks. First pick wins (day_picks has one row per day).
@@ -102,6 +102,15 @@ migration (the first migration installs its schema at the pinned version).
     as a request; none after the pick or the cutoff. 12:00 reminder if nothing is
     picked; 15:00 the latest set's top idea is chosen. Unpicked ideas are banked.
   - Production (Phase 3) is not built: a pick is saved and nothing is made yet.
+  - Independent review 4 (Phase 2): 5 bugs and 6 smaller issues, all fixed with tests
+    that fail on b2080bf. Banked ideas are offered once (originals only) and before
+    evergreen, through the whole gate; evidence age is worked out on the day shown;
+    batches own a daily slot (0 morning, 1 to 3 suggestions, unique) and a
+    suggestion is claimed before it is paid for, so nothing is emailed twice; ideas
+    are re-checked against the pick and 3 PM just before emailing; stuck or failed
+    suggestions are reported to the person who asked; emails that reach nobody fail
+    the job; a missed cutoff is settled the next morning; the web access log is off
+    (it recorded pick links); forms over 8,000 bytes are refused unread.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and

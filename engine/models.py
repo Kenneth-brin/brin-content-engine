@@ -195,6 +195,7 @@ MORNING = "morning"
 SUGGESTION = "suggestion"
 # IdeaBatch.status
 QUEUED = "queued"  # a suggestion waiting for the worker
+SENDING = "sending"  # being made or emailed; never picked up again, so a crash cannot send twice
 SENT = "sent"
 EMPTY = "empty"  # no idea passed the gate; nothing was emailed
 
@@ -214,9 +215,13 @@ class IdeaBatch(Base):
     """One email's worth of ideas: the morning set, or a set made from a suggestion."""
 
     __tablename__ = "idea_batches"
+    # slot: 0 for the morning set, 1 to 3 for the day's suggestions. Unique per day, so the
+    # database itself refuses a second morning set or a fourth suggestion, even at the same instant.
+    __table_args__ = (UniqueConstraint("run_date", "slot", name="uq_idea_batches_day_slot"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     run_date: Mapped[date] = mapped_column(Date, index=True)  # US Central
+    slot: Mapped[int] = mapped_column(Integer)
     kind: Mapped[str] = mapped_column(String(16))
     suggestion: Mapped[str | None] = mapped_column(Text)
     requested_by: Mapped[str | None] = mapped_column(String(320))
@@ -240,7 +245,7 @@ class Idea(Base):
     cta: Mapped[str] = mapped_column(Text)
     label: Mapped[str] = mapped_column(String(16))
     cluster_id: Mapped[int | None] = mapped_column(Integer)
-    evidence_summary: Mapped[str] = mapped_column(Text)
+    evidence_summary: Mapped[str] = mapped_column(Text)  # without the age: that is worked out on the day it is shown
     sources: Mapped[str] = mapped_column(Text)  # JSON list of {url, site, published, quote, verified}
     newest_evidence_on: Mapped[date | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(16))

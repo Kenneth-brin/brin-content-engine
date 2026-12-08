@@ -76,46 +76,66 @@ def recent_titles(session: Session, today: date) -> list[str]:
 
 def draft_ideas(
     claude: Claude, kb: KnowledgeBase, session: Session, today: date, want: int, suggestion: str | None = None,
+    use_bank: bool = False,
 ) -> tuple[list[Prepared], list[Draft]]:
-    """Write ideas, run them through the gate and attach their trails. (passed, dropped)."""
+    """Write ideas, run them through the gate and attach their trails. (passed, dropped).
+
+    With use_bank, a thin day (fewer fresh themes than ideas wanted) is filled with banked ideas
+    whose evidence is still recent before the model is asked for the rest, so evergreen ideas come
+    last (PLAN.md, Topic 3). Banked ideas go through the whole gate again, LLM review included.
+    Passed ideas come out in order: research-based, then banked, then evergreen."""
     themes, shown = load_themes(session, today)
+    fresh_themes = sum(1 for t in themes if t["fresh"])
+    banked = banked_ideas(session, today, want - fresh_themes) if use_bank and fresh_themes < want else []
     streams = sorted({t["stream"] for t in themes})
-    answer = claude.structured(
-        step="ideas.suggest" if suggestion else "ideas.generate", model=OPUS, system=prompts.GENERATE_SYSTEM,
-        prompt=prompts.generate_prompt(kb, themes, recent_titles(session, today), want, suggestion),
-        schema=prompts.generate_schema(streams), effort=GENERATE_EFFORT,
-    )
-    theme_ids = {t["theme_id"] for t in themes}
-    drafts = []
-    for raw in answer.get("ideas", [])[: want + 2]:
-        ids = [i for i in dict.fromkeys(raw.get("evidence_ids") or []) if isinstance(i, int) and i in shown]
-        stream = raw.get("stream") if raw.get("stream") in streams else prompts.EVERGREEN_STREAM
-        if not ids:  # nothing real behind it: it is an evergreen idea, whatever the model called it
-            stream = prompts.EVERGREEN_STREAM
-        drafts.append(Draft(
-            title=str(raw.get("title", "")).strip()[:300], format=raw.get("format") if raw.get("format") in prompts.FORMATS else "image",
-            stream=stream, hook=str(raw.get("hook", "")).strip()[:600], angle=str(raw.get("angle", "")).strip()[:1500],
-            cta=str(raw.get("cta", "")).strip()[:300],
-            theme_id=raw.get("theme_id") if raw.get("theme_id") in theme_ids and ids else None, evidence_ids=ids,
-        ))
-    drafts = [d for d in drafts if d.title and d.hook and d.angle]
-    passed, dropped = run_gate(claude, kb, drafts)
-    prepared = []
-    for d in passed[:want]:
+    drafts: list[Draft] = []
+    to_write = want - len(banked)
+    if to_write > 0:
+        answer = claude.structured(
+            step="ideas.suggest" if suggestion else "ideas.generate", model=OPUS, system=prompts.GENERATE_SYSTEM,
+            prompt=prompts.generate_prompt(kb, themes, recent_titles(session, today), to_write, suggestion),
+            schema=prompts.generate_schema(streams), effort=GENERATE_EFFORT,
+        )
+        theme_ids = {t["theme_id"] for t in themes}
+        for raw in answer.get("ideas", [])[: to_write + 2]:
+            ids = [i for i in dict.fromkeys(raw.get("evidence_ids") or []) if isinstance(i, int) and i in shown]
+            stream = raw.get("stream") if raw.get("stream") in streams else prompts.EVERGREEN_STREAM
+            if not ids:  # nothing real behind it: it is an evergreen idea, whatever the model called it
+                stream = prompts.EVERGREEN_STREAM
+            drafts.append(Draft(
+                title=str(raw.get("title", "")).strip()[:300],
+                format=raw.get("format") if raw.get("format") in prompts.FORMATS else "image",
+                stream=stream, hook=str(raw.get("hook", "")).strip()[:600], angle=str(raw.get("angle", "")).strip()[:1500],
+                cta=str(raw.get("cta", "")).strip()[:300],
+                theme_id=raw.get("theme_id") if raw.get("theme_id") in theme_ids and ids else None, evidence_ids=ids,
+            ))
+        drafts = [d for d in drafts if d.title and d.hook and d.angle]
+    banked_by_draft = {id(b.draft): b for b in banked}
+    passed, dropped = run_gate(claude, kb, drafts + [b.draft for b in banked])
+    researched, reused, evergreen = [], [], []
+    for d in passed:
+        if id(d) in banked_by_draft:
+            reused.append(banked_by_draft[id(d)])
+            continue
         evidence = [shown[i] for i in d.evidence_ids]
         summary, sources, newest = build_trail(evidence, today)
         fresh = bool(evidence) and newest is not None and (today - newest).days <= FRESH_DAYS
-        prepared.append(Prepared(d, FRESH if fresh else EVERGREEN, summary, sources, newest))
-    return prepared, dropped
+        (researched if fresh else evergreen).append(Prepared(d, FRESH if fresh else EVERGREEN, summary, sources, newest))
+    return (researched + reused + evergreen)[:want], dropped
 
 
 def banked_ideas(session: Session, today: date, limit: int) -> list[Prepared]:
-    """Earlier ideas that were not picked, whose evidence is still recent, not offered again before."""
+    """Earlier ideas that were not picked, whose evidence is still recent. Only originals: an idea is
+    offered again at most once (a re-offered copy is never itself reused, and an original that already
+    has a copy is skipped)."""
+    if limit <= 0:
+        return []
     since = today - timedelta(days=BANK_DAYS)
     reused = select(Idea.banked_from_id).where(Idea.banked_from_id.is_not(None))
     rows = session.scalars(
         select(Idea).join(IdeaBatch)
-        .where(Idea.status == BANKED, Idea.label == FRESH, IdeaBatch.run_date >= since, IdeaBatch.run_date < today,
+        .where(Idea.status == BANKED, Idea.label == FRESH, Idea.banked_from_id.is_(None),
+               IdeaBatch.run_date >= since, IdeaBatch.run_date < today,
                Idea.newest_evidence_on >= today - timedelta(days=FRESH_DAYS), Idea.id.not_in(reused))
         .order_by(Idea.newest_evidence_on.desc(), Idea.rank)
         .limit(limit)

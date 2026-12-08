@@ -53,9 +53,15 @@ def _idea_block(idea) -> str:
 
 
 async def _form_field(request: Request, name: str) -> str:
-    body = await request.body()
-    if len(body) > MAX_FORM_BYTES:
+    """One field of a small form. A body over MAX_FORM_BYTES is refused without reading the rest of it."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_FORM_BYTES:
         return ""
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_FORM_BYTES:
+            return ""
     return (parse_qs(body.decode("utf-8", errors="replace")).get(name) or [""])[0]
 
 
@@ -116,6 +122,8 @@ def create_app(services: Services | None = None) -> FastAPI:
             return _page("Today's idea is already picked", "<p>Suggestions are for days when nothing has been picked yet.</p>")
         if result.status == "closed":
             return _page("Suggestions have closed", "<p>Suggestions close at 3 PM Central.</p>")
+        if result.status == "busy":
+            return _page("Please try again", "<p>Another suggestion arrived at the same moment. Send yours again.</p>")
         if result.status == "limit":
             return _page("That's today's limit", "<p>Three suggestion rounds a day is the limit. The ideas already sent still stand.</p>")
         problem = {

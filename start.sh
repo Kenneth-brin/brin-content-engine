@@ -14,7 +14,9 @@ python -m engine check-settings
 alembic upgrade head
 
 # 2. The web process.
-uvicorn engine.web:create_app --factory --host 0.0.0.0 --port "${PORT:-8000}" &
+# No access log: it would write every /pick/<token> link to the logs, where anyone
+# with log access could use it until 3 PM.
+uvicorn engine.web:create_app --factory --host 0.0.0.0 --port "${PORT:-8000}" --no-access-log &
 web_pid=$!
 pids=("$web_pid")
 

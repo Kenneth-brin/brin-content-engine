@@ -19,6 +19,7 @@ def upgrade() -> None:
         "idea_batches",
         sa.Column("id", sa.Integer, primary_key=True),
         sa.Column("run_date", sa.Date, nullable=False),
+        sa.Column("slot", sa.Integer, nullable=False),
         sa.Column("kind", sa.String(16), nullable=False),
         sa.Column("suggestion", sa.Text),
         sa.Column("requested_by", sa.String(320)),
@@ -26,6 +27,7 @@ def upgrade() -> None:
         sa.Column("detail", sa.Text),
         sa.Column("sent_at", sa.DateTime(timezone=True)),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.UniqueConstraint("run_date", "slot", name="uq_idea_batches_day_slot"),
     )
     op.create_index("ix_idea_batches_run_date", "idea_batches", ["run_date"])
     op.create_table(

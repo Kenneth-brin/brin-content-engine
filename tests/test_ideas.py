@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from engine import costs, state
 from engine.config import Settings, SettingsError
@@ -82,7 +83,7 @@ def test_the_morning_email_end_to_end(ideas_services, session):
     first = ideas[0]
     sources = json.loads(first.sources)
     assert [s["url"] for s in sources] == ["https://reddit.com/r/MedSpa/t0-0", "https://reddit.com/r/MedSpa/t0-1"]
-    assert first.evidence_summary.startswith("Derived from 2 posts on r/MedSpa, newest yesterday")
+    assert first.evidence_summary == "Derived from 2 posts on r/MedSpa."  # the age is added when shown
     assert json.loads(ideas[3].sources) == [] and ideas[3].evidence_summary.startswith("Evergreen")
     # One email per marketing person, each with their own links: 5 picks and 1 suggestion.
     sent = ideas_services.mailer.sent
@@ -90,6 +91,7 @@ def test_the_morning_email_end_to_end(ideas_services, session):
     assert all(len(tokens(e, "pick")) == 5 and len(tokens(e, "suggest")) == 1 for e in sent)
     assert tokens(sent[0], "pick")[0] != tokens(sent[1], "pick")[0]
     assert sent[0].subject == "5 content ideas for Tue 15 Dec"
+    assert "Derived from 2 posts on r/MedSpa. Newest yesterday." in sent[0].text
 
 
 def test_links_are_stored_as_digests_never_as_tokens(ideas_services, session):
@@ -181,27 +183,45 @@ def test_nothing_passing_sends_nothing_and_alerts(ideas_services, session):
 # ---------------------------------------------------------------- thin days: the bank
 
 
-def test_a_thin_day_is_filled_from_the_bank_once(ideas_services, session):
-    yesterday = TODAY - timedelta(days=1)
-    seed_research(session, day=yesterday)
-    flow.morning(ideas_services, yesterday, client=client())
-    flow.cutoff(ideas_services, yesterday)  # picks one, banks the other 4 (3 fresh, 1 evergreen)
+def _bank_two_fresh_ideas(ideas_services, session, day):
+    """A day with 3 themes: 5 ideas sent, the cutoff picks the top one, 2 fresh and 2 evergreen are banked."""
+    seed_research(session, day=day)
+    flow.morning(ideas_services, day, client=client())
+    flow.cutoff(ideas_services, day)
+    return session.scalars(select(Idea).where(Idea.status == BANKED, Idea.label == FRESH).order_by(Idea.rank)).all()
 
-    def two_ideas(kwargs):
-        ideas = [fc.idea("Today A"), fc.idea("Today B")]
-        return fc.message([fc.text(json.dumps({"ideas": ideas}))], model="claude-opus-5-5")
 
-    flow.morning(ideas_services, TODAY, client=client(generate=two_ideas))
+def test_a_thin_day_uses_the_bank_before_evergreen(ideas_services, session):
+    banked = _bank_two_fresh_ideas(ideas_services, session, TODAY - timedelta(days=1))
+    seen = client()
+    flow.morning(ideas_services, TODAY, client=seen)  # no research today: a thin day
+    prompt = next(c for c in seen.calls if "ideas" in c["output_config"]["format"]["schema"]["properties"])["messages"][0]["content"]
+    assert "Write 3 ideas." in prompt  # 5 wanted, 2 come from the bank
     today_ideas = session.scalars(select(Idea).join(IdeaBatch).where(IdeaBatch.run_date == TODAY).order_by(Idea.rank)).all()
-    assert [i.title for i in today_ideas[:2]] == ["Today A", "Today B"]
-    reused = [i for i in today_ideas if i.banked_from_id]
-    # Yesterday's top idea was picked at the cutoff, so 2 fresh ideas were banked; evergreen ones are not reused.
-    assert len(reused) == 2 and all(i.label == FRESH for i in reused)
-    tomorrow = TODAY + timedelta(days=1)
-    flow.morning(ideas_services, tomorrow, client=client(generate=two_ideas))
-    again = session.scalars(select(Idea.banked_from_id).join(IdeaBatch).where(IdeaBatch.run_date == tomorrow,
-                                                                                Idea.banked_from_id.is_not(None))).all()
-    assert set(again).isdisjoint(i.banked_from_id for i in reused)  # never offered twice
+    assert [i.banked_from_id for i in today_ideas[:2]] == [b.id for b in banked]  # banked first, evergreen after
+    assert [i.label for i in today_ideas] == [FRESH, FRESH, EVERGREEN, EVERGREEN, EVERGREEN]
+
+
+def test_a_banked_idea_is_offered_again_only_once(ideas_services, session):
+    """Review finding: the re-offered copy used to be banked again and offered every day."""
+    banked = _bank_two_fresh_ideas(ideas_services, session, TODAY - timedelta(days=2))
+    offered = {}
+    for day in (TODAY - timedelta(days=1), TODAY, TODAY + timedelta(days=1)):
+        flow.morning(ideas_services, day, client=client())
+        flow.cutoff(ideas_services, day)
+        offered[day] = session.scalars(select(Idea.title).join(IdeaBatch).where(
+            IdeaBatch.run_date == day, Idea.banked_from_id.is_not(None))).all()
+    titles = [b.title for b in banked]
+    assert offered[TODAY - timedelta(days=1)] == titles  # once
+    assert offered[TODAY] == [] and offered[TODAY + timedelta(days=1)] == []  # never again
+
+
+def test_a_reused_idea_shows_its_age_on_the_day_it_is_shown(ideas_services, session):
+    """Review finding: a reused idea said "newest yesterday" when its evidence was 11 days old."""
+    _bank_two_fresh_ideas(ideas_services, session, TODAY - timedelta(days=10))  # evidence from TODAY - 11
+    flow.morning(ideas_services, TODAY, client=client())
+    today_mail = [e for e in ideas_services.mailer.sent if "Tue 15 Dec" in e.subject][0]
+    assert "Newest 11 days ago." in today_mail.text and "Newest yesterday." not in today_mail.text
 
 
 # ---------------------------------------------------------------- picking
@@ -311,8 +331,10 @@ def test_suggestions_are_limited_and_stop_once_picked(ideas_services, session):
     flow.pick(ideas_services, tokens(sent["sam@x.test"], "pick")[0], now=MORNING)
     assert flow.view_suggest(ideas_services, token, now=MORNING).status == "picked"
     ideas_services.settings.run_jobs = True
-    flow.process_suggestions(ideas_services, client=client(), now=MORNING)
+    after_pick = client()
+    flow.process_suggestions(ideas_services, client=after_pick, now=MORNING)
     assert set(session.scalars(select(IdeaBatch.status).where(IdeaBatch.kind == "suggestion"))) == {EMPTY}
+    assert after_pick.calls == []  # nothing paid for ideas nobody can pick
 
 
 def test_suggestions_wait_while_paused_or_switched_off(ideas_services, session):
@@ -374,21 +396,22 @@ def test_no_verdict_from_the_reviewer_is_not_a_pass(ideas_services, session):
     assert summary.startswith("Nothing sent") and "0 idea(s) passed the gate, 5 dropped" in summary
 
 
-def test_a_banked_idea_must_pass_todays_automatic_checks(ideas_services, session):
-    yesterday = TODAY - timedelta(days=1)
-    seed_research(session, day=yesterday)
-    flow.morning(ideas_services, yesterday, client=client())
-    flow.cutoff(ideas_services, yesterday)
-    banked = session.scalars(select(Idea).where(Idea.status == BANKED, Idea.label == FRESH)).all()
+def test_a_banked_idea_goes_through_the_whole_gate_again(ideas_services, session):
+    """Rules may change after an idea is banked: re-offered ideas are checked again, LLM review included."""
+    banked = _bank_two_fresh_ideas(ideas_services, session, TODAY - timedelta(days=1))
     banked[0].hook = "Your new assistant books appointments for you."  # as if the rules had changed since
     session.commit()
+    reviewed = []
 
-    def two_ideas(kwargs):
-        return fc.message([fc.text(json.dumps({"ideas": [fc.idea("Today A"), fc.idea("Today B")]}))], model="claude-opus-5-5")
+    def review(kwargs):
+        reviewed.extend(json.loads(kwargs["messages"][0]["content"].split("Ideas:\n", 1)[1]))
+        return fc.review_pass_all(kwargs)
 
-    flow.morning(ideas_services, TODAY, client=client(generate=two_ideas))
-    reused = session.scalars(select(Idea.banked_from_id).join(IdeaBatch).where(IdeaBatch.run_date == TODAY)).all()
-    assert banked[0].id not in reused and banked[1].id in reused
+    flow.morning(ideas_services, TODAY, client=client(review=review))
+    reused = {i.banked_from_id: i for i in session.scalars(select(Idea).join(IdeaBatch).where(
+        IdeaBatch.run_date == TODAY, Idea.banked_from_id.is_not(None)))}
+    assert "books appointments" not in reused[banked[0].id].hook and "Round 1" in reused[banked[0].id].gate_notes
+    assert banked[1].title in {r["title"] for r in reviewed}  # the clean one was reviewed too, not waved through
 
 
 def test_two_picks_at_the_same_moment_one_wins(ideas_services, session):
@@ -402,3 +425,111 @@ def test_two_picks_at_the_same_moment_one_wins(ideas_services, session):
     assert result.status == "already" and result.picked_by == "maria@x.test"
     session.expire_all()
     assert session.get(Idea, ideas[1].id).status == PROPOSED and session.get(DayPick, TODAY).picked_by == "maria@x.test"
+
+
+# ---------------------------------------------------------------- review 4 findings
+
+
+def test_a_morning_set_that_crashed_mid_send_is_never_sent_again(ideas_services, session, monkeypatch):
+    """Review finding: a crashed morning batch stayed 'queued' and the next tick re-sent it as a suggestion."""
+    seed_research(session)
+
+    def crash(*args, **kwargs):
+        raise RuntimeError("database went away")
+
+    monkeypatch.setattr(flow, "_email_everyone", crash)
+    with pytest.raises(RuntimeError):
+        flow.morning(ideas_services, TODAY, client=client())
+    monkeypatch.undo()
+    assert session.scalar(select(IdeaBatch.status)) == "sending"  # never "queued": nothing will pick it up
+    ideas_services.settings.run_jobs = True
+    tick = client()
+    assert flow.process_suggestions(ideas_services, client=tick, now=MORNING) == [] and tick.calls == []
+    assert ideas_services.mailer.sent == [] and session.scalar(select(func.count()).select_from(Idea)) == 5
+
+
+def test_a_suggestion_finished_after_the_pick_is_not_emailed(ideas_services, session):
+    """Review finding: a pick made while a suggestion was being written still got the new ideas emailed."""
+    sent = _sent_day(ideas_services, session)
+    flow.suggest(ideas_services, tokens(sent["sam@x.test"], "suggest")[0], "Something about weekend calls", now=MORNING)
+    maria = tokens(sent["maria@x.test"], "pick")[0]
+
+    def generate_while_maria_picks(kwargs):
+        flow.pick(ideas_services, maria)  # Maria picks while the suggestion is being written
+        return fc.generate_from_themes(kwargs)
+
+    before = len(ideas_services.mailer.sent)
+    ideas_services.settings.run_jobs = True
+    results = flow.process_suggestions(ideas_services, client=client(generate=generate_while_maria_picks), now=MORNING)
+    assert results[0].startswith("Not emailed") and len(ideas_services.mailer.sent) == before
+    batch = session.scalar(select(IdeaBatch).where(IdeaBatch.kind == "suggestion"))
+    assert batch.status == EMPTY
+    assert set(session.scalars(select(Idea.status).where(Idea.batch_id == batch.id))) == {BANKED}
+
+
+def test_a_suggestion_is_claimed_once(ideas_services, session):
+    sent = _sent_day(ideas_services, session)
+    flow.suggest(ideas_services, tokens(sent["sam@x.test"], "suggest")[0], "Something about weekend calls", now=MORNING)
+    ideas_services.settings.run_jobs = True
+    first = flow.process_suggestions(ideas_services, client=client(), now=MORNING)
+    second = client()
+    assert first and flow.process_suggestions(ideas_services, client=second, now=MORNING) == [] and second.calls == []
+
+
+def test_a_double_submit_queues_one_suggestion_and_the_day_has_three_slots(ideas_services, session):
+    sent = _sent_day(ideas_services, session)
+    token = tokens(sent["sam@x.test"], "suggest")[0]
+    assert flow.suggest(ideas_services, token, "Weekend calls please", now=MORNING).status == "queued"
+    assert flow.suggest(ideas_services, token, "weekend  calls PLEASE", now=MORNING).status == "queued"
+    assert session.scalar(select(func.count()).select_from(IdeaBatch).where(IdeaBatch.kind == "suggestion")) == 1
+    session.add(IdeaBatch(run_date=TODAY, slot=1, kind="suggestion", suggestion="x", status="queued"))
+    with pytest.raises(IntegrityError):  # the database refuses a second batch in the same slot
+        session.commit()
+    session.rollback()
+
+
+def test_a_stuck_suggestion_is_failed_and_the_person_told(ideas_services, session):
+    sent = _sent_day(ideas_services, session)
+    flow.suggest(ideas_services, tokens(sent["sam@x.test"], "suggest")[0], "Something about weekend calls", now=MORNING)
+    batch = session.scalar(select(IdeaBatch).where(IdeaBatch.kind == "suggestion"))
+    batch.status, batch.created_at = "sending", MORNING - timedelta(hours=1)  # the worker died while making it
+    session.commit()
+    ideas_services.settings.run_jobs = True
+    flow.process_suggestions(ideas_services, client=client(), now=MORNING)
+    session.expire_all()
+    assert session.get(IdeaBatch, batch.id).status == "failed"
+    subjects = [(e.to, e.subject) for e in ideas_services.mailer.sent]
+    assert (["sam@x.test"], "Your suggestion did not produce new ideas (Tue 15 Dec)") in subjects
+    assert any(s == "Content engine: a suggestion could not be turned into ideas" for _, s in subjects)
+
+
+def test_a_reminder_that_reaches_nobody_fails_the_job(ideas_services, session):
+    _sent_day(ideas_services, session)
+    ideas_services.mailer.fail = True
+    with pytest.raises(flow.NobodyReached):
+        flow.reminder(ideas_services, TODAY)
+
+
+def test_a_missed_cutoff_is_settled_the_next_morning(ideas_services, session):
+    yesterday = TODAY - timedelta(days=1)
+    seed_research(session, day=yesterday)
+    flow.morning(ideas_services, yesterday, client=client())  # no cutoff ran: the worker was down
+    flow.morning(ideas_services, TODAY, client=client())
+    left = session.scalars(select(Idea.status).join(IdeaBatch).where(IdeaBatch.run_date == yesterday)).all()
+    assert PROPOSED not in left
+
+
+def test_pick_links_never_reach_the_access_log():
+    from engine.config import ROOT
+
+    assert "--no-access-log" in (ROOT / "start.sh").read_text(encoding="utf-8")
+
+
+def test_a_huge_form_is_refused_without_reading_it_all(ideas_services, session):
+    sent = _sent_day(ideas_services, session)
+    web = TestClient(create_app(ideas_services))
+    token = tokens(sent["sam@x.test"], "suggest")[0]
+    page = web.post(f"/suggest/{token}", content=b"suggestion=" + b"x" * 100_000,
+                    headers={"content-type": "application/x-www-form-urlencoded"})
+    assert page.status_code == 200 and "at least 10 characters" in page.text
+    assert session.scalar(select(func.count()).select_from(IdeaBatch).where(IdeaBatch.kind == "suggestion")) == 0

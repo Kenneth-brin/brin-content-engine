@@ -21,15 +21,17 @@ _KIND = {
 }
 
 
-def _age(newest: date | None, today: date) -> str:
+def age_phrase(newest: date | None, today: date) -> str:
+    """How old the newest evidence is on the day the idea is shown (never stored, so a reused idea
+    cannot claim the freshness it had when it was first made)."""
     if newest is None:
-        return "undated"
+        return "Undated."
     days = (today - newest).days
-    return "newest today" if days <= 0 else "newest yesterday" if days == 1 else f"newest {days} days ago"
+    return "Newest today." if days <= 0 else "Newest yesterday." if days == 1 else f"Newest {days} days ago."
 
 
 def build_trail(evidence: list[Evidence], today: date) -> tuple[str, str, date | None]:
-    """(summary, sources as JSON, newest date). Verified quotes and newer posts come first."""
+    """(summary without the age, sources as JSON, newest date). Verified quotes and newer posts come first."""
     if not evidence:
         return "Evergreen: a knowledge base content angle, not backed by fresh research.", "[]", None
     groups = Counter((e.source_type, e.site) for e in evidence)
@@ -40,8 +42,7 @@ def build_trail(evidence: list[Evidence], today: date) -> tuple[str, str, date |
     if len(groups) > 3:
         phrases.append(f"{sum(groups.values()) - sum(n for _, n in groups.most_common(3))} more")
     newest = max((e.published_on for e in evidence if e.published_on), default=None)
-    summary = "Derived from " + ", ".join(phrases[:-1]) + (" and " if len(phrases) > 1 else "") + phrases[-1]
-    summary += f", {_age(newest, today)}."
+    summary = "Derived from " + ", ".join(phrases[:-1]) + (" and " if len(phrases) > 1 else "") + phrases[-1] + "."
     ordered = sorted(evidence, key=lambda e: (not e.quote_verified, -(e.published_on or date.min).toordinal()))
     sources = [
         {

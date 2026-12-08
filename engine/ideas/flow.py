@@ -2,24 +2,27 @@
 
   08:00  morning(): ideas from today's research, through the compliance gate,
          emailed to marketing with a personal "Create this" link per idea and
-         a "Suggest something" link. Thin days are filled with banked ideas,
-         then evergreen ones. At least 3 are sent when 3 pass; none is sent if
-         none passes (and Kenneth and the founder are told).
+         a "Suggest something" link. Thin days use banked ideas whose evidence
+         is still recent before evergreen ones. None is sent if none passes
+         (and Kenneth and the founder are told).
   ticks  process_suggestions(): a suggestion becomes 3 new ideas by email,
-         at most 3 suggestion rounds a day, only until the day's idea is picked.
+         at most 3 a day, only until the day's idea is picked or 3 PM.
   12:00  reminder(): if nothing is picked yet.
-  15:00  cutoff(): nothing picked, so the top idea of the latest set is chosen.
-Picking is first come, first served: day_picks has one row per day.
-Unpicked ideas are banked and may be offered again while their evidence is recent.
+  15:00  cutoff(): nothing picked, so the top idea of the newest set is chosen.
+
+Picking is first come, first served: day_picks has one row per day. Unpicked
+ideas are banked. A batch is never picked up twice: the morning set and each
+suggestion own a slot per day (unique), and a suggestion is claimed (queued to
+sending) before anything is paid for, so a crash or a retry cannot email twice.
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from .. import notices, state
@@ -27,23 +30,27 @@ from ..costs import SpendCapReached
 from ..knowledge import load_knowledge_base
 from ..llm import Claude
 from ..models import (
-    AUTO_PICKED, BANKED, DROPPED, EMPTY, FAILED, MORNING, PICKED, PROPOSED, QUEUED, SENT, SUGGESTION,
+    AUTO_PICKED, BANKED, DROPPED, EMPTY, FAILED, MORNING, PICKED, PROPOSED, QUEUED, SENDING, SENT, SUGGESTION,
     DayPick, Idea, IdeaBatch, utcnow,
 )
 from ..schedule import today as central_today
 from ..services import Services
 from . import emails, links
-from .gate import automatic_problems
-from .generate import Prepared, banked_ideas, draft_ideas
+from .generate import Prepared, draft_ideas
 
 log = logging.getLogger(__name__)
 
 WANT_MORNING = 5
-MIN_IDEAS = 3
 WANT_SUGGESTION = 3
 MAX_SUGGESTIONS_PER_DAY = 3
+MORNING_SLOT = 0
 SUGGESTION_MIN, SUGGESTION_MAX = 10, 1000
 CUTOFF_PICKER = "the 3 PM cutoff"
+STUCK_AFTER = timedelta(minutes=30)  # a suggestion still "sending" after this was interrupted
+
+
+class NobodyReached(RuntimeError):
+    """An email that had to go out reached no one."""
 
 
 # ---------------------------------------------------------------- the scheduled steps
@@ -54,20 +61,26 @@ def morning(services: Services, today: date, job_run_id: int | None = None, clie
     if not settings.ideas_enabled:
         return "Ideas are off (IDEAS_ENABLED is not 1)."
     with services.sessions() as session:
-        if session.scalar(select(IdeaBatch.id).where(IdeaBatch.run_date == today, IdeaBatch.kind == MORNING)):
+        _bank_earlier_days(session, today)  # a missed cutoff leaves nothing proposed for ever
+        if session.scalar(select(IdeaBatch.id).where(IdeaBatch.run_date == today, IdeaBatch.slot == MORNING_SLOT)):
             return "Today's ideas were already sent."
     kb = load_knowledge_base(settings.knowledge_base_path)
     claude = Claude(services, client, run_id=job_run_id)
     try:
         with services.sessions() as session:
-            prepared, dropped = draft_ideas(claude, kb, session, today, WANT_MORNING)
-            if len(prepared) < MIN_IDEAS:  # a thin day: banked ideas whose evidence is still recent
-                for banked in banked_ideas(session, today, WANT_MORNING - len(prepared)):
-                    if not automatic_problems(banked.draft):  # the rules may have changed since
-                        prepared.append(banked)
+            prepared, dropped = draft_ideas(claude, kb, session, today, WANT_MORNING, use_bank=True)
     except SpendCapReached as exc:
         return f"Ideas skipped: {exc}"
-    return _save_and_send(services, today, MORNING, prepared, dropped, None, None)
+    with services.sessions() as session:
+        batch = IdeaBatch(run_date=today, slot=MORNING_SLOT, kind=MORNING, status=SENDING)
+        session.add(batch)
+        try:
+            session.commit()
+        except IntegrityError:  # another run made today's set in the meantime
+            session.rollback()
+            return "Today's ideas were already sent."
+        batch_id = batch.id
+    return _save_and_send(services, today, batch_id, prepared, dropped)
 
 
 def reminder(services: Services, today: date) -> str:
@@ -79,8 +92,9 @@ def reminder(services: Services, today: date) -> str:
         ideas = _open_ideas(session, today)
         if not ideas:
             return "No ideas were sent today: no reminder."
-        batch_id = ideas[0].batch_id
-        sent = _email_everyone(services, session, today, batch_id, ideas, reminder=True)
+        sent = _email_everyone(services, session, today, ideas[0].batch_id, ideas, reminder=True)
+    if sent == 0:
+        raise NobodyReached("The reminder reached nobody.")
     return f"Reminder sent to {sent} recipient(s)."
 
 
@@ -94,13 +108,13 @@ def cutoff(services: Services, today: date) -> str:
             if not ideas:
                 return "No ideas today: nothing to choose."
             top = ideas[0]
-            if not _claim(session, today, top, CUTOFF_PICKER, automatic=True):
-                existing = session.get(DayPick, today)  # someone picked in the same moment
-            else:
+            if _claim(session, today, top, CUTOFF_PICKER, automatic=True):
                 _bank_the_rest(session, today)
                 rendered = emails.auto_pick_email(today, top)
-                _send(services, services.settings.marketing_emails, rendered, f"auto-pick:{today}")
+                if not _send(services, services.settings.marketing_emails, rendered, f"auto-pick:{today}"):
+                    raise NobodyReached(f"Chose idea {top.id}, but the email saying so reached nobody.")
                 return f"No pick by 3 PM: chose idea {top.id}, \"{top.title}\"."
+            existing = session.get(DayPick, today)  # someone picked in the same moment
         _bank_the_rest(session, today)
         return f"Already picked by {existing.picked_by}."
 
@@ -110,18 +124,27 @@ def process_suggestions(services: Services, client=None, now: datetime | None = 
     settings = services.settings
     if not (settings.run_jobs and settings.ideas_enabled):
         return []
-    now = now or utcnow()
-    today = central_today(now)
     with services.sessions() as session:
         if state.is_paused(session):
             return []
-        queued = session.scalars(select(IdeaBatch).where(IdeaBatch.status == QUEUED).order_by(IdeaBatch.id)).all()
-        jobs = [(b.id, b.run_date, b.suggestion, b.requested_by) for b in queued]
+        _fail_stuck_suggestions(services, session, now or utcnow())
+        queued = session.scalars(
+            select(IdeaBatch.id).where(IdeaBatch.kind == SUGGESTION, IdeaBatch.status == QUEUED).order_by(IdeaBatch.id)
+        ).all()
     results = []
-    for batch_id, run_date, suggestion, requested_by in jobs:
+    for batch_id in queued:
+        moment = now or utcnow()  # fresh for each one: an earlier suggestion may have taken minutes
         with services.sessions() as session:
+            claimed = session.execute(  # queued to sending, only if still queued: never twice
+                update(IdeaBatch).where(IdeaBatch.id == batch_id, IdeaBatch.status == QUEUED)
+                .values(status=SENDING, created_at=moment)
+            ).rowcount
+            session.commit()
+            if claimed != 1:
+                continue
             batch = session.get(IdeaBatch, batch_id)
-            if run_date != today or now >= links.cutoff_at(run_date) or session.get(DayPick, run_date):
+            run_date, suggestion, requested_by = batch.run_date, batch.suggestion, batch.requested_by
+            if run_date != central_today(moment) or moment >= links.cutoff_at(run_date) or session.get(DayPick, run_date):
                 batch.status, batch.detail = EMPTY, "Not made: the day's idea was already picked or the cutoff passed."
                 session.commit()
                 results.append(batch.detail)
@@ -129,19 +152,19 @@ def process_suggestions(services: Services, client=None, now: datetime | None = 
         kb = load_knowledge_base(settings.knowledge_base_path)
         try:
             with services.sessions() as session:
-                prepared, dropped = draft_ideas(Claude(services, client), kb, session, today, WANT_SUGGESTION, suggestion)
+                prepared, dropped = draft_ideas(Claude(services, client), kb, session, run_date, WANT_SUGGESTION, suggestion)
         except SpendCapReached as exc:
+            with services.sessions() as session:  # back in the queue: it runs once the cap allows
+                session.get(IdeaBatch, batch_id).status = QUEUED
+                session.commit()
             results.append(f"Suggestion {batch_id} waits: {exc}")
             break
-        except Exception as exc:  # recorded on the batch; the next suggestion still goes ahead
+        except Exception as exc:  # recorded and reported; the next suggestion still goes ahead
             log.exception("Suggestion %s failed", batch_id)
-            with services.sessions() as session:
-                batch = session.get(IdeaBatch, batch_id)
-                batch.status, batch.detail = FAILED, f"{type(exc).__name__}: {exc}"[:1000]
-                session.commit()
+            _suggestion_failed(services, batch_id, requested_by, f"{type(exc).__name__}: {exc}")
             results.append(f"Suggestion {batch_id} failed: {exc}")
             continue
-        results.append(_save_and_send(services, today, SUGGESTION, prepared, dropped, suggestion, requested_by, batch_id))
+        results.append(_save_and_send(services, run_date, batch_id, prepared, dropped, suggestion, requested_by))
     return results
 
 
@@ -150,7 +173,7 @@ def process_suggestions(services: Services, client=None, now: datetime | None = 
 
 @dataclass
 class PickResult:
-    status: str  # picked, already, closed, invalid
+    status: str  # open, picked, already, closed, invalid
     idea: Idea | None = None
     picked_by: str | None = None
     picked_title: str | None = None
@@ -217,7 +240,9 @@ def _suggest(services: Services, token: str, text: str | None, now: datetime) ->
             return SuggestResult("picked")
         if links.expired(link, now):
             return SuggestResult("closed")
-        used = len(session.scalars(select(IdeaBatch.id).where(IdeaBatch.run_date == day, IdeaBatch.kind == SUGGESTION)).all())
+        used = session.scalar(
+            select(func.count()).select_from(IdeaBatch).where(IdeaBatch.run_date == day, IdeaBatch.kind == SUGGESTION)
+        )
         left = MAX_SUGGESTIONS_PER_DAY - used
         if left <= 0:
             return SuggestResult("limit")
@@ -227,8 +252,18 @@ def _suggest(services: Services, token: str, text: str | None, now: datetime) ->
             return SuggestResult("too_short", left)
         if len(text) > SUGGESTION_MAX:
             return SuggestResult("too_long", left)
-        session.add(IdeaBatch(run_date=day, kind=SUGGESTION, suggestion=text, requested_by=link.recipient, status=QUEUED))
-        session.commit()
+        same = session.scalar(select(IdeaBatch.id).where(
+            IdeaBatch.run_date == day, IdeaBatch.kind == SUGGESTION, func.lower(IdeaBatch.suggestion) == text.lower()
+        ))
+        if same:  # a double submit: the first one is already on its way
+            return SuggestResult("queued", left)
+        session.add(IdeaBatch(run_date=day, slot=used + 1, kind=SUGGESTION, suggestion=text, requested_by=link.recipient,
+                              status=QUEUED))
+        try:
+            session.commit()
+        except IntegrityError:  # someone else took this slot at the same instant
+            session.rollback()
+            return SuggestResult("limit" if used + 1 >= MAX_SUGGESTIONS_PER_DAY else "busy", max(0, left - 1))
         return SuggestResult("queued", left - 1)
 
 
@@ -236,7 +271,7 @@ def _suggest(services: Services, token: str, text: str | None, now: datetime) ->
 
 
 def _open_ideas(session, day: date) -> list[Idea]:
-    """The ideas still on offer today: the latest sent set's first, in rank order."""
+    """The ideas still on offer today: the newest sent set's first, in rank order."""
     return session.scalars(
         select(Idea).join(IdeaBatch)
         .where(IdeaBatch.run_date == day, IdeaBatch.status == SENT, Idea.status == PROPOSED)
@@ -263,16 +298,39 @@ def _bank_the_rest(session, day: date) -> None:
     session.commit()
 
 
+def _bank_earlier_days(session, today: date) -> None:
+    for idea in session.scalars(select(Idea).join(IdeaBatch).where(IdeaBatch.run_date < today, Idea.status == PROPOSED)):
+        idea.status = BANKED
+    session.commit()
+
+
+def _fail_stuck_suggestions(services: Services, session, now: datetime) -> None:
+    stuck = session.scalars(select(IdeaBatch).where(IdeaBatch.kind == SUGGESTION, IdeaBatch.status == SENDING)).all()
+    for batch in stuck:
+        started = batch.created_at if batch.created_at.tzinfo else batch.created_at.replace(tzinfo=now.tzinfo)
+        if now - started >= STUCK_AFTER:
+            _suggestion_failed(services, batch.id, batch.requested_by, "Interrupted: the worker stopped while making it.")
+
+
+def _suggestion_failed(services: Services, batch_id: int, requested_by: str | None, reason: str) -> None:
+    with services.sessions() as session:
+        batch = session.get(IdeaBatch, batch_id)
+        batch.status, batch.detail = FAILED, reason[:1000]
+        session.commit()
+        notices.notify_once(
+            session, services.mailer, key=f"suggestion-failed:{batch_id}", recipients=services.settings.alert_recipients,
+            subject="Content engine: a suggestion could not be turned into ideas", text=f"Suggestion {batch_id}: {reason}",
+        )
+    if requested_by:  # the page promised an email; say what happened instead of going quiet
+        _send(services, [requested_by], emails.suggestion_failed_email(batch.run_date, batch.suggestion or ""), None)
+
+
 def _save_and_send(
-    services: Services, today: date, kind: str, prepared: list[Prepared], dropped, suggestion, requested_by, batch_id=None,
+    services: Services, today: date, batch_id: int, prepared: list[Prepared], dropped, suggestion=None, requested_by=None,
 ) -> str:
     with services.sessions() as session:
-        if batch_id is None:
-            batch = IdeaBatch(run_date=today, kind=kind, suggestion=suggestion, requested_by=requested_by, status=QUEUED)
-            session.add(batch)
-            session.flush()
-        else:
-            batch = session.get(IdeaBatch, batch_id)
+        batch = session.get(IdeaBatch, batch_id)
+        kind = batch.kind
         ideas = []
         for rank, p in enumerate(prepared, start=1):
             d = p.draft
@@ -299,13 +357,23 @@ def _save_and_send(
                 subject="Content engine: no ideas passed the compliance gate",
                 text=f"No idea passed the compliance gate for {today} ({kind}), so nothing was emailed. {summary}",
             )
+            if requested_by:
+                _send(services, [requested_by], emails.suggestion_failed_email(today, suggestion or ""), None)
             return f"Nothing sent: {summary}"
         session.commit()
+        # Making the ideas can take minutes: check again that they are still wanted before emailing.
+        moment = utcnow()
+        if session.get(DayPick, today) is not None or moment >= links.cutoff_at(today):
+            for idea in ideas:
+                idea.status = BANKED
+            batch.status, batch.detail = EMPTY, f"Not emailed: the day's idea was picked or 3 PM passed meanwhile. {summary}"
+            session.commit()
+            return batch.detail
         sent = _email_everyone(services, session, today, batch.id, ideas, reminder=False, suggestion=suggestion)
         batch.status, batch.sent_at, batch.detail = SENT, utcnow(), summary
         session.commit()
     if sent == 0:
-        raise RuntimeError(f"The ideas email could not be sent to anyone. {summary}")
+        raise NobodyReached(f"The ideas email could not be sent to anyone. {summary}")
     return f"Sent {len(ideas)} idea(s) to {sent} recipient(s). {summary}"
 
 
@@ -316,10 +384,10 @@ def _email_everyone(services, session, day, batch_id, ideas, reminder: bool, sug
     for recipient in services.settings.marketing_emails:
         picks = [links.make_link(session, purpose=links.PICK, batch_id=batch_id, recipient=recipient, day=day, idea_id=i.id)
                  for i in ideas]
-        suggest = links.make_link(session, purpose=links.SUGGEST, batch_id=batch_id, recipient=recipient, day=day)
+        suggest_token = links.make_link(session, purpose=links.SUGGEST, batch_id=batch_id, recipient=recipient, day=day)
         session.commit()
         pick_urls = [f"{base}/pick/{t}" for t in picks]
-        suggest_url = f"{base}/suggest/{suggest}"
+        suggest_url = f"{base}/suggest/{suggest_token}"
         rendered = (emails.reminder_email(day, ideas, pick_urls, suggest_url) if reminder
                     else emails.ideas_email(day, ideas, pick_urls, suggest_url, suggestion))
         if _send(services, [recipient], rendered, None):
