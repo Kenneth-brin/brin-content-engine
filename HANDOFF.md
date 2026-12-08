@@ -101,7 +101,7 @@ migration (the first migration installs its schema at the pinned version).
   - Suggestions: up to 3 a day, processed on worker ticks, fenced in the prompt
     as a request; none after the pick or the cutoff. 12:00 reminder if nothing is
     picked; 15:00 the latest set's top idea is chosen. Unpicked ideas are banked.
-  - Production (Phase 3) is not built: a pick is saved and nothing is made yet.
+  - A pick goes on to Phase 3 (below) when CONTENT_ENABLED=1.
   - Independent review 4 (Phase 2): 5 bugs and 6 smaller issues, all fixed with tests
     that fail on b2080bf. Banked ideas are offered once (originals only) and before
     evergreen, through the whole gate; evidence age is worked out on the day shown;
@@ -111,6 +111,41 @@ migration (the first migration installs its schema at the pinned version).
     suggestions are reported to the person who asked; emails that reach nobody fail
     the job; a missed cutoff is settled the next morning; the web access log is off
     (it recorded pick links); forms over 8,000 bytes are refused unread.
+- Phase 3 (reels and images) in progress on branch phase-3-content (on top of
+  phase-2-ideas, PR #2). Off until CONTENT_ENABLED=1 (needs IDEAS_ENABLED=1).
+  - Reel template 1, "Three things it will not do" (storyline A, the 9:12 PM caller),
+    in reels/three-things: HyperFrames, 1080x1920, 24.5 s, every word a variable with a
+    length limit. v3 (2026-12-08) is the one for marketing to judge: every answer is a
+    fixed reply the demo line speaks word for word when the caller's words trip that
+    refusal gate (the med spa clinical refusal; the ruled-out topic refusal for a
+    discount; the demo tenant's own emergency script for skin gone white after filler).
+    v1 and v2 showed lines the demo does not say in those situations. Waiting for
+    marketing to judge it as the quality bar before more templates are built.
+  - Structured script (engine/content): each worker tick, today's pick is claimed (a
+    piece row, unique per idea, status waiting), even while paused or at the spend cap,
+    so midnight cannot lose it; unless paused, each waiting piece is moved to scripting
+    in one conditional update before any paid call. Opus fills the template's slots and
+    writes the three captions. The product's answers are never written by Claude: it
+    picks one of 3 lines by id (engine/content/lines.py), and each caller question must
+    contain one of that line's trigger phrases and none of an earlier gate's. Lines and
+    triggers are checked against brinfd's source by tests when brinfd is checked out
+    next to this repo (skipped in CI). Code also checks slot limits (read from the
+    composition), the compliance rules on every word shown and every caption, every
+    on-screen text repeated in each caption, captions quoting only on-screen text, the
+    poster's caption limits and post.txt setting lines (split as the poster splits),
+    exactly one tracked link and no other address on Facebook and LinkedIn, "link in
+    bio" and no link on Instagram. Then the Opus review (a pass that lists a problem is
+    not a pass); up to 3 rounds. Passing Anthropic outages are retried on later ticks
+    (3 tries); each paid call refreshes a heartbeat, and a piece is failed as stuck only
+    60 minutes after its last call. Failed, does not fit, image (no image template
+    yet), stuck, or still waiting 3 days after its pick: Kenneth, the founder and
+    marketing are told. `python -m engine tick` runs the same tick as the worker.
+  - Independent review 5 (the script step): 3 bugs and 7 smaller issues, all fixed
+    with tests that fail on the reviewed code; 47 of 48 sabotage checks caught (the
+    48th changes nothing, as only today's picks are claimed).
+  - Next steps: render the scripted piece on the worker (Dockerfile needs Node,
+    Chromium and ffmpeg), automatic QA, hand-off to the poster's Drive Inbox, status
+    tracking, reject and regenerate, image templates, weekly summary.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and
@@ -119,6 +154,14 @@ migration (the first migration installs its schema at the pinned version).
 
 ## Known gaps
 
+- The music bed in reels/three-things (assets/bgm/track.mp3) is from the HeyGen
+  catalog; confirm its licence allows commercial posting before the first post.
+- The Instagram bio link must carry its own UTM tag (utm_source=instagram); that is
+  set by marketing in the Instagram profile, not by the engine.
+- The reel's question check uses trigger phrases from the product's vocabulary, not
+  the product's full matcher (which stems words and has exceptions): it is strict on
+  purpose, and the LLM review is the second layer. If brinfd changes a gate's words
+  or the demo's emergency script, the product tests fail locally (not in CI).
 - The call that crosses a ceiling or the monthly cap can overshoot it by that
   one call's cost (checks happen before each call).
 - A request that times out on our side but completes at Anthropic is billed

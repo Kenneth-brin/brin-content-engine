@@ -155,6 +155,6 @@ def test_the_worker_uses_the_real_time_not_the_ticks_scheduled_time(monkeypatch)
 
     seen = {}
     monkeypatch.setattr(worker, "get_services", lambda: None)
-    monkeypatch.setattr(worker, "run_due", lambda services, slots, jobs, now: seen.setdefault("now", now) and [])
+    monkeypatch.setattr(worker, "run_tick", lambda services, now: seen.setdefault("now", now) and [])
     worker.tick.func(timestamp=0)  # 1970
     assert seen["now"].year >= 2026

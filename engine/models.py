@@ -1,4 +1,4 @@
-"""The engine's own tables. Later phases add evidence, ideas and pieces.
+"""The engine's own tables: jobs, costs, alerts, research, ideas and pieces.
 
 Procrastinate's queue tables live in the same database; their schema comes
 from Procrastinate itself (see the first migration).
@@ -280,3 +280,36 @@ class IdeaLink(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------- pieces (Phase 3)
+
+# Piece.status
+WAITING = "waiting"  # claimed, not made yet: paused, at the spend cap, or a passing outage
+SCRIPTING = "scripting"  # the script is being written; never picked up twice
+SCRIPTED = "scripted"  # passed the compliance gate; ready to render
+NO_TEMPLATE = "no_template"  # no template can tell this idea yet; nothing was made
+# FAILED (above): the gate failed it three times, or something broke
+
+
+class Piece(Base):
+    """What the engine makes from a picked idea. idea_id is unique: one piece per idea, so
+    inserting the row is the claim. Moving it from waiting to scripting is a conditional update, so a second
+    worker or a retry cannot make it twice."""
+
+    __tablename__ = "pieces"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    idea_id: Mapped[int] = mapped_column(ForeignKey("ideas.id", ondelete="CASCADE"), unique=True)
+    run_date: Mapped[date] = mapped_column(Date, index=True)  # US Central, the day it was picked
+    format: Mapped[str] = mapped_column(String(16))  # reel or image
+    template: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # tries started (the spend cap does not count)
+    script: Mapped[str | None] = mapped_column(Text)  # JSON: what the writer wrote, captions with {link}
+    variables: Mapped[str | None] = mapped_column(Text)  # JSON: the template's slots, filled
+    captions: Mapped[str | None] = mapped_column(Text)  # JSON: facebook, instagram, linkedin, links in
+    gate_notes: Mapped[str | None] = mapped_column(Text)
+    detail: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

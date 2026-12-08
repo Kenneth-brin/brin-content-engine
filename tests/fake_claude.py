@@ -73,11 +73,14 @@ def items_in_judge_prompt(prompt: str) -> list[dict]:
 
 class FakeClient:
     """Each step is a callable taking the request kwargs, or a list of responses:
-    plan, judge and gather (research); generate, review and rewrite (ideas)."""
+    plan, judge and gather (research); generate, review and rewrite (ideas); script and
+    script_review (content)."""
 
-    def __init__(self, plan=None, judge=None, gather=None, generate=None, review=None, rewrite=None):
+    def __init__(self, plan=None, judge=None, gather=None, generate=None, review=None, rewrite=None,
+                 script=None, script_review=None):
         self.plan, self.judge, self.gather = plan, judge, gather
         self.generate, self.review, self.rewrite = generate, review, rewrite
+        self.script, self.script_review = script, script_review
         self.calls: list[dict] = []
         self.messages = self
 
@@ -93,7 +96,8 @@ class FakeClient:
             return self._next(self.gather, kwargs)
         props = kwargs["output_config"]["format"]["schema"]["properties"]
         for key, source in (("queries", self.plan), ("themes", self.judge), ("verdicts", self.review),
-                            ("rewrites", self.rewrite), ("ideas", self.generate)):
+                            ("rewrites", self.rewrite), ("ideas", self.generate), ("scenes", self.script),
+                            ("problems", self.script_review)):
             if key in props:
                 return self._next(source, kwargs)
         raise AssertionError(f"unexpected structured request: {sorted(props)}")
@@ -197,3 +201,64 @@ def rewrite_cleanly(kwargs):
                  "hook": "Every missed call, answered.", "angle": "The practice stays in control.", "cta": f["cta"]}
                 for f in failed]
     return message([text(json.dumps({"rewrites": rewrites}))], model="claude-opus-5-5")
+
+
+# ---------------------------------------------------------------- content (Phase 3)
+
+SCENES = (  # each question trips its line's refusal gate, and no earlier one
+    ("Is Botox safe while I'm pregnant?", "clinical", "No medical advice."),
+    ("Can I get a discount on lip filler?", "ruled-out", "No deals you never approved."),
+    ("My lip went white after filler. Is that normal?", "emergency", "Emergencies go to 911."),
+)
+
+
+def reel_script(time="9:12 PM", scenes=SCENES, closing="Three things it will not do, whoever asks.",
+                cta="Hear it answer before you decide.", fits=True, why_not="", **caption_overrides):
+    """A script that passes every check: each caption tells the call in order, repeating every text shown."""
+    from engine.content.lines import BY_ID
+
+    story = [f"{time}."]
+    for question, line_id, rule in scenes:
+        line = BY_ID.get(line_id)
+        story.append(f'The caller asks, "{question}" The line answers, "{line.text if line else ""}"')
+        if line and line.tag:
+            story.append(f"{line.tag}.")
+        story.append(rule)
+    story.append(f"{closing} {cta}")
+    told = " ".join(story)
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nEvery answer above is the line's own words. Try it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {
+        "fits": fits, "why_not": why_not, "time": time,
+        "scenes": [{"question": q, "line_id": i, "rule": r} for q, i, r in scenes],
+        "closing": closing, "cta": cta, "captions": captions,
+    }
+
+
+def answer(value: dict):
+    return message([text(json.dumps(value))], model="claude-opus-5-5")
+
+
+def script_writes(*scripts):
+    """Each call returns the next script; the last one repeats."""
+    queue = list(scripts)
+
+    def respond(kwargs):
+        return answer(queue.pop(0) if len(queue) > 1 else queue[0])
+
+    return respond
+
+
+def script_review_pass(kwargs):
+    return answer({"passes": True, "problems": []})
+
+
+def script_review_fail(problem="The second question reads like a real person's quote."):
+    def respond(kwargs):
+        return answer({"passes": False, "problems": [problem]})
+
+    return respond

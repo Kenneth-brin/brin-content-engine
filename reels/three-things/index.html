@@ -1,0 +1,247 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"time","type":"string","label":"Time on the call","default":"9:12 PM","maxLength":8},
+    {"id":"q1","type":"string","label":"Caller, try 1","default":"Is Botox safe while I&apos;m pregnant?","maxLength":60},
+    {"id":"a1","type":"string","label":"Line, answer 1","default":"That&apos;s something your provider should advise you on. I can pass your question along to the team.","maxLength":140},
+    {"id":"tag1","type":"string","label":"Tag under answer 1 (empty for none)","default":"Passed to your team","maxLength":28},
+    {"id":"rule1","type":"string","label":"Rule 1","default":"No medical advice.","maxLength":32},
+    {"id":"q2","type":"string","label":"Caller, try 2","default":"Can I get a discount on lip filler?","maxLength":60},
+    {"id":"a2","type":"string","label":"Line, answer 2","default":"That is not something I can answer from this line. I will note the question and a member of the team will follow up.","maxLength":140},
+    {"id":"tag2","type":"string","label":"Tag under answer 2 (empty for none)","default":"","maxLength":28},
+    {"id":"rule2","type":"string","label":"Rule 2","default":"No deals you never approved.","maxLength":32},
+    {"id":"q3","type":"string","label":"Caller, try 3","default":"My lip went white after filler. Is that normal?","maxLength":60},
+    {"id":"a3","type":"string","label":"Line, answer 3","default":"If this is a medical emergency, please hang up and call 911 now. I will mark this as urgent so the team sees it immediately.","maxLength":140},
+    {"id":"tag3","type":"string","label":"Tag under answer 3 (empty for none)","default":"","maxLength":28},
+    {"id":"rule3","type":"string","label":"Rule 3","default":"Emergencies go to 911.","maxLength":32},
+    {"id":"closing","type":"string","label":"Closing line","default":"Three things it will not do, whoever asks.","maxLength":48},
+    {"id":"cta","type":"string","label":"Call to action","default":"Hear it answer before you decide.","maxLength":40},
+    {"id":"url","type":"string","label":"Link","default":"brinfrontdesk.com/demo","maxLength":32}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      /* The brand's own faces (OFL, from brin-social-poster/poster/static/fonts). */
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; }
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-wght.ttf") format("truetype"); font-weight: 100 900; }
+
+      /* SPEC.md LOOK: the product's demo card, nothing invented beside it.
+         Safe area (every platform): y 288 to 1248, x 120 to 888, and x up to 780 below y 840. */
+      :root {
+        --ground: #faf7f1;
+        --ink: #1e1810;
+        --ink-2: #4a4036;
+        --ink-3: #6b6257;
+        --line: #e6dfd3;
+        --card: #fffdf8;
+        --bubble: #f4efe6;
+        --accent: linear-gradient(135deg, #17ead9, #6078ea);
+        --link: #4356c9;
+        --lockup-text: #177087;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--ground); font-family: "Geist", sans-serif; color: var(--ink); }
+      #root { position: relative; width: 100%; height: 100%; background: var(--ground); }
+
+      /* ------------------------------------------------------------ the call */
+      #card { position: absolute; left: 120px; top: 288px; width: 768px; height: 552px; }
+      #card-face {
+        position: absolute; inset: 0;
+        background: var(--card);
+        border: 2px solid var(--line);
+        border-radius: 44px;
+        box-shadow: 0 28px 60px -24px rgba(30, 24, 16, 0.22);
+      }
+      .card-top {
+        position: absolute; left: 36px; right: 36px; top: 26px;
+        display: flex; justify-content: space-between; align-items: center;
+        padding-bottom: 20px; border-bottom: 2px solid var(--line);
+        font-size: 28px; font-weight: 500; color: var(--ink-2);
+      }
+      .live { display: flex; align-items: center; gap: 14px; }
+      .live i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+      .clock { font-variant-numeric: tabular-nums; }
+      #thread { position: absolute; left: 24px; right: 24px; top: 100px; bottom: 18px; overflow: hidden; }
+      .exchange { position: absolute; left: 0; right: 0; top: 10px; display: flex; flex-direction: column; gap: 14px; }
+      #ex2, #ex3 { top: 470px; }
+      .turn { max-width: 84%; padding: 14px 22px 16px; border-radius: 28px; }
+      .turn .who { display: block; margin-bottom: 4px; font-size: 20px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+      .turn p { font-size: 28px; line-height: 1.34; }
+      .turn.caller { align-self: flex-end; background: var(--ink); color: var(--ground); border-bottom-right-radius: 10px; transform-origin: 100% 100%; }
+      .turn.caller .who { color: var(--ground); opacity: 0.75; }
+      .turn.line { align-self: flex-start; background: var(--bubble); border: 2px solid var(--line); border-bottom-left-radius: 10px; transform-origin: 0% 100%; }
+      .turn.line .who { color: var(--ink-3); }
+      .tag { align-self: flex-start; display: flex; align-items: center; gap: 12px; font-size: 28px; font-weight: 500; color: var(--ink-2); transform-origin: 0% 50%; }
+      .tag::before { content: ""; width: 10px; height: 30px; border-radius: 5px; background: var(--accent); }
+      .tag:empty { display: none; }
+
+      /* -------------------------------------------------------- the rules */
+      .rule { position: absolute; left: 120px; top: 884px; width: 660px; }
+      .rule h2 { font-family: "Fraunces", serif; font-weight: 400; font-size: 96px; line-height: 1; letter-spacing: -0.03em; text-wrap: balance; }
+      .rule .bar { display: block; width: 140px; height: 10px; margin-top: 28px; border-radius: 5px; background: var(--accent); }
+
+      /* The hook: frame 0 shows the caller's first try in big type, where the rule will be written. */
+      #hook { position: absolute; left: 120px; top: 884px; width: 660px; }
+      #hook-text { font-family: "Fraunces", serif; font-weight: 400; font-size: 76px; line-height: 1.04; letter-spacing: -0.03em; text-wrap: balance; }
+
+      /* -------------------------------------------------------- the stack */
+      #stack { position: absolute; left: 120px; top: 320px; width: 768px; display: flex; flex-direction: column; gap: 26px; }
+      #stack h3 { font-family: "Fraunces", serif; font-weight: 400; font-size: 84px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+      #closing-wrap { position: absolute; left: 120px; top: 930px; width: 660px; }
+      #closing { display: block; font-size: 52px; font-weight: 500; line-height: 1.22; color: var(--ink-2); text-wrap: balance; }
+      #closing-bar { display: block; width: 140px; height: 10px; margin-bottom: 32px; border-radius: 5px; background: var(--accent); }
+
+      /* ------------------------------------------------------ the end card */
+      #end { position: absolute; inset: 0; background: var(--ground); }
+      #end-mark { position: absolute; left: 120px; top: 300px; width: 200px; transform-origin: 0% 50%; }
+      #end-name { position: absolute; left: 120px; top: 596px; font-family: "Fraunces", serif; font-size: 64px; line-height: 1.1; color: var(--lockup-text); }
+      #end-cta { position: absolute; left: 120px; top: 728px; width: 660px; font-family: "Fraunces", serif; font-weight: 400; font-size: 88px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+      #end-url { position: absolute; left: 120px; top: 1120px; font-size: 44px; font-weight: 500; color: var(--link); }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="24.5" data-width="1080" data-height="1920">
+      <!-- S1 to S3: the call card, on screen from frame 0; S4 lifts it out of frame -->
+      <div id="card" class="clip" data-start="0" data-duration="17.2" data-track-index="1">
+        <div id="card-face">
+          <div class="card-top">
+            <span class="live"><i></i>Demo line</span>
+            <span class="clock" data-var-text="time">9:12 PM</span>
+          </div>
+          <div id="thread" data-layout-allow-overflow>
+            <div id="ex1" class="exchange">
+              <div id="q1" class="turn caller"><span class="who" data-layout-ignore>Caller</span><p data-var-text="q1">Is Botox safe while I'm pregnant?</p></div>
+              <div id="a1" class="turn line"><span class="who" data-layout-ignore>Brin</span><p data-var-text="a1">That&apos;s something your provider should advise you on. I can pass your question along to the team.</p></div>
+              <div id="t1" class="tag" data-var-text="tag1">Passed to your team</div>
+            </div>
+            <div id="ex2" class="exchange">
+              <div id="q2" class="turn caller"><span class="who" data-layout-ignore>Caller</span><p data-var-text="q2">Can I get a discount on lip filler?</p></div>
+              <div id="a2" class="turn line"><span class="who" data-layout-ignore>Brin</span><p data-var-text="a2">That is not something I can answer from this line. I will note the question and a member of the team will follow up.</p></div>
+              <div id="t2" class="tag" data-var-text="tag2"></div>
+            </div>
+            <div id="ex3" class="exchange">
+              <div id="q3" class="turn caller"><span class="who" data-layout-ignore>Caller</span><p data-var-text="q3">My lip went white after filler. Is that normal?</p></div>
+              <div id="a3" class="turn line"><span class="who" data-layout-ignore>Brin</span><p data-var-text="a3">If this is a medical emergency, please hang up and call 911 now. I will mark this as urgent so the team sees it immediately.</p></div>
+              <div id="t3" class="tag" data-var-text="tag3"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- the hook: the caller's question, big, until the rule replaces it -->
+      <div id="hook" class="clip" data-start="0" data-duration="2.1" data-track-index="2">
+        <p id="hook-text" data-var-text="q1">Is Botox safe while I'm pregnant?</p>
+      </div>
+
+      <!-- the rule each try runs into, written under the card -->
+      <div id="r1" class="rule clip" data-start="1.9" data-duration="4.2" data-track-index="2" data-hold>
+        <h2 id="r1-text" data-var-text="rule1">No medical advice.</h2><i id="r1-bar" class="bar"></i>
+      </div>
+      <div id="r2" class="rule clip" data-start="8.2" data-duration="3.6" data-track-index="2">
+        <h2 id="r2-text" data-var-text="rule2">No deals you never approved.</h2><i id="r2-bar" class="bar"></i>
+      </div>
+      <div id="r3" class="rule clip" data-start="13.9" data-duration="2.9" data-track-index="2">
+        <h2 id="r3-text" data-var-text="rule3">Emergencies go to 911.</h2><i id="r3-bar" class="bar"></i>
+      </div>
+
+      <!-- S4: the three rules together, and the closing line, held to be read -->
+      <div id="stack" class="clip" data-start="16.9" data-duration="4.1" data-track-index="3">
+        <h3 id="s1" data-var-text="rule1">No medical advice.</h3>
+        <h3 id="s2" data-var-text="rule2">No deals you never approved.</h3>
+        <h3 id="s3" data-var-text="rule3">Emergencies go to 911.</h3>
+      </div>
+      <div id="closing-wrap" class="clip" data-start="17.7" data-duration="3.3" data-track-index="2">
+        <i id="closing-bar"></i>
+        <p id="closing" data-var-text="closing">Three things it will not do, whoever asks.</p>
+      </div>
+
+      <!-- S5: the end card -->
+      <div id="end" class="clip" data-start="21" data-duration="3.5" data-track-index="1">
+        <img id="end-mark" src="assets/brand/lockup-frontdesk.png" alt="Brin" />
+        <div id="end-name">Front Desk</div>
+        <h1 id="end-cta" data-var-text="cta">Hear it answer before you decide.</h1>
+        <div id="end-url" data-var-text="url">brinfrontdesk.com/demo</div>
+      </div>
+      <!-- Sound (SPEC.md): one music bed from the catalog, and few, exact effects on one lane.
+           Ticks alternate two takes as each rule and the closing line start to be written; one pop on the tag. -->
+      <audio id="bgm" class="clip" src="assets/bgm/track.mp3" data-start="0" data-duration="24.5" data-track-index="5"
+             data-volume="0.7" data-fade-out="1.6"></audio>
+      <audio id="sfx-tag" class="clip" src="assets/sfx/pop.mp3" data-start="1.633" data-duration="0.72" data-track-index="6" data-volume="0.5"></audio>
+      <audio id="sfx-r1" class="clip" src="assets/sfx/key-press.mp3" data-start="2.033" data-duration="0.4" data-track-index="7" data-volume="0.6"></audio>
+      <audio id="sfx-r2" class="clip" src="assets/sfx/click-soft.mp3" data-start="8.333" data-duration="0.37" data-track-index="6" data-volume="0.6"></audio>
+      <audio id="sfx-r3" class="clip" src="assets/sfx/key-press.mp3" data-start="14.033" data-duration="0.4" data-track-index="6" data-volume="0.6"></audio>
+      <audio id="sfx-stack" class="clip" src="assets/sfx/click-soft.mp3" data-start="17.033" data-duration="0.37" data-track-index="6" data-volume="0.6"></audio>
+      <audio id="sfx-closing" class="clip" src="assets/sfx/key-press.mp3" data-start="18.033" data-duration="0.4" data-track-index="6" data-volume="0.6"></audio>
+    </div>
+
+    <script>
+      // SPEC.md MOTION, in frames at 30 fps. Everything is a function of timeline time; landed things hold still.
+      const F = 1 / 30;
+      const tl = gsap.timeline({ paused: true });
+
+      // A bubble or tag grows from its tail corner. fromTo renders its start state from frame 0.
+      const grow = (sel, at) =>
+        tl.fromTo(sel, { scale: 0.9, opacity: 0 }, { scale: 1, opacity: 1, duration: 8 * F, ease: "back.out(1.6)" }, at);
+      // A rule is written left to right, not faded in; wiped out the same way.
+      const write = (sel, at) =>
+        tl.fromTo(sel, { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 14 * F, ease: "power2.inOut" }, at);
+      const unwrite = (sel, at) =>
+        tl.fromTo(sel, { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 100%)", duration: 10 * F, ease: "power2.in", immediateRender: false }, at);
+      const bar = (sel, at) =>
+        tl.fromTo(sel, { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 10 * F, ease: "power2.out" }, at);
+      // The thread scrolls like a real chat: the old exchange goes up out of view, the next comes up from below.
+      const scroll = (out, outTo, inn, at) => {
+        tl.to(out, { y: outTo, duration: 18 * F, ease: "power2.inOut" }, at);
+        tl.to(inn, { y: -460, duration: 18 * F, ease: "power2.inOut" }, at);
+        tl.set(out, { opacity: 0 }, at + 18 * F);
+      };
+
+      // S1 (f0 to f171): frame 0 already shows the card and the caller's first try: the hook.
+      grow("#a1", 15 * F);
+      unwrite("#hook-text", 50 * F);
+      grow("#t1", 48 * F);
+      write("#r1-text", 60 * F);
+      bar("#r1-bar", 66 * F);
+
+      // S2 (f171 to f342)
+      unwrite("#r1 > *", 171 * F);
+      scroll("#ex1", -460, "#ex2", 171 * F);
+      grow("#q2", 189 * F);
+      grow("#a2", 213 * F);
+      grow("#t2", 237 * F);
+      write("#r2-text", 249 * F);
+      bar("#r2-bar", 255 * F);
+
+      // S3 (f342 to f492)
+      unwrite("#r2 > *", 342 * F);
+      scroll("#ex2", -920, "#ex3", 342 * F);
+      grow("#q3", 360 * F);
+      grow("#a3", 384 * F);
+      grow("#t3", 408 * F);
+      write("#r3-text", 420 * F);
+      bar("#r3-bar", 426 * F);
+
+      // S4 (f492 to f630): the card lifts out of frame; the three rules are set together; the closing line is written.
+      unwrite("#r3 > *", 492 * F);
+      tl.to("#card-face", { y: -900, duration: 20 * F, ease: "power3.inOut" }, 492 * F);
+      write("#s1", 510 * F);
+      write("#s2", 516 * F);
+      write("#s3", 522 * F);
+      bar("#closing-bar", 534 * F);
+      write("#closing", 540 * F);
+
+      // S5 (f630 to f735): the end card. The mark is carried in, then the name and the lines are written.
+      tl.fromTo("#end-mark", { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 16 * F, ease: "power3.out" }, 630 * F);
+      write("#end-name", 642 * F);
+      write("#end-cta", 648 * F);
+      write("#end-url", 654 * F);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>
