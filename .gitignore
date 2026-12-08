@@ -8,3 +8,10 @@ __pycache__/
 !.env.example
 *.db
 outbox/
+
+# HyperFrames working files and renders (renders go to the poster, not git)
+reels/*/.hyperframes/
+reels/*/renders/
+reels/*/node_modules/
+reels/*/.thumbnails/
+reels/*/.media/

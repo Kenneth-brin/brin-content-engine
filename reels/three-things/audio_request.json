@@ -1,0 +1,11 @@
+{
+  "lines": [
+    { "id": "rule-tick-a", "text": "", "sfx": ["soft keyboard key tick"] },
+    { "id": "rule-tick-b", "text": "", "sfx": ["soft typewriter key"] },
+    { "id": "tag-pop", "text": "", "sfx": ["soft ui pop"] }
+  ],
+  "bgm": {
+    "mode": "retrieve",
+    "query": "calm warm evening piano, gentle and reassuring, quiet confidence, 85 bpm, no vocals"
+  }
+}
