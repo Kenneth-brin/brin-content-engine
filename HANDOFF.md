@@ -279,6 +279,27 @@ migration (the first migration installs its schema at the pinned version).
   RESEARCH_OPTIONS=A,B; run research-now once by hand and read the evidence;
   then the test week, then choose A or B. Phase 2 (ideas and email) after.
 
+## Dashboard (branch dashboard, in progress)
+
+- For Kenneth and the founder. Built like the poster: web/ is Next.js 16 (same versions, lockfile,
+  fonts and React Bits registry as the poster's web/), the engine's FastAPI holds the rules behind a
+  private JSON API (engine/dashboard/api.py, /api/dash/*). Next.js calls it from the server only, with
+  X-Internal-Token (INTERNAL_API_TOKEN, made fresh at each boot; unset, the API answers 503).
+- Sign-in: an emailed link (engine/dashboard/auth.py), only for OPS_EMAIL and FOUNDER_EMAIL. Same answer
+  whatever the address; a link works once within 15 minutes, 5 an hour per address; a session lasts
+  14 days in an HttpOnly cookie and ends when its address leaves the settings. Digests only are stored
+  (migration 0008).
+- Shows: spend against the cap, today's ideas and pick, posts with script, captions and the render,
+  open alerts from the last 14 days (news to marketing left out), recent runs; pause and resume.
+  Marketing's /pick and /suggest links and /health pass through Next.js unchanged.
+- Next: the designed screens (React Bits: Gooey Nav, Magic Bento, Counter, Rubber Segment, Call Chip,
+  Animated List, Chroma Grid, Bounce Cards, Click Spark, Folder Float for the weekly review, Fuse Button
+  for withdrawing a post before the founder sees it); then start.sh and the Dockerfile with Next.js on
+  the public port and FastAPI on 127.0.0.1, like the poster.
+- Local run: FastAPI on 127.0.0.1:8000 with INTERNAL_API_TOKEN set, then in web/ `npm run build` and
+  `ENGINE_URL=http://127.0.0.1:8000 INTERNAL_API_TOKEN=... npx next start -p 3000`. With
+  MAIL_BACKEND=file the sign-in link lands in OUTBOX_DIR.
+
 ## Known gaps
 
 - The music bed in reels/three-things (assets/bgm/track.mp3) is from the HeyGen
