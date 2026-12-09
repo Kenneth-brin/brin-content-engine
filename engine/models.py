@@ -290,6 +290,8 @@ SCRIPTING = "scripting"  # the script is being written; never picked up twice
 SCRIPTED = "scripted"  # passed the compliance gate; ready to render
 RENDERING = "rendering"  # being rendered; never picked up twice
 RENDERED = "rendered"  # rendered and through the automatic QA; ready for the poster
+HANDING_OFF = "handing_off"  # being put in the poster's Drive Inbox; never picked up twice
+WITH_POSTER = "with_poster"  # in the poster's Inbox: the founder approves or rejects it there
 NO_TEMPLATE = "no_template"  # no template can tell this idea yet; nothing was made
 # FAILED (above): the gate failed it three times, or something broke
 
@@ -320,5 +322,10 @@ class Piece(Base):
     video_sha256: Mapped[str | None] = mapped_column(String(64))
     qa: Mapped[str | None] = mapped_column(Text)  # JSON: the automatic QA's notes and the video's numbers
     rendered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The post folder in the poster's Drive, saved the moment it exists (so a retry can tell
+    # a folder that reached Inbox from a half-built one).
+    drive_folder_id: Mapped[str | None] = mapped_column(String(128))
+    handoff_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    handed_off_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

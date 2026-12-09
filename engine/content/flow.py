@@ -41,7 +41,8 @@ from ..costs import SpendCapReached
 from ..knowledge import load_knowledge_base
 from ..llm import Claude
 from ..models import (
-    FAILED, NO_TEMPLATE, RENDERED, RENDERING, SCRIPTED, SCRIPTING, WAITING, DayPick, Idea, Piece, utcnow,
+    FAILED, HANDING_OFF, NO_TEMPLATE, RENDERED, RENDERING, SCRIPTED, SCRIPTING, WAITING, DayPick, Idea, Piece,
+    utcnow,
 )
 from ..schedule import today as central_today
 from ..services import Services
@@ -227,17 +228,40 @@ def _fail_stuck(services: Services, session, now: datetime) -> None:
             _failed(services, session, piece, idea, "Interrupted: the worker stopped while writing the script.")
 
 
+DRIVE_OFF = ("The engine's Drive settings (GOOGLE_SERVICE_ACCOUNT_JSON, DRIVE_ROOT_FOLDER_ID) are not set, so it "
+             "could not be sent to the social poster.")
+
+
 def _fail_overdue(services: Services, session, today) -> None:
-    """A piece not ready MAX_WAIT after its day is no longer the day's post: waiting or scripted, it is failed."""
-    for piece in session.scalars(select(Piece).where(Piece.status.in_((WAITING, SCRIPTED)))).all():
-        if today - piece.run_date >= MAX_WAIT:
-            idea = session.get(Idea, piece.idea_id)
-            if piece.status == WAITING:
-                _failed(services, session, piece, idea, f"It waited {MAX_WAIT.days} days and was not made.",
-                        piece.detail or "The engine was paused.")
-            else:
-                _failed(services, session, piece, idea,
-                        f"Its script was ready but the video was not made within {MAX_WAIT.days} days.", piece.detail)
+    """A piece not with the poster MAX_WAIT after its day is no longer the day's post: it is failed.
+
+    A piece that may have a Drive folder is left to the hand-off, which first asks Drive whether that folder
+    already reached the poster; only when the Drive settings are off is it failed here, with a note to look."""
+    drive_ready = services.settings.drive_ready
+    overdue = select(Piece).where(Piece.status.in_((WAITING, SCRIPTED, RENDERED, HANDING_OFF)))
+    for piece in session.scalars(overdue).all():
+        if today - piece.run_date < MAX_WAIT:
+            continue
+        in_drive = piece.status == HANDING_OFF or (piece.status == RENDERED and piece.drive_folder_id)
+        if in_drive and drive_ready:
+            continue  # the hand-off decides, after asking Drive
+        idea = session.get(Idea, piece.idea_id)
+        if piece.status == WAITING:
+            _failed(services, session, piece, idea, f"It waited {MAX_WAIT.days} days and was not made.",
+                    piece.detail or "The engine was paused.")
+        elif piece.status == SCRIPTED:
+            _failed(services, session, piece, idea,
+                    f"Its script was ready but the video was not made within {MAX_WAIT.days} days.", piece.detail)
+        else:
+            if piece.video_path:  # never left where a later step could pick it up
+                Path(piece.video_path).unlink(missing_ok=True)
+            technical = piece.detail if drive_ready else DRIVE_OFF
+            if piece.drive_folder_id and not drive_ready:
+                technical += (f" Its Drive folder {piece.drive_folder_id} may already be with the poster: "
+                              "look before making it by hand.")
+            _failed(services, session, piece, idea,
+                    f"Its video was ready but did not reach the social poster within {MAX_WAIT.days} days.",
+                    technical)
 
 
 # ---------------------------------------------------------------- rendering

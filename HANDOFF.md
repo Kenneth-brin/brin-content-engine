@@ -165,8 +165,34 @@ migration (the first migration installs its schema at the pinned version).
     off) and its Chrome headless shell. CI's image job renders the template inside the
     image (`python -m engine render-test`). Locally: HYPERFRAMES_CMD="npx --yes
     hyperframes@0.10.22"; RUN_RENDER_TESTS=1 runs a real render in pytest.
-  - Next steps: hand-off to the poster's Drive Inbox (post.txt, the poster's checks),
-    status tracking, reject and regenerate, image templates, weekly summary.
+  - Hand-off to the poster (engine/content/handoff.py), when GOOGLE_SERVICE_ACCOUNT_JSON
+    (the engine's own service account, a Content manager on the "Brin social posts" shared
+    drive) and DRIVE_ROOT_FOLDER_ID (the poster's root, holding Inbox) are set; without
+    them rendered pieces wait and are failed 3 days after their pick, saying Drive is not
+    set up. Each rendered piece is claimed (rendered to handing_off);
+    the video must still be on this server with its recorded checksum, or the piece goes
+    back to be rendered again. post.txt (platforms: all three; one caption per platform;
+    no time, so an approved post goes out the next weekday at 9:00 AM Central) is read
+    back with a copy of the poster's own reader and must give exactly the captions
+    written. The folder ("2026-12-08 <idea title>") is built in "Content engine
+    workspace" beside the poster's state folders (the poster never reads it), its id is
+    saved the moment it exists, and the finished folder is moved into Inbox in one step.
+    A retry first asks Drive where that folder is: in one of the poster's seven state
+    folders means it reached the poster (sent, never twice); anywhere else means half
+    built (thrown away, built again); no answer means look again next tick, never a
+    guess, so a post the founder has is never reported as failed. Drive trouble gets 3
+    tries (a deploy that cleared the video does not use one up); a post the poster's
+    rules would refuse fails at once. Captions keep no spaces at line ends, as the poster
+    trims them. Past 3 days a piece is failed unless its folder reached the poster; if
+    Drive will not answer by then, Kenneth is alerted once and the engine keeps asking. Marketing is emailed what went to the founder: on-screen
+    text, captions, the Drive link and how to withdraw it. Status with_poster. A piece
+    not with the poster 3 days after its pick is failed and its video deleted.
+    Tests run the poster's own reader and folder check on the engine's post.txt when
+    ../brin-social-poster is checked out next to this repo (skipped in CI).
+  - CI on PR #4 (render step): the image builds and renders the reel inside it
+    ("three-things: OK, 28.3 s, 1.4 MB").
+  - Next steps: status tracking (posted, rejected) and reject and regenerate, image
+    templates, weekly summary.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and

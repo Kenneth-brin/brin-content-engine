@@ -43,6 +43,11 @@ def _section(kb: KnowledgeBase, name: str) -> str:
 # ---------------------------------------------------------------- the script
 
 
+def _tidy(caption: str) -> str:
+    """No spaces at line ends: the poster trims every line of post.txt, so a caption keeps exactly what posts."""
+    return "\n".join(line.rstrip() for line in caption.strip().splitlines())
+
+
 @dataclass
 class ReelScript:
     time: str
@@ -59,7 +64,7 @@ class ReelScript:
             scenes=[{k: str(s.get(k, "")).strip() for k in ("question", "line_id", "rule")} for s in answer.get("scenes") or []],
             closing=str(answer.get("closing", "")).strip(),
             cta=str(answer.get("cta", "")).strip(),
-            captions={p: str(caps.get(p, "")).strip() for p in cap.PLATFORMS},
+            captions={p: _tidy(str(caps.get(p, ""))) for p in cap.PLATFORMS},
         )
 
     def as_json(self) -> dict:

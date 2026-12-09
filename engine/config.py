@@ -11,6 +11,7 @@ Two switches keep a laptop or a test from touching anything real:
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
@@ -62,6 +63,17 @@ def _run_days(value: str | None) -> frozenset[int]:
     if not names:
         raise SettingsError("RUN_DAYS must name at least one day")
     return frozenset(DAY_NAMES.index(name) for name in names)
+
+
+def _check_service_account_json(value: str) -> None:
+    """A clear message instead of a traceback when the key was pasted wrongly. Never repeats the value."""
+    hint = "paste the whole key file as one value, without quotes around it"
+    try:
+        info = json.loads(value)
+    except ValueError:
+        raise SettingsError(f"GOOGLE_SERVICE_ACCOUNT_JSON is not valid JSON: {hint}") from None
+    if not isinstance(info, dict) or info.get("type") != "service_account" or not info.get("private_key"):
+        raise SettingsError(f"GOOGLE_SERVICE_ACCOUNT_JSON is not a service account key: {hint}")
 
 
 def _money(env: dict, name: str) -> Decimal | None:
@@ -152,6 +164,15 @@ class Settings:
     hyperframes_cmd: str = "hyperframes"
     renders_dir: Path = Path("renders")
     render_workers: int = 2
+    # The social poster's Drive (Phase 3 hand-off): the engine's own service account key, and the
+    # poster's root folder (the one holding Inbox). Both unset: rendered pieces wait, and are failed 3 days
+    # after their pick with a note that Drive is not set up.
+    google_service_account_json: str | None = None
+    drive_root_folder_id: str | None = None
+
+    @property
+    def drive_ready(self) -> bool:
+        return bool(self.google_service_account_json and self.drive_root_folder_id)
 
     @property
     def alert_recipients(self) -> list[str]:
@@ -186,6 +207,8 @@ class Settings:
             hyperframes_cmd=(env.get("HYPERFRAMES_CMD") or "hyperframes").strip(),
             renders_dir=Path(env.get("RENDERS_DIR") or "renders"),
             render_workers=_whole(env, "RENDER_WORKERS", 2, 8),
+            google_service_account_json=env.get("GOOGLE_SERVICE_ACCOUNT_JSON") or None,
+            drive_root_folder_id=(env.get("DRIVE_ROOT_FOLDER_ID") or "").strip() or None,
         )
         cap = settings.monthly_spend_cap_usd
         if cap is not None and cap > MAX_SPEND_CAP_USD:
@@ -202,6 +225,10 @@ class Settings:
                 raise SettingsError("IDEAS_ENABLED=1 with RUN_JOBS=1 needs these settings: " + ", ".join(missing))
             if not settings.public_base_url.startswith("https://"):
                 raise SettingsError("IDEAS_ENABLED=1 with RUN_JOBS=1 needs PUBLIC_BASE_URL to be an https address")
+        if settings.google_service_account_json:
+            _check_service_account_json(settings.google_service_account_json)
+        if bool(settings.google_service_account_json) != bool(settings.drive_root_folder_id):
+            raise SettingsError("GOOGLE_SERVICE_ACCOUNT_JSON and DRIVE_ROOT_FOLDER_ID go together: set both or neither")
         # Pieces are made from the picked idea; IDEAS_ENABLED=1 already needs ANTHROPIC_API_KEY.
         if settings.run_jobs and settings.content_enabled and not settings.ideas_enabled:
             raise SettingsError("CONTENT_ENABLED=1 needs IDEAS_ENABLED=1: pieces are made from the picked idea")

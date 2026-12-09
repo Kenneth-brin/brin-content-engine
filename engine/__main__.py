@@ -50,8 +50,9 @@ def main(argv: list[str] | None = None) -> int:
         research = ",".join(settings.research_options) or "off"
         ideas = "on" if settings.ideas_enabled else "off"
         content = "on" if settings.content_enabled else "off"
+        drive = "on" if settings.drive_ready else "off"
         print(f"Settings OK. Jobs {jobs}, research {research}, ideas {ideas}, content {content}, "
-              f"email {settings.mail_backend}.")
+              f"poster hand-off {drive}, email {settings.mail_backend}.")
         return 0
 
     if args.command == "render-test":  # no database needed: CI runs it inside the built image

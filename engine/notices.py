@@ -62,7 +62,7 @@ def resolve(session: Session, key: str) -> None:
 
 
 def _try_send(session: Session, mailer: Mailer, notice: Notice) -> bool:
-    html = "".join(f"<p>{escape(part)}</p>" for part in notice.body.split("\n\n"))
+    html = "".join(f"<p>{escape(part).replace(chr(10), '<br>')}</p>" for part in notice.body.split("\n\n"))
     # Stable for the life of the incident, so a retry after a timeout that Resend
     # did receive is not sent twice. strftime ignores the time zone, which SQLite drops.
     once_key = f"notice:{notice.key}:{notice.opened_at:%Y%m%d%H%M%S%f}"
