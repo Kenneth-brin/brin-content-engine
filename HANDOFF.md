@@ -222,7 +222,15 @@ migration (the first migration installs its schema at the pinned version).
   - Independent review 8 (tracking): 5 bugs and 6 smaller issues, all fixed with tests;
     15 sabotage checks caught. Tests can never build a real Anthropic client (a guard in
     tests/conftest.py fails any test that tries).
-  - Next steps: image templates, weekly summary.
+  - Weekly summary (engine/summary.py), Fridays 16:00 to 19:00 Central (the "weekly" slot, the
+    first with a weekday filter), to Kenneth and the founder, free: ideas emailed and picked
+    (by marketing or at 3 PM), fresh vs evergreen, research kept, every post started that week
+    and what became of it (posted, with the founder, not approved and the founder's words,
+    left with marketing and why, not made and why, still being made), pain points and formats
+    posted, and spend this week and this month against the cap. Results per post are not
+    counted yet (the tracked links are in place; the signup source is Phase 5). Stored before
+    it is sent, so a mail outage only delays it; never sent twice for a week.
+  - Next step: image templates (4:5 JPG).
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and

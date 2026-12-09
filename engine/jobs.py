@@ -5,6 +5,7 @@
   ideas      08:00 to 10:00  Phase 2: ideas emailed to marketing
   reminder   12:00 to 14:30  Phase 2: a reminder if nothing is picked yet
   cutoff     15:00 to 18:00  Phase 2: nothing picked, so the top idea is chosen
+  weekly     Fridays 16:00 to 19:00  Phase 3: the weekly summary to Kenneth and the founder
 Suggestions from the ideas email are processed on every tick (worker.py), not by a slot.
 """
 
@@ -49,6 +50,12 @@ def reminder(services: Services, run: JobRun) -> str:
     return flow.reminder(services, run.run_date)
 
 
+def weekly(services: Services, run: JobRun) -> str:
+    from .summary import weekly as send_weekly
+
+    return send_weekly(services, run)
+
+
 def cutoff(services: Services, run: JobRun) -> str:
     from .ideas import flow
 
@@ -61,6 +68,7 @@ SLOTS: tuple[Slot, ...] = (
     Slot("ideas", at=time(8, 0), until=time(10, 0)),
     Slot("reminder", at=time(12, 0), until=time(14, 30)),
     Slot("cutoff", at=time(15, 0), until=time(18, 0)),
+    Slot("weekly", at=time(16, 0), until=time(19, 0), weekdays=frozenset({4})),  # Friday
 )
 
 JOBS: dict[str, JobFunc] = {
@@ -69,4 +77,5 @@ JOBS: dict[str, JobFunc] = {
     "ideas": ideas,
     "reminder": reminder,
     "cutoff": cutoff,
+    "weekly": weekly,
 }
