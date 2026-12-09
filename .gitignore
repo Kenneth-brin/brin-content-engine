@@ -21,3 +21,4 @@ images/*/node_modules/
 reels/*/node_modules/
 reels/*/.thumbnails/
 reels/*/.media/
+/dry-run/

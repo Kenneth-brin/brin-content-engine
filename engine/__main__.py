@@ -11,6 +11,9 @@
     python -m engine research-report [--days 7]   option A vs option B for the last N days
     python -m engine render-test [--out FILE]   render each template (reels and images) with its own text and
                                        run the automatic QA (free; needs the HyperFrames CLI, FFmpeg and ffprobe)
+    python -m engine dry-run [--out DIR] [--template ID]   one post per template through script checks, render
+                                       and hand-off, into a local stand-in for the poster's Drive: nothing paid,
+                                       sent or uploaded (needs the HyperFrames CLI and FFmpeg)
 """
 
 from __future__ import annotations
@@ -33,11 +36,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "command",
         choices=("status", "pause", "resume", "check-kb", "check-settings", "tick", "research-now", "research-report",
-                 "render-test"),
+                 "render-test", "dry-run"),
     )
     parser.add_argument("--days", type=int, default=7, help="research-report: how many days back")
     parser.add_argument("--again", action="store_true", help="research-now: run even if today was already researched")
-    parser.add_argument("--out", help="render-test: where to keep the video (default: a temporary folder)")
+    parser.add_argument("--out", help="render-test: where to keep the video; dry-run: its folder (default: dry-run)")
+    parser.add_argument("--template", help="dry-run: only this template (default: every one)")
     args = parser.parse_args(argv)
 
     if args.command == "check-settings":  # start.sh runs this first, so bad settings stop the service at once
@@ -57,6 +61,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "render-test":  # no database needed: CI runs it inside the built image
         return _render_test(Settings.from_env(), args.out)
+
+    if args.command == "dry-run":  # no database, Drive, email or key needed: all stand-ins
+        return _dry_run(Settings.from_env(), args.out or "dry-run", args.template)
 
     services = get_services()
 
@@ -145,6 +152,32 @@ def _render_test(settings: Settings, out: str | None) -> int:
                 length = f"{float(fmt.get('duration', 0)):.1f} s, " if template.format == "reel" else \
                     f"{template.width}x{template.height} JPG, "
                 print(f"{template.id}: OK, {length}{int(fmt.get('size', 0)) / 1048576:.1f} MB, sha256 {result.sha256[:12]}")
+    return 1 if failed else 0
+
+
+def _dry_run(settings: Settings, out: str, only: str | None) -> int:
+    from pathlib import Path
+
+    from .content.templates import TEMPLATES
+    from .dryrun import dry_run
+
+    if only is not None and only not in TEMPLATES:
+        print(f"No template {only!r}. Templates: {', '.join(TEMPLATES)}")
+        return 1
+    failed = 0
+    for result in dry_run(settings, Path(out).resolve(), only=only):
+        ok = result["status"] == "with_poster"
+        failed += not ok
+        print(f"{result['template']}: {'OK, with the poster' if ok else 'STOPPED at ' + result['status']}.")
+        if result["post"] is not None:
+            print(f"  Post folder: {result['post']}")
+            print(f"  Files: {', '.join(result['files'])}")
+        if result["emails"]:
+            print(f"  Emails written: {len(result['emails'])} (in {Path(out) / result['template'] / 'emails'})")
+        if not ok:
+            print(f"  Why: {result['detail']}")
+            for line in result["lines"]:
+                print(f"  - {line}")
     return 1 if failed else 0
 
 if __name__ == "__main__":

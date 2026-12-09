@@ -260,6 +260,12 @@ migration (the first migration installs its schema at the pinned version).
     images/pain-point-card/renders/pain-point-card-v1.jpg (not in git).
   - The sourced-stat card is not built: the only third-party figures (two Zenoti numbers in
     the knowledge base's Proof Points) are marked "TODO: confirm" before public use.
+  - Go-live readiness: GO-LIVE.md (accounts, settings, the order to switch on, what to expect,
+    how to stop). `python -m engine dry-run` puts one post per template through the real script
+    checks, render and hand-off into a local stand-in for the poster's Drive (dry-run/<template>/),
+    with a canned script ($0), a throwaway database and emails written to files. Run on
+    2026-12-09: all four reached the stand-in Inbox, and the poster's own check_folder accepted
+    every folder.
   - Next: more templates once marketing has judged reel v4 and the three image samples.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
