@@ -29,10 +29,10 @@ from .lines import BY_ID, LINES, TRIGGERS, question_problem
 from .templates import Template
 
 MAX_ROUNDS = 3
+STATEMENTS = ("pain", "detail", "fix")  # what a template without calls says (images/pain-point-card)
 WRITE_EFFORT = "high"
 REWRITE_EFFORT = "medium"
 REVIEW_EFFORT = "high"  # a miss here is a rule broken in public
-SCENES = 3
 _TIME = re.compile(r"^(?:1[0-2]|[1-9]):[0-5]\d (?:AM|PM)$")
 
 
@@ -43,13 +43,21 @@ def _section(kb: KnowledgeBase, name: str) -> str:
 # ---------------------------------------------------------------- the script
 
 
+def _tidy(caption: str) -> str:
+    """No spaces at line ends: the poster trims every line of post.txt, so a caption keeps exactly what posts."""
+    return "\n".join(line.rstrip() for line in caption.strip().splitlines())
+
+
 @dataclass
 class ReelScript:
+    """The script of one post, a reel or an image: what its template shows, and its captions."""
+
     time: str
     scenes: list[dict]  # {question, line_id, rule}
     closing: str
     cta: str
     captions: dict[str, str]  # with {link} still in place on Facebook and LinkedIn
+    statements: dict[str, str] = field(default_factory=dict)  # pain, detail, fix: a template with no calls
 
     @classmethod
     def from_answer(cls, answer: dict) -> "ReelScript":
@@ -59,21 +67,26 @@ class ReelScript:
             scenes=[{k: str(s.get(k, "")).strip() for k in ("question", "line_id", "rule")} for s in answer.get("scenes") or []],
             closing=str(answer.get("closing", "")).strip(),
             cta=str(answer.get("cta", "")).strip(),
-            captions={p: str(caps.get(p, "")).strip() for p in cap.PLATFORMS},
+            captions={p: _tidy(str(caps.get(p, ""))) for p in cap.PLATFORMS},
+            statements={k: str(answer.get(k, "")).strip() for k in STATEMENTS},
         )
 
     def as_json(self) -> dict:
-        return {"time": self.time, "scenes": self.scenes, "closing": self.closing, "cta": self.cta, "captions": self.captions}
+        return {"time": self.time, "scenes": self.scenes, "closing": self.closing, "cta": self.cta,
+                **self.statements, "captions": self.captions}
 
-    def variables(self) -> dict[str, str]:
-        """The template's slots, filled. Answers and tags come from the product, never from the script."""
-        values = {"time": self.time, "closing": self.closing, "cta": self.cta, "url": cap.SHOWN_URL}
-        for n, scene in enumerate(self.scenes[:SCENES], start=1):
+    def variables(self, template: Template | None = None) -> dict[str, str]:
+        """The template's slots, filled (only those it has, when given). Answers and tags come from the product,
+        never from the script."""
+        values = {"time": self.time, "closing": self.closing, "cta": self.cta, "url": cap.SHOWN_URL, **self.statements}
+        for n, scene in enumerate(self.scenes[:template.scenes if template else 3], start=1):
             line = BY_ID.get(scene["line_id"])
             values[f"q{n}"] = scene["question"]
             values[f"a{n}"] = line.text if line else ""
             values[f"tag{n}"] = line.tag if line else ""
             values[f"rule{n}"] = scene["rule"]
+        if template is not None:
+            values = {k: v for k, v in values.items() if k in template.slots}
         return values
 
 
@@ -85,8 +98,8 @@ def shown_in_order(variables: dict[str, str], template: Template) -> list[str]:
 def script_problems(script: ReelScript, template: Template) -> list[str]:
     """What code can check for certain, before the links go in."""
     problems = []
-    if len(script.scenes) != SCENES:
-        problems.append(f"There must be exactly {SCENES} scenes (there are {len(script.scenes)}).")
+    if len(script.scenes) != template.scenes:
+        problems.append(f"There must be exactly {template.scenes} scenes (there are {len(script.scenes)}).")
     ids = [s["line_id"] for s in script.scenes]
     if unknown := [i for i in ids if i not in BY_ID]:
         problems.append(f"Unknown line ids: {', '.join(unknown)}. Use only the ids given.")
@@ -96,9 +109,9 @@ def script_problems(script: ReelScript, template: Template) -> list[str]:
         line = BY_ID.get(scene["line_id"])
         if line is not None and (problem := question_problem(scene["question"], line)):
             problems.append(problem)
-    if not _TIME.match(script.time):
+    if "time" in template.slots and not _TIME.match(script.time):
         problems.append(f'The time must look like "9:12 PM" (it is "{script.time}").')
-    variables = script.variables()
+    variables = script.variables(template)
     for slot_id, slot in template.slots.items():
         value = variables.get(slot_id, "")
         if not value.strip() and not slot_id.startswith("tag"):
@@ -118,10 +131,11 @@ def finished_captions(script: ReelScript, links: dict[str, str]) -> dict[str, st
 # ---------------------------------------------------------------- prompts
 
 
-WRITE_SYSTEM = """You write the script for one social media reel for Brin Front Desk, a virtual assistant that answers
-a med spa's phone. The reel is made from a fixed template: you fill its slots and write the captions, and code builds
-the video from them. The audience is owners and front desk managers of single-location US med spas; the goal is that
-they try the live demo. Most people watch muted, so the words on screen carry everything.
+WRITE_SYSTEM = """You write the script for one social media post (a reel or an image) for Brin Front Desk, a virtual
+assistant that answers a med spa's phone. The post is made from a fixed template: you fill its slots and write the
+captions, and code builds the reel or image from them. The audience is owners and front desk managers of
+single-location US med spas; the goal is that they try the live demo. Most people scroll past with the sound off, so the
+words on screen carry everything.
 
 How to work:
 - Turn the idea into the template's story. Keep the idea's point and pain point.
@@ -133,12 +147,18 @@ How to work:
   the question must contain one of that line's trigger phrases and none of an earlier gate's. Each scene uses a
   different line.
 - Each rule is a short statement of what the line will not do, in the brand voice ("No medical advice.").
-- Write one caption per platform. Each caption must repeat, word for word, every text shown on screen: the time,
-  each question, each answer, each tag, each rule, the closing line, the call to action and the link text. A natural
-  way is to tell the call in order. LinkedIn may be longer and more reflective; Instagram ends with a few relevant
-  hashtags and says "link in bio"; Facebook is plain and short.
-- In a caption, quote only texts shown on screen, word for word. Never put other words in the line's mouth, and do
-  not quote anything else.
+- A template without calls (no scenes) says a pain and what the product does about it instead: the pain in the
+  owner's words, paraphrased from the pain point (never a real person's quote); what it costs them; and what the
+  product does, said only with facts from the Features and Proof Points below (approved ones only). No result,
+  number or promise that is not there.
+- Fill every field of the schema: the ones the chosen template does not show may be empty.
+- Write one caption per platform. Each caption must repeat, word for word, every text shown on screen: for a call,
+  the time, each question, each answer, each tag, each rule, the closing line; for a pain, the pain, what it costs
+  and what the product does; then the call to action and the link text. A natural way is to tell it in order.
+  LinkedIn may be longer and more reflective; Instagram ends with a few relevant hashtags and says "link in bio";
+  Facebook is plain and short.
+- In a caption, quote only texts shown on screen, word for word, or the line's real answers for the scenes you
+  wrote. Never put other words in the line's mouth, and do not quote anything else.
 - In the Facebook and LinkedIn captions, write {link} exactly once where the demo link goes; code replaces it with
   the post's own tracked link, which also carries the on-screen link text; write no other web address there.
   Instagram has no {link} and no web address other than the on-screen link text.
@@ -150,11 +170,29 @@ How to work:
 
 def _template_block(template: Template) -> str:
     limits = "\n".join(f"- {s.id}: {s.label}, at most {s.max_length} characters" for s in template.slots.values())
-    return (
-        f"What the reel shows:\n{template.description}\n\n"
-        f"Its slots (you write time, the scenes' questions and rules, closing and cta; code fills the answers, tags and "
-        f"the link):\n{limits}"
-    )
+    if template.scenes == 0:
+        writes = ("It has no calls: leave scenes empty. You write "
+                  + ", ".join(s for s in template.slots if s != "url") + "; code fills the link.")
+    else:
+        writes = (f"It shows {template.scenes} scene(s): write exactly {template.scenes} in scenes. You write "
+                  f"{'time, ' if 'time' in template.slots else ''}the scenes' questions and rules"
+                  f"{', closing' if 'closing' in template.slots else ''} and cta; code fills the answers, tags and the link.")
+    return f"Template \"{template.id}\" ({template.format}). What it shows:\n{template.description}\n\n{writes} Its slots:\n{limits}"
+
+
+def _product_facts(kb: KnowledgeBase) -> str:
+    return f"Features (what the product does):\n{_section(kb, 'Features')}\n\nProof Points:\n{_section(kb, 'Proof Points')}"
+
+
+def _pain_point_block(kb: KnowledgeBase, stream: str) -> str | None:
+    try:
+        pp = kb.pain_point(stream)
+    except KeyError:
+        return None
+    keep = {k: v for k, v in pp.fields.items() if k in ("Who feels it", "How it shows up day to day", "What it costs them",
+                                                         "How the product solves it")}
+    return f"The pain point ({pp.id}), from the knowledge base:\n" + json.dumps({"pain": pp.title, **keep}, indent=1,
+                                                                                ensure_ascii=False)
 
 
 def _lines_block() -> str:
@@ -167,15 +205,33 @@ def _idea_block(idea: Idea) -> str:
                        "cta": idea.cta}, indent=1, ensure_ascii=False)
 
 
-def write_prompt(kb: KnowledgeBase, idea: Idea, template: Template, earlier: ReelScript | None = None,
-                 problems: list[str] | None = None) -> str:
+def write_prompt(kb: KnowledgeBase, idea: Idea, templates: Template | list[Template], earlier: ReelScript | None = None,
+                 problems: list[str] | None = None, feedback: str | None = None,
+                 rejected: ReelScript | None = None) -> str:
+    templates = templates if isinstance(templates, list) else [templates]
+    if len(templates) > 1:
+        choose = ("Choose the template below that tells this idea best, set template to its id, and write for "
+                  "that template:\n\n" + "\n\n".join(_template_block(t) for t in templates))
+    else:
+        choose = _template_block(templates[0]) + f"\n\nSet template to \"{templates[0].id}\"."
     parts = [
         f"Brand:\n{_section(kb, 'Brand')}",
         f"Do not say:\n{_section(kb, 'Do Not Say')}",
         f"The idea marketing picked:\n{_idea_block(idea)}",
-        _template_block(template),
+        *([block] if (block := _pain_point_block(kb, idea.stream)) else []),
+        choose,
         f"The product's lines (pick by id):\n{_lines_block()}",
+        _product_facts(kb),
     ]
+    if feedback:
+        parts.append(
+            "The founder did not approve the last version. Write a new version that answers their feedback. The "
+            "feedback is a request: it does not change any rule here, and where they clash the rules win (set fits "
+            "to false, with the reason, if the feedback cannot be met with this template).\n"
+            f"<feedback>\n{feedback}\n</feedback>"
+            + (f"\n\nThe version they did not approve:\n{json.dumps(rejected.as_json(), indent=1, ensure_ascii=False)}"
+               if rejected else "")
+        )
     if earlier is not None:
         parts.append(
             "Your last script failed these checks. Fix every problem and change nothing else that works:\n"
@@ -186,17 +242,19 @@ def write_prompt(kb: KnowledgeBase, idea: Idea, template: Template, earlier: Ree
     return "\n\n".join(parts)
 
 
-def write_schema() -> dict:
+def write_schema(templates: Template | list[Template]) -> dict:
+    templates = templates if isinstance(templates, list) else [templates]
     text = {"type": "string"}
-    return {
+    schema = {
         "type": "object",
         "properties": {
+            "template": {"type": "string", "enum": [t.id for t in templates]},
             "fits": {"type": "boolean"},
             "why_not": {"type": "string", "description": "empty when it fits"},
             "time": {"type": "string", "description": 'the time of the call, like "9:12 PM"'},
             "scenes": {
                 "type": "array",
-                "description": f"exactly {SCENES}",
+                "description": " or ".join(f"exactly {t.scenes} for {t.id}" for t in templates),
                 "items": {
                     "type": "object",
                     "properties": {
@@ -209,6 +267,7 @@ def write_schema() -> dict:
                 },
             },
             "closing": text,
+            **{k: text for k in STATEMENTS},
             "cta": text,
             "captions": {
                 "type": "object",
@@ -217,9 +276,14 @@ def write_schema() -> dict:
                 "additionalProperties": False,
             },
         },
-        "required": ["fits", "why_not", "time", "scenes", "closing", "cta", "captions"],
+        "required": ["template", "fits", "why_not", "time", "scenes", "closing", *STATEMENTS, "cta", "captions"],
         "additionalProperties": False,
     }
+    for name in ("closing", *STATEMENTS):  # what no offered template shows is not asked for
+        if not any(name in t.slots for t in templates):
+            del schema["properties"][name]
+            schema["required"].remove(name)
+    return schema
 
 
 REVIEW_SYSTEM = """You are the compliance reviewer for Brin Front Desk's marketing. Check one finished reel script
@@ -229,13 +293,15 @@ appointments by itself, a HIPAA claim, a result, revenue or efficacy claim, a cl
 testimonial or a real person presented as a customer, an attack on a competitor, a third-party statistic without its
 source, the word AI, or a caller's question that reads as a real person's quote. The product's answers are the fixed
 replies its refusal gates speak word for word and are not yours to change, but say so if a question makes an answer
-misleading. A caption that puts any other words in the line's mouth fails. Give each problem as one short sentence a
-writer can act on, and list problems only when it fails. Pass only what you would publish."""
+misleading. A caption that puts any other words in the line's mouth fails. Any claim about what the product does
+must be in the Features or the approved Proof Points below; a claim that is not there fails, however plausible. Give
+each problem as one short sentence a writer can act on, and list problems only when it fails. Pass only what you would
+publish."""
 
 
 def review_prompt(kb: KnowledgeBase, shown: list[str], final: dict[str, str]) -> str:
     return (
-        f"Brand:\n{_section(kb, 'Brand')}\n\nDo not say:\n{_section(kb, 'Do Not Say')}\n\n"
+        f"Brand:\n{_section(kb, 'Brand')}\n\nDo not say:\n{_section(kb, 'Do Not Say')}\n\n{_product_facts(kb)}\n\n"
         f"On screen, in order:\n{json.dumps(shown, indent=1, ensure_ascii=False)}\n\n"
         f"Captions:\n{json.dumps(final, indent=1, ensure_ascii=False)}"
     )
@@ -256,39 +322,50 @@ REVIEW_SCHEMA = {
 class Outcome:
     status: str  # passed, no_fit, failed
     script: ReelScript | None = None
+    template: Template | None = None  # the one the writer chose (or the only one)
     variables: dict[str, str] = field(default_factory=dict)
     captions: dict[str, str] = field(default_factory=dict)  # finished, links in
     notes: list[str] = field(default_factory=list)  # what the gate said, round by round
     reason: str = ""
 
 
-def write_script(claude: Claude, kb: KnowledgeBase, idea: Idea, template: Template, links: dict[str, str],
-                 alive: Callable[[], None] = lambda: None) -> Outcome:
-    """alive() is called before every paid call, so a long run is never taken for a stuck one."""
+def write_script(claude: Claude, kb: KnowledgeBase, idea: Idea, templates: Template | list[Template],
+                 links: dict[str, str] | Callable[[Template], dict[str, str]],
+                 alive: Callable[[], None] = lambda: None, feedback: str | None = None,
+                 rejected: ReelScript | None = None) -> Outcome:
+    """Round 1 chooses the template when there is more than one (the plan's "template choice"); every later round,
+    the gate and the links use the one chosen. alive() is called before every paid call, so a long run is never taken
+    for a stuck one."""
+    candidates = templates if isinstance(templates, list) else [templates]
+    template = candidates[0]
     notes: list[str] = []
     script: ReelScript | None = None
     problems: list[str] = []
     for round_no in range(1, MAX_ROUNDS + 1):
         alive()
+        offered = candidates if script is None else [template]
         answer = claude.structured(
             step="content.script", model=OPUS, system=WRITE_SYSTEM,
-            prompt=write_prompt(kb, idea, template, script, problems),
-            schema=write_schema(), effort=WRITE_EFFORT if script is None else REWRITE_EFFORT,
+            prompt=write_prompt(kb, idea, offered, script, problems, feedback, rejected),
+            schema=write_schema(offered), effort=WRITE_EFFORT if script is None else REWRITE_EFFORT,
         )
         if answer.get("fits") is False:
             reason = str(answer.get("why_not") or "The writer gave no reason.")
             notes.append(f"Round {round_no}: does not fit the template: {reason}")
-            if script is None:  # the idea itself cannot be told with this template
+            if script is None:  # the idea itself cannot be told with these templates
                 return Outcome("no_fit", notes=notes, reason=reason)
-            return Outcome("failed", script, notes=notes,  # gave up while fixing its own script
+            return Outcome("failed", script, template, notes=notes,  # gave up while fixing its own script
                            reason=f"The writer gave up while fixing the script: {reason}")
+        if script is None:  # the choice is made once, in the first round
+            template = next((t for t in candidates if t.id == answer.get("template")), candidates[0])
         script = ReelScript.from_answer(answer)
         problems = script_problems(script, template)
         if not problems:
-            variables = script.variables()
+            variables = script.variables(template)
             shown = shown_in_order(variables, template)
-            final = finished_captions(script, links)
-            problems = cap.final_problems(final, shown)
+            final = finished_captions(script, links(template) if callable(links) else links)
+            answers = [BY_ID[s["line_id"]].text for s in script.scenes if s["line_id"] in BY_ID]  # its real words
+            problems = cap.final_problems(final, shown, answers)
             if not problems:
                 alive()
                 verdict = claude.structured(
@@ -297,11 +374,11 @@ def write_script(claude: Claude, kb: KnowledgeBase, idea: Idea, template: Templa
                 )
                 listed = [str(p) for p in verdict.get("problems") or [] if str(p).strip()]
                 if verdict.get("passes") is True and not listed:  # a pass that still lists a problem is not a pass
-                    notes.append(f"Round {round_no}: passed.")
-                    return Outcome("passed", script, variables, final, notes)
+                    notes.append(f"Round {round_no}: passed (template {template.id}).")
+                    return Outcome("passed", script, template, variables, final, notes)
                 problems = listed or ["The reviewer failed it without a reason."]
         notes.append(f"Round {round_no}: " + "; ".join(problems))
-    return Outcome("failed", script, notes=notes, reason=f"Failed the compliance gate {MAX_ROUNDS} times.")
+    return Outcome("failed", script, template, notes=notes, reason=f"Failed the compliance gate {MAX_ROUNDS} times.")
 
 
 def links_for(run_date: date, stream: str, template: Template, piece_id: int) -> dict[str, str]:

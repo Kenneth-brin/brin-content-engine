@@ -13,8 +13,12 @@ from sqlalchemy.exc import IntegrityError
 from engine import costs, state
 from engine.config import Settings, SettingsError
 from engine.ideas import flow, links
+from engine.ideas.gate import Draft, run_gate
+from engine.knowledge import load_knowledge_base
+from engine.llm import Claude
 from engine.models import (
-    AUTO_PICKED, BANKED, DROPPED, EMPTY, EVERGREEN, FRESH, PICKED, PROPOSED, SENT, DayPick, Evidence, EvidenceCluster,
+    AUTO_PICKED, BANKED, DROPPED, EMPTY, EVERGREEN, FRESH, PICKED, PROPOSED, SENT, TURNED_DOWN, DayPick, Evidence,
+    EvidenceCluster,
     Idea, IdeaBatch, IdeaLink, ResearchPlan, ResearchRun, UsageEntry,
 )
 from engine.web import create_app
@@ -533,3 +537,126 @@ def test_a_huge_form_is_refused_without_reading_it_all(ideas_services, session):
                     headers={"content-type": "application/x-www-form-urlencoded"})
     assert page.status_code == 200 and "at least 10 characters" in page.text
     assert session.scalar(select(func.count()).select_from(IdeaBatch).where(IdeaBatch.kind == "suggestion")) == 0
+
+
+# ---------------------------------------------------------------- ideas the founder turned down
+
+
+def _turn_down(session, title=None, feedback="Never post about prices."):
+    """The day's pick, as if the founder had turned it down."""
+    idea = session.scalars(select(Idea).where(Idea.status.in_((PICKED, AUTO_PICKED))).order_by(Idea.id)).first()
+    idea.status, idea.founder_feedback = TURNED_DOWN, feedback
+    if title is not None:
+        idea.title = title
+    session.commit()
+    return idea
+
+
+def _shown(kwargs):
+    return json.loads(kwargs["messages"][0]["content"].split("Ideas:\n", 1)[1])
+
+
+def _verdicts(verdicts):
+    return fc.message([fc.text(json.dumps({"verdicts": verdicts}))], model="claude-opus-5-5")
+
+
+def _rows(session, day):
+    return session.scalars(select(Idea).join(IdeaBatch).where(IdeaBatch.run_date == day).order_by(Idea.id)).all()
+
+
+def test_a_banked_idea_close_to_a_turned_down_one_is_dropped_not_rewritten(ideas_services, session):
+    """Known gap closed: banked ideas used to be offered again without being compared with turned-down ones."""
+    banked = _bank_two_fresh_ideas(ideas_services, session, TODAY - timedelta(days=1))
+    refused = _turn_down(session)
+    prompts_seen, rewrites = [], []
+
+    def review(kwargs):
+        prompts_seen.append(kwargs["messages"][0]["content"])
+        return _verdicts([{"id": i["id"], "passes": True, "repeats_turned_down": i["title"] == banked[0].title,
+                           "problems": [f"Same point as \"{refused.title}\"."] if i["title"] == banked[0].title else []}
+                          for i in _shown(kwargs)])
+
+    def rewrite(kwargs):
+        rewrites.append(kwargs)
+        return fc.rewrite_cleanly(kwargs)
+
+    flow.morning(ideas_services, TODAY, client=client(review=review, rewrite=rewrite))
+    assert refused.title in prompts_seen[0] and "Never post about prices." in prompts_seen[0]  # the review sees both
+    assert rewrites == []  # never reworded until it slips through
+    today_rows = _rows(session, TODAY)
+    offered = {i.banked_from_id for i in today_rows if i.status != DROPPED}
+    assert banked[0].id not in offered and banked[1].id in offered
+    (drop,) = [i for i in today_rows if i.status == DROPPED]
+    assert drop.banked_from_id == banked[0].id and "too close to an idea the founder turned down" in drop.gate_notes
+
+    later = []
+
+    def review_later(kwargs):
+        later.extend(i["title"] for i in _shown(kwargs))
+        return fc.review_pass_all(kwargs)
+
+    flow.cutoff(ideas_services, TODAY)
+    flow.morning(ideas_services, TODAY + timedelta(days=1), client=client(review=review_later))
+    assert later and banked[0].title not in later  # used up: not offered, not paid for again
+
+
+def test_a_banked_idea_with_a_turned_down_title_is_dropped_before_any_review(ideas_services, session):
+    banked = _bank_two_fresh_ideas(ideas_services, session, TODAY - timedelta(days=1))
+    _turn_down(session, title=f"  {banked[0].title.upper()}!")  # case, spaces and punctuation aside
+    reviewed = []
+
+    def review(kwargs):
+        reviewed.extend(i["title"] for i in _shown(kwargs))
+        return fc.review_pass_all(kwargs)
+
+    flow.morning(ideas_services, TODAY, client=client(review=review))
+    assert reviewed and banked[0].title not in reviewed
+    (drop,) = [i for i in _rows(session, TODAY) if i.status == DROPPED]
+    assert drop.banked_from_id == banked[0].id and "turned down an idea with this title" in drop.gate_notes
+
+
+def test_a_banked_idea_the_gate_drops_is_not_offered_again(ideas_services, session):
+    """Found while closing the gap: a dropped copy was saved without banked_from_id, so its
+    original stayed in the bank and was offered, and paid for, every day for two weeks."""
+    banked = _bank_two_fresh_ideas(ideas_services, session, TODAY - timedelta(days=1))
+
+    def review(kwargs):
+        return _verdicts([{"id": i["id"], "passes": not i["title"].startswith(banked[0].title), "repeats_turned_down": False,
+                           "problems": ["Says too much."] if i["title"].startswith(banked[0].title) else []}
+                          for i in _shown(kwargs)])
+
+    flow.morning(ideas_services, TODAY, client=client(review=review))
+    (drop,) = [i for i in _rows(session, TODAY) if i.status == DROPPED]
+    assert drop.banked_from_id == banked[0].id and "Round 3" in drop.gate_notes
+    later = []
+
+    def review_later(kwargs):
+        later.extend(i["title"] for i in _shown(kwargs))
+        return fc.review_pass_all(kwargs)
+
+    flow.cutoff(ideas_services, TODAY)
+    flow.morning(ideas_services, TODAY + timedelta(days=1), client=client(review=review_later))
+    assert later and not any(t.startswith(banked[0].title) for t in later)
+
+
+def test_a_rewrite_that_lands_on_a_turned_down_title_is_dropped(services):
+    kb = load_knowledge_base(services.settings.knowledge_base_path)
+    reviews = []
+
+    def review(kwargs):
+        reviews.append([i["title"] for i in _shown(kwargs)])
+        return _verdicts([{"id": i["id"], "passes": False, "repeats_turned_down": False, "problems": ["Says too much."]}
+                          for i in _shown(kwargs)])
+
+    def rewrite(kwargs):
+        failed = json.loads(kwargs["messages"][0]["content"].split("each with its problems:\n", 1)[1])
+        return fc.message([fc.text(json.dumps({"rewrites": [
+            {"id": f["id"], "title": "Price menus that never change", "hook": f["hook"], "angle": f["angle"], "cta": f["cta"]}
+            for f in failed]}))], model="claude-opus-5-5")
+
+    draft = Draft("Missed calls at night", "reel", "PP-01", "Every missed call, answered.",
+                  "The practice stays in control.", "Hear it answer before you decide: try the live demo.")
+    passed, dropped = run_gate(Claude(services, fc.FakeClient(review=review, rewrite=rewrite)), kb, [draft],
+                               [("Price menus that never change!", "No.")])
+    assert passed == [] and dropped == [draft] and len(reviews) == 1  # dropped before a second review
+    assert "Round 2: dropped, the founder turned down an idea with this title." in draft.notes

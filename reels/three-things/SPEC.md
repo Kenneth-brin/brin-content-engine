@@ -8,7 +8,9 @@ OUTPUT:  HyperFrames, 1080 x 1920, 30 fps. A TEMPLATE: every word below marked {
          composition variable filled from the day's approved script (variables cannot change
          the length, so each has a maxLength that fits its window).
 
-TIME:    24.5 s x 30 = 735 frames. Music bed: calm evening keys, 80 to 92 BPM, picked from the
+TIME:    planned 24.5 s x 30 = 735 frames; now 28.3 s = 849 frames (v4: scenes 2 and 3 held longer
+         so their answers can be read). index.html holds the current timings; the frame numbers
+         in SHOTS and QA below are the original plan. Music bed: calm evening keys, 80 to 92 BPM, picked from the
          catalog after sign-in; the three rules and the closing line land on strong beats
          (re-time to `npx hyperframes beats` once the track is chosen).
 

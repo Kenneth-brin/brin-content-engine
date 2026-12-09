@@ -114,13 +114,14 @@ migration (the first migration installs its schema at the pinned version).
 - Phase 3 (reels and images) in progress on branch phase-3-content (on top of
   phase-2-ideas, PR #2). Off until CONTENT_ENABLED=1 (needs IDEAS_ENABLED=1).
   - Reel template 1, "Three things it will not do" (storyline A, the 9:12 PM caller),
-    in reels/three-things: HyperFrames, 1080x1920, 24.5 s, every word a variable with a
-    length limit. v3 (2026-12-08) is the one for marketing to judge: every answer is a
+    in reels/three-things: HyperFrames, 1080x1920, 28.3 s, every word a variable with a
+    length limit. v4 (2026-12-08) is the one for marketing to judge: every answer is a
     fixed reply the demo line speaks word for word when the caller's words trip that
     refusal gate (the med spa clinical refusal; the ruled-out topic refusal for a
     discount; the demo tenant's own emergency script for skin gone white after filler).
-    v1 and v2 showed lines the demo does not say in those situations. Waiting for
-    marketing to judge it as the quality bar before more templates are built.
+    v1 and v2 showed lines the demo does not say in those situations; v3 showed answers 2
+    and 3 too briefly to read. Waiting for marketing to judge v4 as the quality bar before
+    more templates are built.
   - Structured script (engine/content): each worker tick, today's pick is claimed (a
     piece row, unique per idea, status waiting), even while paused or at the spend cap,
     so midnight cannot lose it; unless paused, each waiting piece is moved to scripting
@@ -143,9 +144,135 @@ migration (the first migration installs its schema at the pinned version).
   - Independent review 5 (the script step): 3 bugs and 7 smaller issues, all fixed
     with tests that fail on the reviewed code; 47 of 48 sabotage checks caught (the
     48th changes nothing, as only today's picks are claimed).
-  - Next steps: render the scripted piece on the worker (Dockerfile needs Node,
-    Chromium and ffmpeg), automatic QA, hand-off to the poster's Drive Inbox, status
-    tracking, reject and regenerate, image templates, weekly summary.
+  - Render and automatic QA (engine/content/render.py), free: each scripted piece is
+    claimed (scripted to rendering, one conditional update), the template is copied to a
+    temporary folder with the day's text written in, `hyperframes check` must show no
+    error and no layout warning the template was not reviewed for, then `hyperframes
+    render` with strict variables, then ffprobe (1080x1920 h264, AAC sound, the template's
+    length, the poster's limits). A crash, a timeout (which stops the CLI and everything it
+    started) or a check that could not start its browser gets one more try; a QA problem
+    fails the piece and its file is deleted. Each attempt writes its own file
+    (piece-N-A.mp4) and every outcome is written only while the piece is still that
+    attempt's, so a late run never undoes a newer one. The CLI gets a minimal environment
+    (no keys, no database address). Failure emails are in plain words for everyone, with
+    the technical output sent to Kenneth alone. A script still not rendered 3 days after
+    its pick is failed, like a waiting one. The video sits in RENDERS_DIR, which is not
+    kept across deploys: the hand-off step must render again when the file is missing.
+  - Independent review 6 (render step): 2 bugs (a relative RENDERS_DIR broke every render
+    outside Docker; a check whose Chrome never started failed the piece instead of
+    retrying) and 7 smaller issues, all fixed with tests; 44 sabotage checks caught.
+  - The image has Node 22, FFmpeg, Chrome's libraries, HyperFrames 0.10.22 (telemetry
+    off) and its Chrome headless shell. CI's image job renders the template inside the
+    image (`python -m engine render-test`). Locally: HYPERFRAMES_CMD="npx --yes
+    hyperframes@0.10.22"; RUN_RENDER_TESTS=1 runs a real render in pytest.
+  - Hand-off to the poster (engine/content/handoff.py), when GOOGLE_SERVICE_ACCOUNT_JSON
+    (the engine's own service account, a Content manager on the "Brin social posts" shared
+    drive) and DRIVE_ROOT_FOLDER_ID (the poster's root, holding Inbox) are set; without
+    them rendered pieces wait and are failed 3 days after their pick, saying Drive is not
+    set up. Each rendered piece is claimed (rendered to handing_off);
+    the video must still be on this server with its recorded checksum, or the piece goes
+    back to be rendered again. post.txt (platforms: all three; one caption per platform;
+    no time, so an approved post goes out the next weekday at 9:00 AM Central) is read
+    back with a copy of the poster's own reader and must give exactly the captions
+    written. The folder ("2026-12-08 <idea title>") is built in "Content engine
+    workspace" beside the poster's state folders (the poster never reads it), its id is
+    saved the moment it exists, and the finished folder is moved into Inbox in one step.
+    A retry first asks Drive where that folder is: in one of the poster's seven state
+    folders means it reached the poster (sent, never twice); anywhere else means half
+    built (thrown away, built again); no answer means look again next tick, never a
+    guess, so a post the founder has is never reported as failed. Drive trouble gets 3
+    tries (a deploy that cleared the video does not use one up); a post the poster's
+    rules would refuse fails at once. Captions keep no spaces at line ends, as the poster
+    trims them. Past 3 days a piece is failed unless its folder reached the poster; if
+    Drive will not answer by then, Kenneth is alerted once and the engine keeps asking. Marketing is emailed what went to the founder: on-screen
+    text, captions, the Drive link and how to withdraw it. Status with_poster. A piece
+    not with the poster 3 days after its pick is failed and its video deleted.
+    Tests run the poster's own reader and folder check on the engine's post.txt when
+    ../brin-social-poster is checked out next to this repo (skipped in CI).
+  - CI on PR #4 (render step): the image builds and renders the reel inside it
+    ("three-things: OK, 28.3 s, 1.4 MB").
+  - Following the poster (engine/content/tracking.py), first in each tick: Drive is asked
+    where each post with the poster sits. Posted: the piece is posted and its idea
+    published. Deleted: withdrawn. Needs fixing (an engine bug) or moved out of the
+    poster's folders: Kenneth is told once. No answer: asked again next tick. Rejected:
+    the poster's feedback.txt is read (it is written just after the move; 30 minutes are
+    allowed, then the post goes to marketing; a note Drive will not hand over goes to
+    marketing after 6 hours). One Opus call (content.feedback, claimed so only one read
+    runs at a time, its outcome landing only while it still holds the piece) reads the
+    founder's words, fenced as data (anything that would close the fence is taken out):
+    changes, not post, or unclear. A passing outage is read again, 3 tries at most; a
+    refusal or a bad answer goes to marketing at once, so a read is never paid in a loop.
+      - Changes (at most 2 new versions): the piece goes back to waiting with the feedback;
+        the script is written again with the feedback and the rejected version, through
+        the same gate; rendered (its own file names); its files replaced in the same folder
+        while it sits in Rejected, the poster's notes from that round included (the poster
+        writes fresh ones, so a later rejection is never read with old words), and the
+        folder moved to Inbox, which the poster takes as a new version. The new video's
+        name carries its version (-v2), so arrival means: in a poster folder other than
+        Rejected, holding this version's video. A new version gets 3 days from when the
+        feedback is read.
+      - Not post: the piece is dropped, its video deleted, and its idea turned down with
+        the founder's words; the idea generator is shown turned-down ideas for a year.
+      - Unclear, a third rejection, no feedback, or a new version that cannot be made or
+        sent: left in Rejected for marketing (and Kenneth), with the feedback and the link.
+    Marketing is told by email which of these happened. A post left with marketing is
+    still watched for 30 days: if it goes out, its idea counts as published. "Not found"
+    from Drive counts as deleted only while the poster's own folders are still visible
+    (otherwise the engine has lost access and asks again).
+  - Independent review 8 (tracking): 5 bugs and 6 smaller issues, all fixed with tests;
+    15 sabotage checks caught. Tests can never build a real Anthropic client (a guard in
+    tests/conftest.py fails any test that tries).
+  - Weekly summary (engine/summary.py), Fridays 16:00 to 19:00 Central (the "weekly" slot, the
+    first with a weekday filter), to Kenneth and the founder, free: ideas emailed and picked
+    (by marketing or at 3 PM), fresh vs evergreen, research kept, every post started that week
+    and what became of it (posted, with the founder, not approved and the founder's words,
+    left with marketing and why, not made and why, still being made), pain points and formats
+    posted, and spend this week and this month against the cap. Results per post are not
+    counted yet (the tracked links are in place; the signup source is Phase 5). Stored before
+    it is sent, so a mail outage only delays it; never sent twice for a week.
+  - Image posts (4:5 JPG, 1080x1350): templates live in images/<id>/ as still HyperFrames
+    compositions. The first, images/chat-card, is one call from the reel as a feed image:
+    the rule as the headline, the product's chat card (the caller's question, the line's real
+    answer and its tag), then the brand, the call to action and the link; the same look as
+    the reel. Image ideas now get it (formats with no template still end as no_template).
+    The script step takes each template's number of scenes and only its slots (no closing
+    line is asked of an image). The renderer checks the copy with the day's text, takes one
+    still at 0.5 s (hyperframes snapshot), makes it a JPG with FFmpeg (-q:v 2), and probes
+    it: 1080x1350, JPEG, up to Instagram's 8 MB. The hand-off uploads it as image/jpeg under
+    the poster's image rules (JPG, 8 MB, 4:5 to 1.91:1); the poster's own folder check
+    accepts it. render-test and CI render every template, reels and images. A sample for
+    marketing: images/chat-card/renders/chat-card-v1.jpg (not in git).
+  - Second image template, images/three-things-card: the reel's end as a still (the closing
+    line as headline; three rows, each a rule with the caller's try under it; the line's
+    answers are not shown, but each question must still trip that line's refusal). Sample:
+    images/three-things-card/renders/three-things-card-v1.jpg (not in git).
+  - Template choice (PLAN.md, Topic 4): when a format has more than one template, the first
+    script round shows each and the writer picks one by id; later rounds, the gate, the
+    links (utm_content names it) and the render use the one chosen. A new version keeps the
+    template the founder saw. Captions may quote what is shown and the real answers of the
+    lines the post uses (a still may not show them), nothing else.
+  - Third image template, images/pain-point-card: a template with no calls. The pain as the
+    headline (the owner's words, paraphrased), what it costs them, then what the product
+    does on its card ("With Brin Front Desk"). The script carries pain, detail and fix; a
+    template only asks for (and checks) the fields it shows. The writer sees the idea's pain
+    point from the knowledge base, and both the writer and the compliance reviewer see the
+    Features and Proof Points: a claim about the product that is not there fails. Sample:
+    images/pain-point-card/renders/pain-point-card-v1.jpg (not in git).
+  - The sourced-stat card is not built: the only third-party figures (two Zenoti numbers in
+    the knowledge base's Proof Points) are marked "TODO: confirm" before public use.
+  - Go-live readiness: GO-LIVE.md (accounts, settings, the order to switch on, what to expect,
+    how to stop). `python -m engine dry-run` puts one post per template through the real script
+    checks, render and hand-off into a local stand-in for the poster's Drive (dry-run/<template>/),
+    with a canned script ($0), a throwaway database and emails written to files. Run on
+    2026-12-09: all four reached the stand-in Inbox, and the poster's own check_folder accepted
+    every folder.
+  - Turned-down ideas stay down: the idea gate's Opus review sees the turned-down list (the
+    founder's words included) and marks an idea that is the same or close; such an idea is
+    dropped at once, never rewritten. The same title (case and punctuation aside) is dropped
+    before any call, in every round, so a rewrite cannot land on one. This covers banked ideas,
+    which skipped the list before. Also fixed: a banked idea the gate dropped stayed in the bank
+    and was offered, and paid for, every day for two weeks; a dropped copy now uses up its original.
+  - Next: more templates once marketing has judged reel v4 and the three image samples.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and
@@ -158,6 +285,16 @@ migration (the first migration installs its schema at the pinned version).
   catalog; confirm its licence allows commercial posting before the first post.
 - The Instagram bio link must carry its own UTM tag (utm_source=instagram); that is
   set by marketing in the Instagram profile, not by the engine.
+- The image installs hyperframes@0.10.22 exactly, but its own dependencies (puppeteer-core
+  and others) follow their ranges, so two image builds can differ slightly. CI renders inside
+  every image built, which catches a breaking change; pin with a lockfile if one ever bites.
+- While the poster is in its dry run (no platform live), an approved post's folder stays in
+  Approved, so the engine keeps it as with the poster and never marks its idea published.
+- Render memory on Railway: each render uses RENDER_WORKERS Chrome processes (default 2,
+  about 256 MB each) beside the web process and the worker. Watch the first renders' memory;
+  lower RENDER_WORKERS to 1 if the service restarts.
+- Sourced-stat card: waits on the founder or Ramoel confirming the two Zenoti figures in the
+  knowledge base (Proof Points, "TODO: confirm") for public use, with the source named.
 - The reel's question check uses trigger phrases from the product's vocabulary, not
   the product's full matcher (which stems words and has exceptions): it is strict on
   purpose, and the LLM review is the second layer. If brinfd changes a gate's words

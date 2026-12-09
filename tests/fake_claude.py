@@ -73,14 +73,14 @@ def items_in_judge_prompt(prompt: str) -> list[dict]:
 
 class FakeClient:
     """Each step is a callable taking the request kwargs, or a list of responses:
-    plan, judge and gather (research); generate, review and rewrite (ideas); script and
-    script_review (content)."""
+    plan, judge and gather (research); generate, review and rewrite (ideas); script,
+    script_review and feedback (content)."""
 
     def __init__(self, plan=None, judge=None, gather=None, generate=None, review=None, rewrite=None,
-                 script=None, script_review=None):
+                 script=None, script_review=None, feedback=None):
         self.plan, self.judge, self.gather = plan, judge, gather
         self.generate, self.review, self.rewrite = generate, review, rewrite
-        self.script, self.script_review = script, script_review
+        self.script, self.script_review, self.feedback = script, script_review, feedback
         self.calls: list[dict] = []
         self.messages = self
 
@@ -97,7 +97,7 @@ class FakeClient:
         props = kwargs["output_config"]["format"]["schema"]["properties"]
         for key, source in (("queries", self.plan), ("themes", self.judge), ("verdicts", self.review),
                             ("rewrites", self.rewrite), ("ideas", self.generate), ("scenes", self.script),
-                            ("problems", self.script_review)):
+                            ("problems", self.script_review), ("decision", self.feedback)):
             if key in props:
                 return self._next(source, kwargs)
         raise AssertionError(f"unexpected structured request: {sorted(props)}")
@@ -213,7 +213,7 @@ SCENES = (  # each question trips its line's refusal gate, and no earlier one
 
 
 def reel_script(time="9:12 PM", scenes=SCENES, closing="Three things it will not do, whoever asks.",
-                cta="Hear it answer before you decide.", fits=True, why_not="", **caption_overrides):
+                cta="Hear it answer before you decide.", fits=True, why_not="", template=None, **caption_overrides):
     """A script that passes every check: each caption tells the call in order, repeating every text shown."""
     from engine.content.lines import BY_ID
 
@@ -232,11 +232,32 @@ def reel_script(time="9:12 PM", scenes=SCENES, closing="Three things it will not
         "linkedin": f"{told}\n\nEvery answer above is the line's own words. Try it: {{link}}",
     }
     captions.update(caption_overrides)
-    return {
+    answer = {
         "fits": fits, "why_not": why_not, "time": time,
         "scenes": [{"question": q, "line_id": i, "rule": r} for q, i, r in scenes],
         "closing": closing, "cta": cta, "captions": captions,
     }
+    if template:
+        answer["template"] = template
+    return answer
+
+
+PAIN = "The phone rings while you're with a client."
+DETAIL = "It goes to voicemail, and the caller rings the next med spa on their list."
+FIX = "The call is forwarded to your Brin line: the caller is answered, asked what they need and offered real free times."
+
+
+def pain_script(pain=PAIN, detail=DETAIL, fix=FIX, cta="Hear it answer before you decide.", **caption_overrides):
+    """A pain-point card script that passes every check: each caption repeats the three statements."""
+    told = f"{pain} {detail} With Brin Front Desk: {fix} {cta}"
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "pain-point-card", "fits": True, "why_not": "", "time": "", "scenes": [], "closing": "",
+            "pain": pain, "detail": detail, "fix": fix, "cta": cta, "captions": captions}
 
 
 def answer(value: dict):
@@ -260,5 +281,12 @@ def script_review_pass(kwargs):
 def script_review_fail(problem="The second question reads like a real person's quote."):
     def respond(kwargs):
         return answer({"passes": False, "problems": [problem]})
+
+    return respond
+
+
+def feedback_reads(decision, reason="The founder wants the second question gentler."):
+    def respond(kwargs):
+        return answer({"decision": decision, "reason": reason})
 
     return respond

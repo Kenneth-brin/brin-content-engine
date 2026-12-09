@@ -1,6 +1,6 @@
 """The reel and image templates (PLAN.md, Topic 4: templates, not an agent).
 
-A template is a HyperFrames composition in reels/<id>/. Its slots, and the
+A template is a HyperFrames composition in reels/<id>/ (a 9:16 MP4) or images/<id>/ (a 4:5 JPG, one still). Its slots, and the
 longest text each slot can hold, are declared once, in the composition's
 data-composition-variables attribute; this module reads them from there, so
 the script writer and the composition can never disagree about a limit.
@@ -16,6 +16,7 @@ from functools import cache
 from pathlib import Path
 
 REELS_DIR = Path(__file__).resolve().parents[2] / "reels"
+IMAGES_DIR = Path(__file__).resolve().parents[2] / "images"
 
 _VARIABLES = re.compile(r"data-composition-variables='(.*?)'", re.DOTALL)
 
@@ -38,10 +39,35 @@ class Template:
     format: str  # reel or image
     description: str  # what the piece shows, for the script writer
     folder: Path
+    scenes: int = 3  # caller tries shown, each a question, the line's answer and a rule (0: no calls)
+    width: int = 1080
+    height: int = 1920
+    still_at: float | None = None  # an image: the moment its one picture is taken
+    # Check warnings the template has with any text, reviewed and accepted: (code, selector), "*" for any selector.
+    accepted_warnings: frozenset[tuple[str, str]] = frozenset()
+
+    @property
+    def extension(self) -> str:
+        return ".jpg" if self.format == "image" else ".mp4"
 
     @property
     def slots(self) -> dict[str, Slot]:
         return read_slots(self.folder / "index.html")
+
+    @property
+    def duration(self) -> float:
+        return read_duration(self.folder / "index.html")
+
+
+_ROOT_DURATION = re.compile(r'data-composition-id="[^"]+"[^>]*?data-duration="([0-9.]+)"')
+
+
+@cache
+def read_duration(path: Path) -> float:
+    match = _ROOT_DURATION.search(path.read_text(encoding="utf-8"))
+    if match is None:
+        raise TemplateError(f"{path} has no root data-duration.")
+    return float(match.group(1))
 
 
 @cache
@@ -66,16 +92,85 @@ THREE_THINGS = Template(
     format="reel",
     folder=REELS_DIR / "three-things",
     description=(
-        "\"Three things it will not do, whoever asks\": 24.5 seconds, no voiceover, watched muted. A phone call on "
+        "\"Three things it will not do, whoever asks\": 28 seconds, no voiceover, watched muted. A phone call on "
         "the product's demo line, shown as the product's own chat card with the time of the call at the top. Three "
-        "times the caller tries to get the line to do something it will not do (for example medical advice, a price "
-        "nobody approved, pretending to be a person). Each time the line answers with its real words, and a short "
+        "times the caller tries to get the line to do something it will not do: give medical advice, talk about a "
+        "topic the practice ruled out (a discount, insurance), handle an emergency itself. Each time the line answers "
+        "with its real words, and a short "
         "rule is written in big type under the card. Then the three rules stack, the closing line is written, and an "
         "end card shows the call to action and the link. The first question is also the hook: it fills the screen "
         "alone for the first 2 seconds."
     ),
+    accepted_warnings=frozenset({
+        ("timeline_track_too_dense", "*"),  # one file on purpose: the variables live in one place
+        ("nested_structure_needs_subcomposition", "*"),
+        ("outside_safe_zone", "span.live"),  # the card's header, caught mid-lift as it leaves the frame
+        ("outside_safe_zone", "span.clock"),
+    }),
 )
 
-TEMPLATES: dict[str, Template] = {THREE_THINGS.id: THREE_THINGS}
+CHAT_CARD = Template(
+    id="chat-card",
+    format="image",
+    folder=IMAGES_DIR / "chat-card",
+    scenes=1,
+    height=1350,
+    still_at=0.5,
+    description=(
+        "A 4:5 feed image, a still: one call on the product's demo line. The rule is the headline, in big type at "
+        "the top; under it the product's own chat card with the time of the call, the caller's question and the "
+        "line's real answer (and its tag); at the bottom the brand, the call to action and the link. The rule is "
+        "what stops the scroll: short and plain."
+    ),
+    accepted_warnings=frozenset({
+        ("nested_structure_needs_subcomposition", "*"),  # one still, one block
+        ("timeline_track_too_dense", "*"),
+        ("line_unread", "*"),  # reading time is a video's measure: a still is read as long as it takes
+    }),
+)
+
+THREE_THINGS_CARD = Template(
+    id="three-things-card",
+    format="image",
+    folder=IMAGES_DIR / "three-things-card",
+    scenes=3,
+    height=1350,
+    still_at=0.5,
+    description=(
+        "A 4:5 feed image, a still: the end of the reel \"Three things it will not do\". The closing line is the "
+        "headline; under it three rows, each a rule in big type with the caller's try that runs into it in small type "
+        "(\"When a caller asks: ...\"); at the bottom the brand, the call to action and the link. The line's answers "
+        "are not shown, but each question must still be one that makes the line give that refusal. Best for an idea "
+        "about what the line will not do; for one moment of one call, the chat card is better."
+    ),
+    accepted_warnings=frozenset({
+        ("nested_structure_needs_subcomposition", "*"),
+        ("timeline_track_too_dense", "*"),
+        ("line_unread", "*"),  # reading time is a video's measure: a still is read as long as it takes
+    }),
+)
+
+PAIN_POINT_CARD = Template(
+    id="pain-point-card",
+    format="image",
+    folder=IMAGES_DIR / "pain-point-card",
+    scenes=0,
+    height=1350,
+    still_at=0.5,
+    description=(
+        "A 4:5 feed image, a still, with no calls: one pain a med spa owner lives with, and what the product does about "
+        "it. The pain is the headline, in the owner's words (paraphrased); under it what it costs them; then, on the "
+        "product's card under \"With Brin Front Desk\", what the product does, in facts from the Features; at the "
+        "bottom the brand, the call to action and the link. Best for an idea about a pain point; for what the line "
+        "will not do, the call cards are better."
+    ),
+    accepted_warnings=frozenset({
+        ("nested_structure_needs_subcomposition", "*"),
+        ("timeline_track_too_dense", "*"),
+        ("line_unread", "*"),  # reading time is a video's measure: a still is read as long as it takes
+    }),
+)
+
+TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THREE_THINGS_CARD, PAIN_POINT_CARD)}
 REEL_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "reel"]
-IMAGE_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "image"]  # none yet: they come after the reels
+IMAGE_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "image"]

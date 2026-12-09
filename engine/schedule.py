@@ -40,6 +40,7 @@ class Slot:
     job: str
     at: time  # US Central
     until: time  # after this, a slot that has not run is skipped for the day
+    weekdays: frozenset[int] | None = None  # only on these days (Monday 0); None: every run day
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,8 @@ def due_slots(now: datetime, run_days: frozenset[int], slots: tuple[Slot, ...], 
     if local.weekday() not in run_days:
         return []
     clock = local.time()
-    return [(slot, clock <= slot.until) for slot in slots if slot.job not in done and clock >= slot.at]
+    return [(slot, clock <= slot.until) for slot in slots
+            if slot.job not in done and clock >= slot.at and (slot.weekdays is None or local.weekday() in slot.weekdays)]
 
 
 def today(now: datetime) -> date:

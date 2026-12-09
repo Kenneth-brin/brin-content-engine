@@ -105,8 +105,9 @@ def draft_problems(captions: dict[str, str]) -> list[str]:
     return problems
 
 
-def final_problems(captions: dict[str, str], shown: list[str]) -> list[str]:
-    """Problems with the finished captions, links in."""
+def final_problems(captions: dict[str, str], shown: list[str], quotable: list[str] | None = None) -> list[str]:
+    """Problems with the finished captions, links in. Every shown text must be repeated; quotes may be shown texts or
+    quotable ones (the product's real answers the script uses, which a still may not show)."""
     problems = []
     for platform in PLATFORMS:
         caption = captions[platform]
@@ -120,7 +121,7 @@ def final_problems(captions: dict[str, str], shown: list[str]) -> list[str]:
             problems.append(f"The Instagram caption has more than {INSTAGRAM_HASHTAG_LIMIT} hashtags.")
         for line in poster_key_lines(caption):
             problems.append(f'The {name} caption has a line starting "{line[:30]}", which the poster reads as a setting. Reword it.')
-        if invented := invented_quotes(caption, shown):
+        if invented := invented_quotes(caption, shown + (quotable or [])):
             problems.append(f"The {name} caption quotes words not shown on screen. Quote only what is shown, word for "
                             "word: " + "; ".join(f'"{q}"' for q in invented))
         if missing := missing_shown_text(caption, shown):

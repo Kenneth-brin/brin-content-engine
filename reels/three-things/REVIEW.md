@@ -50,3 +50,18 @@ Rendered: renders/three-things-v1.mp4, 1080 x 1920, 30 fps, 24.5 s, H.264 + AAC,
   (assistant.gate_check), and "My lip went white after filler. Is that normal?" gets the
   demo tenant's own emergency script (seed.py). Rules: "No deals you never approved."
   and "Emergencies go to 911." Check and snapshots clean; renders/three-things-v3.mp4.
+
+## v4 (2026-12-08): time to read the answers
+
+- The check measured answers 2 and 3 (24 and 25 words) on screen 4.6 s and 3.9 s, under
+  their reading floors (5.8 s and 6.0 s). Scene 2 is held 1.5 s longer and scene 3 2.3 s
+  longer, so they are on screen about 6.1 s and 6.2 s; both holds carry data-hold. The reel
+  is 28.3 s (inside the 30 s track and the 15 to 30 s target).
+- The stack and the closing line moved 3.8 s, so the closing line no longer meets the
+  track's loudest moment (18.0 s); the ticks still mark each rule and the closing line.
+- GSAP is a local copy (assets/vendor/gsap-3.15.0.min.js, the file HyperFrames 0.10.22
+  bundles), so a render on the server never depends on a CDN.
+- Check: no errors; known warnings only (one file on purpose; the card's header caught
+  mid-lift as it leaves the frame). Worst-case text (every slot at its limit) passes the
+  layout check too.
+- Mix: -16.2 LUFS integrated, true peak -3.0 dB. renders/three-things-v4.mp4.

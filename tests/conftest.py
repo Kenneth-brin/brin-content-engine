@@ -62,6 +62,26 @@ def services(db_url):
     engine.dispose()
 
 
+class RealCallAttempted(BaseException):
+    """Not an Exception, so no `except Exception` in the engine can swallow it."""
+
+
+@pytest.fixture(autouse=True)
+def no_real_claude(monkeypatch):
+    """A test never makes a paid call: building a real Anthropic client fails the test, loudly."""
+    import anthropic
+
+    real = anthropic.Anthropic
+
+    def guarded(*args, **kwargs):
+        # The SDK tests bring their own local transport (no network); the engine never passes one.
+        if kwargs.get("http_client") is not None:
+            return real(*args, **kwargs)
+        raise RealCallAttempted("A test tried to build a real Anthropic client. Pass a FakeClient.")
+
+    monkeypatch.setattr(anthropic, "Anthropic", guarded)
+
+
 @pytest.fixture
 def session(services):
     with services.sessions() as s:

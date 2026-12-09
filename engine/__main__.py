@@ -9,6 +9,11 @@
                                        ANTHROPIC_API_KEY and MONTHLY_SPEND_CAP_USD). Once a day unless
                                        --again; the day's ceiling per option is shared with the scheduled run.
     python -m engine research-report [--days 7]   option A vs option B for the last N days
+    python -m engine render-test [--out FILE]   render each template (reels and images) with its own text and
+                                       run the automatic QA (free; needs the HyperFrames CLI, FFmpeg and ffprobe)
+    python -m engine dry-run [--out DIR] [--template ID]   one post per template through script checks, render
+                                       and hand-off, into a local stand-in for the poster's Drive: nothing paid,
+                                       sent or uploaded (needs the HyperFrames CLI and FFmpeg)
 """
 
 from __future__ import annotations
@@ -30,10 +35,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m engine")
     parser.add_argument(
         "command",
-        choices=("status", "pause", "resume", "check-kb", "check-settings", "tick", "research-now", "research-report"),
+        choices=("status", "pause", "resume", "check-kb", "check-settings", "tick", "research-now", "research-report",
+                 "render-test", "dry-run"),
     )
     parser.add_argument("--days", type=int, default=7, help="research-report: how many days back")
     parser.add_argument("--again", action="store_true", help="research-now: run even if today was already researched")
+    parser.add_argument("--out", help="render-test: where to keep the video; dry-run: its folder (default: dry-run)")
+    parser.add_argument("--template", help="dry-run: only this template (default: every one)")
     args = parser.parse_args(argv)
 
     if args.command == "check-settings":  # start.sh runs this first, so bad settings stop the service at once
@@ -46,9 +54,16 @@ def main(argv: list[str] | None = None) -> int:
         research = ",".join(settings.research_options) or "off"
         ideas = "on" if settings.ideas_enabled else "off"
         content = "on" if settings.content_enabled else "off"
+        drive = "on" if settings.drive_ready else "off"
         print(f"Settings OK. Jobs {jobs}, research {research}, ideas {ideas}, content {content}, "
-              f"email {settings.mail_backend}.")
+              f"poster hand-off {drive}, email {settings.mail_backend}.")
         return 0
+
+    if args.command == "render-test":  # no database needed: CI runs it inside the built image
+        return _render_test(Settings.from_env(), args.out)
+
+    if args.command == "dry-run":  # no database, Drive, email or key needed: all stand-ins
+        return _dry_run(Settings.from_env(), args.out or "dry-run", args.template)
 
     services = get_services()
 
@@ -103,6 +118,67 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {run.run_date} {run.job}: {run.status}. {run.detail or ''}")
     return 0
 
+
+
+def _render_test(settings: Settings, out: str | None) -> int:
+    """Render every template, reels and images, with its declared text, through the same check, render and probe
+    as a piece."""
+    import tempfile
+    from pathlib import Path
+
+    from .content.render import HyperframesRenderer, RenderError
+    from .content.templates import TEMPLATES
+
+    renderer = HyperframesRenderer(settings.hyperframes_cmd, settings.render_workers)
+    failed = 0
+    for template in TEMPLATES.values():
+        values = {slot.id: slot.default for slot in template.slots.values()}
+        with tempfile.TemporaryDirectory(prefix=f"render-test-{template.id}-", ignore_cleanup_errors=True) as work:
+            target = Path(out).with_suffix(template.extension).with_stem(f"{Path(out).stem}-{template.id}") if out \
+                else Path(work) / f"{template.id}{template.extension}"
+            try:
+                result = renderer(template, values, target, Path(work) / "work")
+            except RenderError as exc:
+                print(f"{template.id}: the render broke. {exc}")
+                failed += 1
+                continue
+            for note in result.notes:
+                print(f"{template.id}: note: {note}")
+            for problem in result.problems:
+                print(f"{template.id}: PROBLEM: {problem}")
+            failed += bool(result.problems)
+            if not result.problems:
+                fmt = result.probe.get("format", {})
+                length = f"{float(fmt.get('duration', 0)):.1f} s, " if template.format == "reel" else \
+                    f"{template.width}x{template.height} JPG, "
+                print(f"{template.id}: OK, {length}{int(fmt.get('size', 0)) / 1048576:.1f} MB, sha256 {result.sha256[:12]}")
+    return 1 if failed else 0
+
+
+def _dry_run(settings: Settings, out: str, only: str | None) -> int:
+    from pathlib import Path
+
+    from .content.templates import TEMPLATES
+    from .dryrun import dry_run
+
+    if only is not None and only not in TEMPLATES:
+        print(f"No template {only!r}. Templates: {', '.join(TEMPLATES)}")
+        return 1
+    failed = 0
+    for result in dry_run(settings, Path(out).resolve(), only=only):
+        ok = result["status"] == "with_poster"
+        failed += not ok
+        print(f"{result['template']}: {'OK, with the poster' if ok else 'STOPPED at ' + result['status']}.")
+        if result["post"] is not None:
+            print(f"  Post folder: {result['post']}")
+            print(f"  Files: {', '.join(result['files'])}")
+        if result["emails"]:
+            print(f"  Emails written: {len(result['emails'])} (in {Path(out) / result['template'] / 'emails'})")
+        if not ok:
+            print(f"  Why: {result['detail']}")
+            for line in result["lines"]:
+                print(f"  - {line}")
+    return 1 if failed else 0
 
 if __name__ == "__main__":
     sys.exit(main())

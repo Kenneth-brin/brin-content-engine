@@ -346,7 +346,7 @@ def _save_and_send(
             session.add(Idea(
                 batch_id=batch.id, rank=0, title=d.title, format=d.format, stream=d.stream, hook=d.hook, angle=d.angle,
                 cta=d.cta, label="dropped", cluster_id=d.theme_id, evidence_summary="", sources="[]", status=DROPPED,
-                gate_notes="\n".join(d.notes),
+                gate_notes="\n".join(d.notes), banked_from_id=d.banked_from_id,  # a dropped copy uses up its original
             ))
         summary = f"{len(ideas)} idea(s) passed the gate, {len(dropped)} dropped."
         if not ideas:
