@@ -191,8 +191,28 @@ migration (the first migration installs its schema at the pinned version).
     ../brin-social-poster is checked out next to this repo (skipped in CI).
   - CI on PR #4 (render step): the image builds and renders the reel inside it
     ("three-things: OK, 28.3 s, 1.4 MB").
-  - Next steps: status tracking (posted, rejected) and reject and regenerate, image
-    templates, weekly summary.
+  - Following the poster (engine/content/tracking.py), first in each tick: Drive is asked
+    where each post with the poster sits. Posted: the piece is posted and its idea
+    published. Deleted: withdrawn. Needs fixing (an engine bug) or moved out of the
+    poster's folders: Kenneth is told once. No answer: asked again next tick. Rejected:
+    the poster's feedback.txt is read (it is written just after the move; 30 minutes are
+    allowed, then the post goes to marketing). One Opus call (content.feedback, claimed so
+    it is paid once) reads the founder's words, fenced as data: changes, not post, or
+    unclear.
+      - Changes (at most 2 new versions): the piece goes back to waiting with the feedback;
+        the script is written again with the feedback and the rejected version, through
+        the same gate; rendered (its own file names); its files replaced in the same folder
+        while it sits in Rejected (the poster's own notes kept) and the folder moved to
+        Inbox, which the poster takes as a new version. The new video's name carries its
+        version (-v2), so arrival means: in a poster folder other than Rejected, holding
+        this version's video. A new version gets 3 days from the rejection.
+      - Not post: the piece is dropped, its video deleted, and its idea turned down with
+        the founder's words; the idea generator is shown turned-down ideas for a year.
+      - Unclear, a third rejection, no feedback, or a new version that cannot be made or
+        sent: left in Rejected for marketing (and Kenneth), with the feedback and the link.
+    Marketing is told by email which of these happened. A post left with marketing is
+    still watched: if it goes out, its idea counts as published.
+  - Next steps: image templates, weekly summary.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and

@@ -41,13 +41,13 @@ from ..costs import SpendCapReached
 from ..knowledge import load_knowledge_base
 from ..llm import Claude
 from ..models import (
-    FAILED, HANDING_OFF, NO_TEMPLATE, RENDERED, RENDERING, SCRIPTED, SCRIPTING, WAITING, DayPick, Idea, Piece,
-    utcnow,
+    FAILED, HANDING_OFF, NO_TEMPLATE, RENDERED, RENDERING, SCRIPTED, SCRIPTING, WAITING, WITH_MARKETING, DayPick,
+    Idea, Piece, utcnow,
 )
 from ..schedule import today as central_today
 from ..services import Services
 from .render import HyperframesRenderer, RenderError
-from .script import links_for, write_script
+from .script import ReelScript, links_for, write_script
 from .templates import REEL_TEMPLATES, TEMPLATES
 
 log = logging.getLogger(__name__)
@@ -128,7 +128,9 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
         try:
             kb = load_knowledge_base(services.settings.knowledge_base_path)
             links = links_for(piece.run_date, idea.stream, template, piece.id)
-            outcome = write_script(Claude(services, client), kb, idea, template, links, alive)
+            rejected = ReelScript.from_answer(json.loads(piece.script)) if piece.revision and piece.script else None
+            outcome = write_script(Claude(services, client), kb, idea, template, links, alive,
+                                   feedback=piece.feedback if piece.revision else None, rejected=rejected)
         except SpendCapReached:
             _back_to_waiting(session, piece, "Waiting: the monthly spend cap is reached.", count_attempt=False)
             raise
@@ -187,6 +189,9 @@ def _recipients(services: Services) -> list[str]:
 
 
 def _no_template(services: Services, session, piece: Piece, idea: Idea, reason: str) -> None:
+    if piece.revision > 0:  # the founder's feedback cannot be met with this template: over to marketing
+        _failed(services, session, piece, idea, reason)
+        return
     piece.status, piece.detail, piece.updated_at = NO_TEMPLATE, reason[:2000], utcnow()
     session.commit()
     notices.notify_once(
@@ -197,8 +202,41 @@ def _no_template(services: Services, session, piece: Piece, idea: Idea, reason: 
     )
 
 
+def age(piece: Piece, today) -> timedelta:
+    """How long its current round has run: from its pick, or from the rejection a remade version answers."""
+    return today - (piece.cycle_on or piece.run_date)
+
+
+def tell_left_for_marketing(services: Services, session, piece: Piece, idea: Idea, why: str,
+                            technical: str | None = None) -> None:
+    link = f"https://drive.google.com/drive/folders/{piece.drive_folder_id}" if piece.drive_folder_id else "(no folder)"
+    notices.notify_once(
+        session, services.mailer, key=f"piece-left:{piece.id}:{piece.revision}",
+        recipients=list(dict.fromkeys(services.settings.marketing_emails + services.settings.ops_emails)),
+        subject=f"Over to you: \"{idea.title}\" was not approved",
+        text=(f"\"{idea.title}\" was not approved by the founder, and the engine has left it with you. {why}\n\n"
+              f"The folder: {link}\n\nThe founder's feedback:\n{piece.feedback or '(none was saved)'}\n\n"
+              "To send it again, change it in the folder and drag the whole folder back into Inbox."),
+    )
+    if technical and services.settings.ops_emails:
+        notices.notify_once(
+            session, services.mailer, key=f"piece-left-detail:{piece.id}:{piece.revision}",
+            recipients=services.settings.ops_emails,
+            subject=f"Technical details: piece {piece.id} left for marketing", text=f"{why}\n\n{technical[:6000]}",
+        )
+
+
 def _failed(services: Services, session, piece: Piece, idea: Idea, reason: str, technical: str | None = None) -> None:
-    """reason is in plain words, for everyone; technical (error output, check codes) goes to Kenneth only."""
+    """reason is in plain words, for everyone; technical (error output, check codes) goes to Kenneth only.
+
+    A remade version that cannot be finished is not a lost post: the founder's rejected version is still in its
+    folder in Rejected, so it is left there for marketing instead."""
+    if piece.revision > 0:
+        piece.status, piece.updated_at = WITH_MARKETING, utcnow()
+        piece.detail = (f"{reason} {technical}" if technical else reason)[:2000]
+        session.commit()
+        tell_left_for_marketing(services, session, piece, idea, f"The new version could not be made: {reason}", technical)
+        return
     detail = f"{reason} {technical}" if technical else reason
     piece.status, piece.detail, piece.updated_at = FAILED, detail[:2000], utcnow()
     session.commit()
@@ -240,7 +278,7 @@ def _fail_overdue(services: Services, session, today) -> None:
     drive_ready = services.settings.drive_ready
     overdue = select(Piece).where(Piece.status.in_((WAITING, SCRIPTED, RENDERED, HANDING_OFF)))
     for piece in session.scalars(overdue).all():
-        if today - piece.run_date < MAX_WAIT:
+        if age(piece, today) < MAX_WAIT:
             continue
         in_drive = piece.status == HANDING_OFF or (piece.status == RENDERED and piece.drive_folder_id)
         if in_drive and drive_ready:
@@ -286,9 +324,10 @@ def process_renders(services: Services, renderer=None, now: datetime | None = No
     return [line for piece_id in ready if (line := _render(services, renderer, piece_id, now))]
 
 
-def video_file(services: Services, piece_id: int, attempt: int) -> Path:
+def video_file(services: Services, piece_id: int, attempt: int, revision: int = 0) -> Path:
     """Each attempt writes its own file, so a late attempt can never overwrite or delete another's video."""
-    return (Path(services.settings.renders_dir) / f"piece-{piece_id}-{attempt}.mp4").resolve()
+    version = f"-r{revision}" if revision else ""
+    return (Path(services.settings.renders_dir) / f"piece-{piece_id}{version}-{attempt}.mp4").resolve()
 
 
 def _render(services: Services, renderer, piece_id: int, now: datetime | None) -> str | None:
@@ -304,7 +343,7 @@ def _render(services: Services, renderer, piece_id: int, now: datetime | None) -
         piece = session.get(Piece, piece_id)
         attempt = piece.render_attempts
         idea = session.get(Idea, piece.idea_id)
-        out = video_file(services, piece_id, attempt)
+        out = video_file(services, piece_id, attempt, piece.revision)
 
         def settle(**values) -> bool:
             """Write the outcome only if the piece is still this attempt's: a stale run changes nothing."""
@@ -355,7 +394,7 @@ def _retry_stuck_renders(services: Services, session, now: datetime) -> None:
     for piece in session.scalars(select(Piece).where(Piece.status == RENDERING)).all():
         if now - _aware(piece.updated_at, now) < RENDER_STUCK_AFTER:
             continue
-        video_file(services, piece.id, piece.render_attempts).unlink(missing_ok=True)  # whatever the stuck run left
+        video_file(services, piece.id, piece.render_attempts, piece.revision).unlink(missing_ok=True)  # what it left
         if piece.render_attempts < MAX_RENDER_ATTEMPTS:
             piece.status, piece.detail, piece.updated_at = SCRIPTED, "Render interrupted; tried again.", now
             session.commit()

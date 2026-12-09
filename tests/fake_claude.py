@@ -73,14 +73,14 @@ def items_in_judge_prompt(prompt: str) -> list[dict]:
 
 class FakeClient:
     """Each step is a callable taking the request kwargs, or a list of responses:
-    plan, judge and gather (research); generate, review and rewrite (ideas); script and
-    script_review (content)."""
+    plan, judge and gather (research); generate, review and rewrite (ideas); script,
+    script_review and feedback (content)."""
 
     def __init__(self, plan=None, judge=None, gather=None, generate=None, review=None, rewrite=None,
-                 script=None, script_review=None):
+                 script=None, script_review=None, feedback=None):
         self.plan, self.judge, self.gather = plan, judge, gather
         self.generate, self.review, self.rewrite = generate, review, rewrite
-        self.script, self.script_review = script, script_review
+        self.script, self.script_review, self.feedback = script, script_review, feedback
         self.calls: list[dict] = []
         self.messages = self
 
@@ -97,7 +97,7 @@ class FakeClient:
         props = kwargs["output_config"]["format"]["schema"]["properties"]
         for key, source in (("queries", self.plan), ("themes", self.judge), ("verdicts", self.review),
                             ("rewrites", self.rewrite), ("ideas", self.generate), ("scenes", self.script),
-                            ("problems", self.script_review)):
+                            ("problems", self.script_review), ("decision", self.feedback)):
             if key in props:
                 return self._next(source, kwargs)
         raise AssertionError(f"unexpected structured request: {sorted(props)}")
@@ -260,5 +260,12 @@ def script_review_pass(kwargs):
 def script_review_fail(problem="The second question reads like a real person's quote."):
     def respond(kwargs):
         return answer({"passes": False, "problems": [problem]})
+
+    return respond
+
+
+def feedback_reads(decision, reason="The founder wants the second question gentler."):
+    def respond(kwargs):
+        return answer({"decision": decision, "reason": reason})
 
     return respond

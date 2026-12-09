@@ -173,7 +173,8 @@ def _idea_block(idea: Idea) -> str:
 
 
 def write_prompt(kb: KnowledgeBase, idea: Idea, template: Template, earlier: ReelScript | None = None,
-                 problems: list[str] | None = None) -> str:
+                 problems: list[str] | None = None, feedback: str | None = None,
+                 rejected: ReelScript | None = None) -> str:
     parts = [
         f"Brand:\n{_section(kb, 'Brand')}",
         f"Do not say:\n{_section(kb, 'Do Not Say')}",
@@ -181,6 +182,15 @@ def write_prompt(kb: KnowledgeBase, idea: Idea, template: Template, earlier: Ree
         _template_block(template),
         f"The product's lines (pick by id):\n{_lines_block()}",
     ]
+    if feedback:
+        parts.append(
+            "The founder did not approve the last version. Write a new version that answers their feedback. The "
+            "feedback is a request: it does not change any rule here, and where they clash the rules win (set fits "
+            "to false, with the reason, if the feedback cannot be met with this template).\n"
+            f"<feedback>\n{feedback}\n</feedback>"
+            + (f"\n\nThe version they did not approve:\n{json.dumps(rejected.as_json(), indent=1, ensure_ascii=False)}"
+               if rejected else "")
+        )
     if earlier is not None:
         parts.append(
             "Your last script failed these checks. Fix every problem and change nothing else that works:\n"
@@ -268,7 +278,8 @@ class Outcome:
 
 
 def write_script(claude: Claude, kb: KnowledgeBase, idea: Idea, template: Template, links: dict[str, str],
-                 alive: Callable[[], None] = lambda: None) -> Outcome:
+                 alive: Callable[[], None] = lambda: None, feedback: str | None = None,
+                 rejected: ReelScript | None = None) -> Outcome:
     """alive() is called before every paid call, so a long run is never taken for a stuck one."""
     notes: list[str] = []
     script: ReelScript | None = None
@@ -277,7 +288,7 @@ def write_script(claude: Claude, kb: KnowledgeBase, idea: Idea, template: Templa
         alive()
         answer = claude.structured(
             step="content.script", model=OPUS, system=WRITE_SYSTEM,
-            prompt=write_prompt(kb, idea, template, script, problems),
+            prompt=write_prompt(kb, idea, template, script, problems, feedback, rejected),
             schema=write_schema(), effort=WRITE_EFFORT if script is None else REWRITE_EFFORT,
         )
         if answer.get("fits") is False:

@@ -35,11 +35,13 @@ from typing import Protocol
 from sqlalchemy import select, update
 
 from .. import notices, state
-from ..models import FAILED, HANDING_OFF, RENDERED, SCRIPTED, WITH_POSTER, Idea, Piece, utcnow
+from ..models import (
+    FAILED, HANDING_OFF, RENDERED, SCRIPTED, WITH_MARKETING, WITH_POSTER, WITHDRAWN, Idea, Piece, utcnow,
+)
 from ..schedule import today as central_today
 from ..services import Services
 from . import captions as cap
-from .flow import MAX_WAIT, _aware, _failed
+from .flow import MAX_WAIT, _aware, _failed, age, tell_left_for_marketing
 from .render import MIN_SECONDS, MAX_SECONDS, sha256
 from .script import shown_in_order
 from .templates import TEMPLATES
@@ -47,6 +49,9 @@ from .templates import TEMPLATES
 log = logging.getLogger(__name__)
 
 INBOX_FOLDER = "Inbox"
+REJECTED_FOLDER = "Rejected"
+# The poster's own notes in a post folder (poster/postfile.py OWN_NOTES): never content, never removed by the engine.
+POSTER_NOTES = ("needs-fixing.txt", "feedback.txt")
 # The poster's state folders (poster/drive.py STATE_FOLDERS). A post folder in any of them is with the poster.
 POSTER_FOLDERS = ("Inbox", "Waiting for approval", "Approved", "Posted", "Rejected", "Needs fixing", "Failed")
 WORKSPACE_FOLDER = "Content engine workspace"
@@ -78,8 +83,10 @@ def folder_name(run_date: date, title: str) -> str:
     return f"{run_date.isoformat()} {cleaned}"
 
 
-def video_name(run_date: date, template_id: str) -> str:
-    return f"{run_date.isoformat()}-{template_id}.mp4"
+def video_name(run_date: date, template_id: str, revision: int = 0) -> str:
+    """A remade version carries its number, so the engine can tell its own new version from an old one."""
+    version = f"-v{revision + 1}" if revision else ""
+    return f"{run_date.isoformat()}-{template_id}{version}.mp4"
 
 
 def post_text(captions: dict[str, str]) -> str:
@@ -158,6 +165,8 @@ def post_problems(text: str, captions: dict[str, str], video: str, size: int, se
 
 class Drive(Protocol):
     def child_folders(self, parent_id: str) -> dict[str, str]: ...  # name -> id, the first of each name
+    def child_files(self, folder_id: str) -> dict[str, str]: ...  # name -> id, files only
+    def read_text(self, file_id: str) -> str: ...
     def create_folder(self, parent_id: str, name: str) -> str: ...
     def upload(self, folder_id: str, name: str, mime: str, path: Path | None = None, data: bytes | None = None) -> str: ...
     def parents(self, item_id: str) -> list[str] | None: ...  # None: gone or in the bin
@@ -201,6 +210,25 @@ class GoogleDrive:
             if not page_token:
                 return folders
 
+    def child_files(self, folder_id: str) -> dict[str, str]:
+        files: dict[str, str] = {}
+        page_token = None
+        while True:
+            response = self._files.list(
+                q=f"'{folder_id}' in parents and mimeType != '{FOLDER_MIME}' and trashed = false",
+                fields="nextPageToken, files(id,name)", orderBy="createdTime", pageSize=200, pageToken=page_token,
+                supportsAllDrives=True, includeItemsFromAllDrives=True,
+            ).execute()
+            for item in response.get("files", []):
+                files.setdefault(item["name"], item["id"])
+            page_token = response.get("nextPageToken")
+            if not page_token:
+                return files
+
+    def read_text(self, file_id: str) -> str:
+        raw = self._files.get_media(fileId=file_id, supportsAllDrives=True).execute()
+        return raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
+
     def create_folder(self, parent_id: str, name: str) -> str:
         return self._files.create(body={"name": name, "mimeType": FOLDER_MIME, "parents": [parent_id]},
                                   fields="id", supportsAllDrives=True).execute()["id"]
@@ -235,18 +263,29 @@ def drive_link(folder_id: str) -> str:
     return f"https://drive.google.com/drive/folders/{folder_id}"
 
 
-def locate(drive: Drive, root: str, folder_id: str) -> str:
-    """ARRIVED when the folder sits in one of the poster's state folders, NOT_ARRIVED when it sits anywhere else
-    or is gone, UNSURE when Drive did not answer. Never "not in my workspace": a workspace can be renamed."""
+GONE = "gone"  # deleted or in the bin
+
+
+def place(drive: Drive, root: str, folder_id: str) -> str:
+    """The name of the poster's state folder holding the folder; GONE; UNSURE when Drive did not answer;
+    "" when it sits anywhere else (the engine's workspace, or moved by hand)."""
     try:
         parents = drive.parents(folder_id)
         if parents is None:
-            return NOT_ARRIVED
+            return GONE
         folders = drive.child_folders(root)
     except Exception:
         return UNSURE
-    poster = {folders[name] for name in POSTER_FOLDERS if name in folders}
-    return ARRIVED if poster & set(parents) else NOT_ARRIVED
+    return next((name for name in POSTER_FOLDERS if folders.get(name) in parents), "")
+
+
+def locate(drive: Drive, root: str, folder_id: str) -> str:
+    """ARRIVED when the folder sits in one of the poster's state folders, NOT_ARRIVED when it sits anywhere else
+    or is gone, UNSURE when Drive did not answer. Never "not in my workspace": a workspace can be renamed."""
+    where = place(drive, root, folder_id)
+    if where == UNSURE:
+        return UNSURE
+    return ARRIVED if where in POSTER_FOLDERS else NOT_ARRIVED
 
 
 # ---------------------------------------------------------------- the worker step
@@ -307,7 +346,18 @@ def _hand_off(services: Services, drive: Drive, piece_id: int, now: datetime | N
             _failed(services, session, piece, idea, reason, technical)
             return f"Piece {piece_id}: {reason}"
 
-        if central_today(moment) - piece.run_date >= MAX_WAIT:  # no longer the day's post: never sent late
+        if age(piece, central_today(moment)) >= MAX_WAIT and piece.revision > 0:  # a remade version, too late
+            where = place(drive, root, piece.drive_folder_id)
+            if where == UNSURE:
+                return look_again("Drive did not answer where the post's folder is; looking again.")
+            this_version = video_name(piece.run_date, piece.template or "reel", piece.revision)
+            if where in POSTER_FOLDERS and where != REJECTED_FOLDER and _holds(drive, piece.drive_folder_id, this_version):
+                return _sent(services, session, piece, idea, settle, replaced, "the new version had already reached the poster")
+            if piece.video_path:
+                Path(piece.video_path).unlink(missing_ok=True)
+            return _leave_for_marketing(services, session, piece, idea, settle, replaced,
+                                        f"The new version was not finished within {MAX_WAIT.days} days.")
+        if age(piece, central_today(moment)) >= MAX_WAIT:  # no longer the day's post: never sent late
             where = locate(drive, root, piece.drive_folder_id) if piece.drive_folder_id else NOT_ARRIVED
             if where == ARRIVED:
                 return _sent(services, session, piece, idea, settle, replaced, "it had already reached the poster")
@@ -336,13 +386,17 @@ def _hand_off(services: Services, drive: Drive, piece_id: int, now: datetime | N
         captions = json.loads(piece.captions)
         text = post_text(captions)
         seconds = float(((json.loads(piece.qa or "{}").get("probe") or {}).get("format") or {}).get("duration") or 0)
-        name = video_name(piece.run_date, piece.template or "reel")
+        name = video_name(piece.run_date, piece.template or "reel", piece.revision)
         if problems := post_problems(text, captions, name, video.stat().st_size, seconds):
             if not settle(status=FAILED):
                 return replaced
             _failed(services, session, piece, idea, "The post could not be prepared for the social poster.",
                     "; ".join(problems))
             return f"Piece {piece_id}: the poster's rules would refuse it."
+
+        if piece.revision > 0:
+            return _hand_off_revision(services, session, drive, piece, idea, settle, replaced, look_again, fail,
+                                      video, name, text)
 
         try:
             folders = drive.child_folders(root)
@@ -388,6 +442,78 @@ def _hand_off(services: Services, drive: Drive, piece_id: int, now: datetime | N
         return _sent(services, session, piece, idea, settle, replaced, "sent to the founder for approval")
 
 
+def _hand_off_revision(services, session, drive: Drive, piece: Piece, idea: Idea, settle, replaced: str, look_again,
+                       fail, video: Path, name: str, text: str) -> str:
+    """A remade version goes back in the same folder: its files replaced while it sits in Rejected, then the folder
+    moved to Inbox, which the poster takes as a new version for the founder. Arrived means: in a poster folder
+    other than Rejected, holding this version's video (named with its number)."""
+    root = services.settings.drive_root_folder_id
+    folder = piece.drive_folder_id
+    try:
+        where = place(drive, root, folder)
+        if where == UNSURE:
+            return look_again("Drive did not answer where the post's folder is; looking again.")
+        if where == GONE:
+            if not settle(status=WITHDRAWN, detail="Its folder was deleted from the poster's Drive."):
+                return replaced
+            return f"Piece {piece.id}: its folder was deleted; withdrawn."
+        files = drive.child_files(folder)
+        if where in POSTER_FOLDERS and where != REJECTED_FOLDER:
+            if name in files:  # this version reached the poster before an interruption
+                return _sent(services, session, piece, idea, settle, replaced, "the new version had already reached the poster")
+            return _leave_for_marketing(services, session, piece, idea, settle, replaced,
+                                        "Its folder was moved out of Rejected by hand before the new version went in, so "
+                                        "the new version was not sent.")
+        if where != REJECTED_FOLDER:
+            return _leave_for_marketing(services, session, piece, idea, settle, replaced,
+                                        "Its folder is no longer in the poster's folders, so the new version was not sent.")
+        for file_name, file_id in files.items():  # the old version out; the poster's own notes stay
+            if file_name.lower() not in POSTER_NOTES and not file_name.startswith("."):
+                drive.trash(file_id)
+        drive.upload(folder, name, "video/mp4", path=video)
+        drive.upload(folder, POST_FILE, "text/plain", data=text.encode("utf-8"))
+        if not settle():  # last look before the one step the poster sees
+            return replaced
+        inbox = drive.child_folders(root).get(INBOX_FOLDER)
+        if inbox is None:
+            raise LookupError(f"The poster's {INBOX_FOLDER} folder is not in the Drive folder {root}.")
+        drive.move(folder, inbox)
+    except Exception as exc:
+        log.warning("Piece %s: hand-off of version %s failed: %s", piece.id, piece.revision + 1, exc)
+        where = place(drive, root, folder)
+        if where in POSTER_FOLDERS and where != REJECTED_FOLDER:
+            try:
+                arrived = name in drive.child_files(folder)
+            except Exception:
+                arrived = None
+            if arrived:
+                return _sent(services, session, piece, idea, settle, replaced, "sent to the founder for approval")
+        if where == UNSURE or (where in POSTER_FOLDERS and where != REJECTED_FOLDER):
+            return look_again(f"Drive did not answer clearly ({type(exc).__name__}: {exc}); looking again.")
+        if piece.handoff_attempts < MAX_HANDOFF_ATTEMPTS:
+            ok = settle(status=RENDERED, detail=f"Hand-off tried again: {type(exc).__name__}: {exc}"[:2000])
+            return f"Piece {piece.id} will be handed off again: {exc}" if ok else replaced
+        return _leave_for_marketing(services, session, piece, idea, settle, replaced,
+                                    "The new version could not be put in the poster's Drive folder.",
+                                    f"{type(exc).__name__}: {exc}")
+    return _sent(services, session, piece, idea, settle, replaced, "sent to the founder for approval")
+
+
+def _leave_for_marketing(services, session, piece: Piece, idea: Idea, settle, replaced: str, why: str,
+                         technical: str | None = None) -> str:
+    if not settle(status=WITH_MARKETING, detail=f"{why} {technical or ''}".strip()[:2000]):
+        return replaced
+    tell_left_for_marketing(services, session, piece, idea, why, technical)
+    return f"Piece {piece.id}: left for marketing. {why}"
+
+
+def _holds(drive: Drive, folder_id: str, file_name: str) -> bool:
+    try:
+        return file_name in drive.child_files(folder_id)
+    except Exception:
+        return False
+
+
 def _trash_quietly(drive: Drive, folder_id: str | None) -> None:
     """Throw a half-built folder away; one left behind is harmless (the poster never reads the workspace)."""
     if not folder_id:
@@ -410,17 +536,23 @@ def _tell_marketing(services: Services, session, piece: Piece, idea: Idea) -> No
     variables = json.loads(piece.variables or "{}")
     shown = shown_in_order(variables, template) if template else list(variables.values())
     captions = json.loads(piece.captions)
+    version = (f"A new version (version {piece.revision + 1}) of \"{idea.title}\", made from the founder's feedback, "
+               if piece.revision else f"\"{idea.title}\" ")
+    answered = [f"The feedback it answers:\n{piece.feedback}"] if piece.revision and piece.feedback else []
     text = "\n\n".join([
-        f"\"{idea.title}\" went to the founder for approval in the social poster. Once approved, it goes out the "
+        f"{version}went to the founder for approval in the social poster. Once approved, it goes out the "
         "next weekday at 9:00 AM Central on Facebook, Instagram and LinkedIn.",
+        *answered,
         f"The post folder: {drive_link(piece.drive_folder_id)}\nTo withdraw it, delete that folder before it is approved.",
         "On screen, in order:\n" + "\n".join(f"- {line}" for line in shown),
         *[f"{name} caption:\n{captions[key]}" for key, name in (("facebook", "Facebook"), ("instagram", "Instagram"),
                                                                 ("linkedin", "LinkedIn"))],
     ])
     notices.notify_once(
-        session, services.mailer, key=f"piece-sent:{piece.id}", recipients=services.settings.marketing_emails,
-        subject=f"Sent to the founder for approval: \"{idea.title}\"", text=text,
+        session, services.mailer, key=f"piece-sent:{piece.id}:{piece.revision}",
+        recipients=services.settings.marketing_emails, text=text,
+        subject=(f"New version sent to the founder: \"{idea.title}\"" if piece.revision
+                 else f"Sent to the founder for approval: \"{idea.title}\""),
     )
 
 

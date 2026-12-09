@@ -69,6 +69,17 @@ class FakeDrive:
             found.setdefault(self.items[i]["name"], i)
         return found
 
+    def child_files(self, folder_id):
+        self._step("files")
+        found = {}
+        for i in self.children(folder_id, False):
+            found.setdefault(self.items[i]["name"], i)
+        return found
+
+    def read_text(self, file_id):
+        self._step("read")
+        return self.items[file_id]["data"].decode("utf-8")
+
     def create_folder(self, parent_id, name):
         self._step("create")
         return self._new(parent_id, name, True)

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from ..knowledge import KnowledgeBase
 from ..llm import OPUS, Claude
 from ..models import (
-    BANKED, EVERGREEN, FRESH, Evidence, EvidenceCluster, Idea, IdeaBatch, ResearchPlan, ResearchRun,
+    BANKED, EVERGREEN, FRESH, TURNED_DOWN, Evidence, EvidenceCluster, Idea, IdeaBatch, ResearchPlan, ResearchRun,
 )
 from . import prompts
 from .gate import Draft, run_gate
@@ -74,6 +74,19 @@ def recent_titles(session: Session, today: date) -> list[str]:
     return list(dict.fromkeys(rows))
 
 
+TURNED_DOWN_DAYS = 365
+
+
+def turned_down(session: Session, today: date) -> list[tuple[str, str]]:
+    """Ideas the founder said not to post, with their words: never proposed again."""
+    since = today - timedelta(days=TURNED_DOWN_DAYS)
+    rows = session.execute(
+        select(Idea.title, Idea.founder_feedback).join(IdeaBatch)
+        .where(Idea.status == TURNED_DOWN, IdeaBatch.run_date >= since).order_by(Idea.id.desc()).limit(30)
+    ).all()
+    return [(title, feedback or "") for title, feedback in rows]
+
+
 def draft_ideas(
     claude: Claude, kb: KnowledgeBase, session: Session, today: date, want: int, suggestion: str | None = None,
     use_bank: bool = False,
@@ -93,7 +106,8 @@ def draft_ideas(
     if to_write > 0:
         answer = claude.structured(
             step="ideas.suggest" if suggestion else "ideas.generate", model=OPUS, system=prompts.GENERATE_SYSTEM,
-            prompt=prompts.generate_prompt(kb, themes, recent_titles(session, today), to_write, suggestion),
+            prompt=prompts.generate_prompt(kb, themes, recent_titles(session, today), to_write, suggestion,
+                                           turned_down(session, today)),
             schema=prompts.generate_schema(streams), effort=GENERATE_EFFORT,
         )
         theme_ids = {t["theme_id"] for t in themes}

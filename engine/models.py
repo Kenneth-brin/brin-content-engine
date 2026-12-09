@@ -205,6 +205,8 @@ PICKED = "picked"
 AUTO_PICKED = "auto_picked"
 BANKED = "banked"  # not picked; may be offered again while its evidence is recent
 DROPPED = "dropped"  # failed the compliance gate three times
+PUBLISHED = "published"  # made, approved and posted
+TURNED_DOWN = "turned_down"  # the founder said not to post it; never proposed again (founder_feedback says why)
 
 # Idea.label
 FRESH = "fresh"  # backed by research from the last 30 days
@@ -251,6 +253,7 @@ class Idea(Base):
     status: Mapped[str] = mapped_column(String(16))
     gate_notes: Mapped[str | None] = mapped_column(Text)  # what the compliance gate said, rewrites included
     banked_from_id: Mapped[int | None] = mapped_column(Integer)  # offered again from an earlier batch
+    founder_feedback: Mapped[str | None] = mapped_column(Text)  # why the founder turned it down
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -292,6 +295,12 @@ RENDERING = "rendering"  # being rendered; never picked up twice
 RENDERED = "rendered"  # rendered and through the automatic QA; ready for the poster
 HANDING_OFF = "handing_off"  # being put in the poster's Drive Inbox; never picked up twice
 WITH_POSTER = "with_poster"  # in the poster's Inbox: the founder approves or rejects it there
+POSTED = "posted"  # the poster put it out (its folder reached Posted)
+REJECTED = "rejected"  # the founder did not approve it; its feedback is read next
+READING_FEEDBACK = "reading_feedback"  # the feedback is being read; never picked up twice
+WITH_MARKETING = "with_marketing"  # left in Rejected for marketing (unclear feedback, or rejected again)
+NOT_POSTED = "not_posted"  # the founder said not to post it
+WITHDRAWN = "withdrawn"  # its folder was deleted from the poster's Drive
 NO_TEMPLATE = "no_template"  # no template can tell this idea yet; nothing was made
 # FAILED (above): the gate failed it three times, or something broke
 
@@ -327,5 +336,12 @@ class Piece(Base):
     drive_folder_id: Mapped[str | None] = mapped_column(String(128))
     handoff_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     handed_off_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Reject and remake (PLAN.md, Topic 6): which version this is (0 the first), the founder's feedback
+    # it answers, and the day its current round began (the 3-day limit counts from there).
+    revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    feedback: Mapped[str | None] = mapped_column(Text)
+    cycle_on: Mapped[date | None] = mapped_column(Date)
+    rejected_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
