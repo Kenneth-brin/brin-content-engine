@@ -2,7 +2,7 @@
 
 _Living document, updated as decisions are made. Started 2026-12-03._
 
-**Status:** plan complete; Phase 0 committed, Phase 1 (researcher) built 2026-12-07, see ../HANDOFF.md. **Resume at:** first live research run and the A/B test week; founder budget figure pending.
+**Status:** plan complete; Phase 0 committed, Phase 1 (researcher) built 2026-12-07, see ../HANDOFF.md. **Resume at:** first live research run and the A/B test week. Budget: $150 a month, agreed 2026-12-09.
 
 **Related docs:**
 - [product-knowledge-base.md](product-knowledge-base.md): source of truth about Brin Front Desk (generated from the product codebase 2026-12-03)
@@ -18,7 +18,7 @@ _Living document, updated as decisions are made. Started 2026-12-03._
 | 4 | Content engine | Decided (reels a must: HyperFrames and Higgsfield) |
 | 5 | Architecture and stack | Decided |
 | 6 | Social poster contract | Decided |
-| 7 | Running costs, monitoring, failures | Decided (final budget figure after the plan) |
+| 7 | Running costs, monitoring, failures | Decided ($150 a month, agreed 2026-12-09) |
 | 8 | Roadmap and task split | Decided |
 
 ---
@@ -295,7 +295,7 @@ Idea picked → **structured script** (one API call: template choice, scenes, on
 - **Safety switch** (same pattern as the poster's `RUN_TIMER`): real emails and Drive uploads only happen when an explicit setting is on in production, so a laptop or a test can never send or upload anything.
 
 ### Estimated monthly budget (2026-12-07)
-Assumes 22 run days a month (weekdays), one piece a day, templates with plain API calls (no agent). Prices checked 2026-12-07 on each vendor's pricing page. **Estimates until real per-run costs are logged.** The founder has been asked for his budget; the setup will be fitted to it.
+Assumes 22 run days a month (weekdays), one piece a day, templates with plain API calls (no agent). Prices checked 2026-12-07 on each vendor's pricing page. **Estimates until real per-run costs are logged.** Agreed budget: $150 a month (2026-12-09); the spend cap is set to it.
 
 **Option A (Haiku gathers; Opus plans, judges, and does ideas, compliance and scripts):**
 
@@ -397,7 +397,7 @@ Built one at a time: build, verify, report, wait for Kenneth's go. Cost logging 
 - [ ] Which Supabase plan is the existing project on? (free tier pauses after a week of inactivity)
 - [x] Content step: templates with plain API calls, no Agent SDK (2026-12-07)
 - [ ] Research option A (Haiku gathers) or B (all Opus): on hold until the plan is finished
-- [ ] Give the founder one exact monthly figure once the plan is finished; set the spend cap to match
+- [x] Monthly budget: $150 agreed (2026-12-09); MONTHLY_SPEND_CAP_USD=150
 
 **Knowledge base TODOs that affect content** (full list at the bottom of the knowledge base):
 - [ ] Approved answer to "Is it HIPAA compliant?"

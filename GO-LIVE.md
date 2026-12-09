@@ -9,7 +9,7 @@ unsetting its setting. Nothing is paid, emailed or posted until the step that sa
 | What | Where | Then set |
 |---|---|---|
 | Anthropic API key | console.anthropic.com, a key for this engine only | `ANTHROPIC_API_KEY` |
-| Monthly spend cap | the founder's figure (emails at 80%, stops at 100%) | `MONTHLY_SPEND_CAP_USD` |
+| Monthly spend cap | $150, as agreed (emails at 80%, stops at 100%) | `MONTHLY_SPEND_CAP_USD=150` |
 | Resend sender | a verified sending domain in Resend | `MAIL_BACKEND=resend`, `RESEND_API_KEY`, `MAIL_FROM` (e.g. `Brin Content <content@brinsolutions.com>`) |
 | Who gets what | you, the founder, marketing (comma separated) | `OPS_EMAIL`, `FOUNDER_EMAIL`, `MARKETING_EMAIL` |
 | Database | Supabase, the unused project, session pooler address | `DATABASE_URL` |
@@ -64,7 +64,6 @@ The rest have safe defaults: `RUN_DAYS` (Monday to Friday), `RESEARCH_PAIN_POINT
 
 ## 5. Still waiting on people
 
-- The founder: the monthly budget figure.
 - Marketing: judge reel v4 and the three image samples (`reels/three-things/renders/three-things-v4.mp4`,
   `images/*/renders/*-v1.jpg`) before more templates are built; set a tracked link in the Instagram bio.
 - The founder or Ramoel: confirm the two Zenoti figures in the knowledge base (needed for the
