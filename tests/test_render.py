@@ -269,9 +269,14 @@ def test_a_picture_that_cannot_be_made_a_jpg_is_a_render_error(tmp_path, fake_en
 
 
 def test_the_image_template_declares_what_the_engine_needs():
-    from engine.content.templates import CHAT_CARD, IMAGE_TEMPLATES
+    from engine.content.templates import CHAT_CARD, IMAGE_TEMPLATES, THREE_THINGS_CARD
 
-    assert IMAGE_TEMPLATES == [CHAT_CARD] and CHAT_CARD.extension == ".jpg"
+    assert IMAGE_TEMPLATES == [CHAT_CARD, THREE_THINGS_CARD] and CHAT_CARD.extension == ".jpg"
+    assert (THREE_THINGS_CARD.height, THREE_THINGS_CARD.scenes) == (1350, 3)
+    assert set(THREE_THINGS_CARD.slots) == {"closing", "rule1", "q1", "rule2", "q2", "rule3", "q3", "cta", "url"}
+    for template in IMAGE_TEMPLATES:
+        page = (template.folder / "index.html").read_text(encoding="utf-8")
+        assert 'data-width="1080" data-height="1350"' in page and not re.search(r"""(?:src|href)=["']https?://""", page)
     assert (CHAT_CARD.width, CHAT_CARD.height, CHAT_CARD.scenes, CHAT_CARD.still_at) == (1080, 1350, 1, 0.5)
     assert set(CHAT_CARD.slots) == {"time", "q1", "a1", "tag1", "rule1", "cta", "url"}
     page = (CHAT_CARD.folder / "index.html").read_text(encoding="utf-8")

@@ -112,13 +112,14 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
             return None
         piece = session.get(Piece, piece_id)
         idea = session.get(Idea, piece.idea_id)
-        choices = {"reel": REEL_TEMPLATES, "image": IMAGE_TEMPLATES}.get(idea.format) or []
-        template = choices[0] if choices else None
-        if template is None:
+        choices = list({"reel": REEL_TEMPLATES, "image": IMAGE_TEMPLATES}.get(idea.format) or [])
+        if piece.revision and piece.template in TEMPLATES:  # a new version keeps the template the founder saw
+            choices = [TEMPLATES[piece.template]]
+        if not choices:
             reason = f"There is no {idea.format} template yet."
             _no_template(services, session, piece, idea, reason)
             return f"Piece {piece.id}: {reason}"
-        piece.template = template.id
+        piece.template = choices[0].id if len(choices) == 1 else None  # with several, the writer chooses
         session.commit()
 
         def alive() -> None:  # before each paid call, so a long run is not taken for a stuck one
@@ -128,9 +129,9 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
 
         try:
             kb = load_knowledge_base(services.settings.knowledge_base_path)
-            links = links_for(piece.run_date, idea.stream, template, piece.id)
             rejected = ReelScript.from_answer(json.loads(piece.script)) if piece.revision and piece.script else None
-            outcome = write_script(Claude(services, client), kb, idea, template, links, alive,
+            outcome = write_script(Claude(services, client), kb, idea, choices,
+                                   lambda chosen: links_for(piece.run_date, idea.stream, chosen, piece.id), alive,
                                    feedback=piece.feedback if piece.revision else None, rejected=rejected)
         except SpendCapReached:
             _back_to_waiting(session, piece, "Waiting: the monthly spend cap is reached.", count_attempt=False)
@@ -145,6 +146,8 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
                     f"{type(exc).__name__}: {exc}")
             return f"Piece {piece.id} failed: {exc}"
         values = {"gate_notes": "\n".join(outcome.notes), "updated_at": utcnow()}
+        if outcome.template is not None:
+            values["template"] = outcome.template.id
         if outcome.script is not None:
             values["script"] = json.dumps(outcome.script.as_json(), ensure_ascii=False)
         if outcome.status == "passed":
@@ -161,8 +164,9 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
         if outcome.status == "passed":
             return f"Piece {piece.id}: script for \"{idea.title}\" passed the compliance gate."
         if outcome.status == "no_fit":
-            _no_template(services, session, piece, idea, f"It does not fit the {template.id} reel: {outcome.reason}")
-            return f"Piece {piece.id}: does not fit {template.id}."
+            names = ", ".join(t.id for t in choices)
+            _no_template(services, session, piece, idea, f"It does not fit the {idea.format} template ({names}): {outcome.reason}")
+            return f"Piece {piece.id}: does not fit {names}."
         _failed(services, session, piece, idea, outcome.reason)
         return f"Piece {piece.id}: {outcome.reason}"
 

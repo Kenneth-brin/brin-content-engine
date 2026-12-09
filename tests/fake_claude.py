@@ -213,7 +213,7 @@ SCENES = (  # each question trips its line's refusal gate, and no earlier one
 
 
 def reel_script(time="9:12 PM", scenes=SCENES, closing="Three things it will not do, whoever asks.",
-                cta="Hear it answer before you decide.", fits=True, why_not="", **caption_overrides):
+                cta="Hear it answer before you decide.", fits=True, why_not="", template=None, **caption_overrides):
     """A script that passes every check: each caption tells the call in order, repeating every text shown."""
     from engine.content.lines import BY_ID
 
@@ -232,11 +232,14 @@ def reel_script(time="9:12 PM", scenes=SCENES, closing="Three things it will not
         "linkedin": f"{told}\n\nEvery answer above is the line's own words. Try it: {{link}}",
     }
     captions.update(caption_overrides)
-    return {
+    answer = {
         "fits": fits, "why_not": why_not, "time": time,
         "scenes": [{"question": q, "line_id": i, "rule": r} for q, i, r in scenes],
         "closing": closing, "cta": cta, "captions": captions,
     }
+    if template:
+        answer["template"] = template
+    return answer
 
 
 def answer(value: dict):

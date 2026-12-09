@@ -309,6 +309,15 @@ def test_a_post_the_founder_wants_changed_comes_back_as_a_new_version_in_the_sam
     assert "version 2" in email.text and FEEDBACK in email.text
 
 
+def test_a_new_version_keeps_the_template_the_founder_saw(sent, session):
+    services, drive = sent
+    remaking(services, drive, session)
+    claude = fc.FakeClient(script=fc.script_writes(fc.reel_script()), script_review=fc.script_review_pass)
+    process_picks(services, client=claude, now=LATER)
+    schema = claude.calls[0]["output_config"]["format"]["schema"]
+    assert schema["properties"]["template"]["enum"] == ["three-things"] and piece(session).template == "three-things"
+
+
 def test_after_two_new_versions_a_rejection_goes_to_marketing(sent, session):
     services, drive = sent
     p = piece(session)

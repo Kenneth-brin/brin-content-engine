@@ -210,6 +210,17 @@ def test_caption_drafts_need_one_link_and_instagram_none():
     assert "must not carry a link" in problems and 'must say "link in bio"' in problems
 
 
+def test_the_products_real_answers_may_be_quoted_even_when_not_shown():
+    shown = ["No medical advice."]
+    real = [BY_ID["clinical"].text]
+    told = f'No medical advice. The line answers, "{BY_ID["clinical"].text}"'
+    final = {"facebook": told, "instagram": told, "linkedin": told}
+    assert not any("quotes words" in p for p in cap.final_problems(final, shown, real))
+    assert any("quotes words" in p for p in cap.final_problems(final, shown))  # not its line: not quotable
+    invented = told + ' It added, "Most clients are fine."'
+    assert any("Most clients are fine." in p for p in cap.final_problems(dict(final, facebook=invented), shown, real))
+
+
 def test_facebook_and_linkedin_carry_no_link_but_the_tracked_one():
     good = fc.reel_script()["captions"]
     for extra in (" or https://example.com/offer", " or www.example.com", " or brinfrontdesk.com/demo"):
@@ -298,7 +309,7 @@ def test_the_picked_idea_becomes_an_approved_script(content_services, session):
     assert cap.utm_link("linkedin", TODAY, "PP-02", "three-things", p.id) in captions["linkedin"]
     assert "{link}" not in json.dumps(captions) and "link in bio" in captions["instagram"]
     assert "{link}" in json.loads(p.script)["captions"]["facebook"]  # what the writer wrote is kept as written
-    assert p.gate_notes == "Round 1: passed."
+    assert p.gate_notes == "Round 1: passed (template three-things)."
     assert len(calls(fake, "scenes")) == 1 and len(calls(fake, "problems")) == 1
     review_prompt = calls(fake, "problems")[0]["messages"][0]["content"]
     assert BY_ID["clinical"].text in review_prompt and "utm_source=linkedin" in review_prompt  # it sees the finished post
@@ -332,7 +343,8 @@ def test_a_failed_check_is_rewritten_with_the_problems(content_services, session
     retry = writes[1]["messages"][0]["content"]
     assert "No em dashes" in retry and "Last script:" in retry and "whoever asks" in retry
     assert writes[0]["output_config"]["effort"] == "high" and writes[1]["output_config"]["effort"] == "medium"
-    assert p.gate_notes.startswith("Round 1: Closing line (closing): No em dashes") and p.gate_notes.endswith("Round 2: passed.")
+    assert p.gate_notes.startswith("Round 1: Closing line (closing): No em dashes")
+    assert p.gate_notes.endswith("Round 2: passed (template three-things).")
 
 
 def test_a_caption_missing_on_screen_text_goes_back(content_services, session):
@@ -390,6 +402,7 @@ def test_an_idea_the_template_cannot_tell_is_not_forced_into_it(content_services
     process_picks(content_services, client=fake, now=NOW)
     p = piece(session)
     assert p.status == NO_TEMPLATE and "pricing pages" in p.detail and len(fake.calls) == 1
+    assert p.detail.startswith("It does not fit the reel template (three-things):")
     assert "needs a template we do not have yet" in content_services.mailer.sent[-1].subject
 
 
@@ -403,17 +416,67 @@ def test_giving_up_while_fixing_a_script_is_a_failure_not_a_missing_template(con
     assert "could not be made" in content_services.mailer.sent[-1].subject
 
 
-def test_an_image_idea_is_made_as_a_chat_card(content_services, session):
+def test_an_image_idea_is_made_as_the_image_the_writer_chooses(content_services, session):
     seed_pick(session, fmt="image")
-    one_call = fc.reel_script(scenes=fc.SCENES[:1])
+    one_call = fc.reel_script(scenes=fc.SCENES[:1], template="chat-card")
     fake = client(script=fc.script_writes(one_call))
     process_picks(content_services, client=fake, now=NOW)
     p = piece(session)
     assert (p.status, p.template, p.format) == (SCRIPTED, "chat-card", "image")
     assert set(json.loads(p.variables)) == {"time", "q1", "a1", "tag1", "rule1", "cta", "url"}  # only its own slots
-    schema = calls(fake, "scenes")[0]["output_config"]["format"]["schema"]
-    assert "closing" not in schema["properties"] and "closing" not in schema["required"]  # not asked for one
-    assert "write exactly 1 in scenes" in calls(fake, "scenes")[0]["messages"][0]["content"]
+    first = calls(fake, "scenes")[0]
+    assert first["output_config"]["format"]["schema"]["properties"]["template"]["enum"] == ["chat-card", "three-things-card"]
+    prompt = first["messages"][0]["content"]
+    assert "Choose the template below that tells this idea best" in prompt
+    assert 'Template "chat-card" (image)' in prompt and 'Template "three-things-card" (image)' in prompt
+
+
+def test_the_writer_can_choose_the_three_things_card(content_services, session):
+    seed_pick(session, fmt="image")
+    fake = client(script=fc.script_writes(fc.reel_script(template="three-things-card")))
+    process_picks(content_services, client=fake, now=NOW)
+    p = piece(session)
+    assert (p.status, p.template) == (SCRIPTED, "three-things-card")
+    assert set(json.loads(p.variables)) == {"closing", "rule1", "q1", "rule2", "q2", "rule3", "q3", "cta", "url"}
+    assert "utm_content=three-things-card-1" in json.loads(p.captions)["facebook"]  # its own link names it
+    assert p.gate_notes == "Round 1: passed (template three-things-card)."
+
+
+def test_a_caption_may_not_quote_a_line_its_post_does_not_use(content_services, session):
+    seed_pick(session, fmt="image")
+    one_call = fc.reel_script(scenes=fc.SCENES[:1], template="chat-card")
+    stray = BY_ID["emergency"].text  # a real line, but not this post's
+    for platform in ("facebook", "instagram", "linkedin"):
+        one_call["captions"][platform] += f' It also says, "{stray}"'
+    fake = client(script=fc.script_writes(one_call, fc.reel_script(scenes=fc.SCENES[:1], template="chat-card")))
+    process_picks(content_services, client=fake, now=NOW)
+    retry = calls(fake, "scenes")[1]["messages"][0]["content"]
+    assert "quotes words not shown on screen" in retry and stray in retry
+
+
+def test_a_new_image_version_keeps_its_image_template(content_services, session):
+    idea_id = seed_pick(session, fmt="image")
+    rejected = fc.reel_script(scenes=fc.SCENES[:1], template="chat-card")
+    session.add(Piece(idea_id=idea_id, run_date=TODAY, format="image", template="chat-card", status=WAITING, revision=1,
+                      feedback="Gentler, please.", script=json.dumps(rejected), created_at=NOW, updated_at=NOW))
+    session.commit()
+    fake = client(script=fc.script_writes(rejected))
+    process_picks(content_services, client=fake, now=NOW)
+    first = calls(fake, "scenes")[0]
+    assert first["output_config"]["format"]["schema"]["properties"]["template"]["enum"] == ["chat-card"]
+    assert piece(session).template == "chat-card"
+
+
+def test_once_chosen_the_template_is_kept_through_rewrites(content_services, session):
+    seed_pick(session, fmt="image")
+    broken = fc.reel_script(template="three-things-card", closing=f"Three things {EM_DASH} whoever asks.")
+    fake = client(script=fc.script_writes(broken, fc.reel_script(template="chat-card", scenes=fc.SCENES[:1])))
+    process_picks(content_services, client=fake, now=NOW)
+    second = calls(fake, "scenes")[1]
+    assert second["output_config"]["format"]["schema"]["properties"]["template"]["enum"] == ["three-things-card"]
+    assert "Choose the template below" not in second["messages"][0]["content"]
+    p = piece(session)  # the rewrite answered for the wrong template: held to the one chosen, it fails its checks
+    assert p.template == "three-things-card" and "exactly 3 scenes" in p.gate_notes
 
 
 def test_a_format_with_no_template_is_not_made(content_services, session):

@@ -161,7 +161,7 @@ How to work:
 def _template_block(template: Template) -> str:
     limits = "\n".join(f"- {s.id}: {s.label}, at most {s.max_length} characters" for s in template.slots.values())
     return (
-        f"What the reel shows:\n{template.description}\n\n"
+        f"Template \"{template.id}\" ({template.format}). What it shows:\n{template.description}\n\n"
         f"It shows {template.scenes} scene(s): write exactly {template.scenes} in scenes. Its slots (you write time, the "
         f"scenes' questions and rules{', closing' if 'closing' in template.slots else ''} and cta; code fills the "
         f"answers, tags and the link):\n{limits}"
@@ -178,14 +178,20 @@ def _idea_block(idea: Idea) -> str:
                        "cta": idea.cta}, indent=1, ensure_ascii=False)
 
 
-def write_prompt(kb: KnowledgeBase, idea: Idea, template: Template, earlier: ReelScript | None = None,
+def write_prompt(kb: KnowledgeBase, idea: Idea, templates: Template | list[Template], earlier: ReelScript | None = None,
                  problems: list[str] | None = None, feedback: str | None = None,
                  rejected: ReelScript | None = None) -> str:
+    templates = templates if isinstance(templates, list) else [templates]
+    if len(templates) > 1:
+        choose = ("Choose the template below that tells this idea best, set template to its id, and write for "
+                  "that template:\n\n" + "\n\n".join(_template_block(t) for t in templates))
+    else:
+        choose = _template_block(templates[0]) + f"\n\nSet template to \"{templates[0].id}\"."
     parts = [
         f"Brand:\n{_section(kb, 'Brand')}",
         f"Do not say:\n{_section(kb, 'Do Not Say')}",
         f"The idea marketing picked:\n{_idea_block(idea)}",
-        _template_block(template),
+        choose,
         f"The product's lines (pick by id):\n{_lines_block()}",
     ]
     if feedback:
@@ -207,17 +213,19 @@ def write_prompt(kb: KnowledgeBase, idea: Idea, template: Template, earlier: Ree
     return "\n\n".join(parts)
 
 
-def write_schema(template: Template) -> dict:
+def write_schema(templates: Template | list[Template]) -> dict:
+    templates = templates if isinstance(templates, list) else [templates]
     text = {"type": "string"}
     schema = {
         "type": "object",
         "properties": {
+            "template": {"type": "string", "enum": [t.id for t in templates]},
             "fits": {"type": "boolean"},
             "why_not": {"type": "string", "description": "empty when it fits"},
             "time": {"type": "string", "description": 'the time of the call, like "9:12 PM"'},
             "scenes": {
                 "type": "array",
-                "description": f"exactly {template.scenes}",
+                "description": " or ".join(f"exactly {t.scenes} for {t.id}" for t in templates),
                 "items": {
                     "type": "object",
                     "properties": {
@@ -238,10 +246,10 @@ def write_schema(template: Template) -> dict:
                 "additionalProperties": False,
             },
         },
-        "required": ["fits", "why_not", "time", "scenes", "closing", "cta", "captions"],
+        "required": ["template", "fits", "why_not", "time", "scenes", "closing", "cta", "captions"],
         "additionalProperties": False,
     }
-    if "closing" not in template.slots:  # a template with no closing line: the writer is not asked for one
+    if not any("closing" in t.slots for t in templates):  # no closing line to write: the writer is not asked for one
         del schema["properties"]["closing"]
         schema["required"].remove("closing")
     return schema
@@ -281,40 +289,50 @@ REVIEW_SCHEMA = {
 class Outcome:
     status: str  # passed, no_fit, failed
     script: ReelScript | None = None
+    template: Template | None = None  # the one the writer chose (or the only one)
     variables: dict[str, str] = field(default_factory=dict)
     captions: dict[str, str] = field(default_factory=dict)  # finished, links in
     notes: list[str] = field(default_factory=list)  # what the gate said, round by round
     reason: str = ""
 
 
-def write_script(claude: Claude, kb: KnowledgeBase, idea: Idea, template: Template, links: dict[str, str],
+def write_script(claude: Claude, kb: KnowledgeBase, idea: Idea, templates: Template | list[Template],
+                 links: dict[str, str] | Callable[[Template], dict[str, str]],
                  alive: Callable[[], None] = lambda: None, feedback: str | None = None,
                  rejected: ReelScript | None = None) -> Outcome:
-    """alive() is called before every paid call, so a long run is never taken for a stuck one."""
+    """Round 1 chooses the template when there is more than one (the plan's "template choice"); every later round,
+    the gate and the links use the one chosen. alive() is called before every paid call, so a long run is never taken
+    for a stuck one."""
+    candidates = templates if isinstance(templates, list) else [templates]
+    template = candidates[0]
     notes: list[str] = []
     script: ReelScript | None = None
     problems: list[str] = []
     for round_no in range(1, MAX_ROUNDS + 1):
         alive()
+        offered = candidates if script is None else [template]
         answer = claude.structured(
             step="content.script", model=OPUS, system=WRITE_SYSTEM,
-            prompt=write_prompt(kb, idea, template, script, problems, feedback, rejected),
-            schema=write_schema(template), effort=WRITE_EFFORT if script is None else REWRITE_EFFORT,
+            prompt=write_prompt(kb, idea, offered, script, problems, feedback, rejected),
+            schema=write_schema(offered), effort=WRITE_EFFORT if script is None else REWRITE_EFFORT,
         )
         if answer.get("fits") is False:
             reason = str(answer.get("why_not") or "The writer gave no reason.")
             notes.append(f"Round {round_no}: does not fit the template: {reason}")
-            if script is None:  # the idea itself cannot be told with this template
+            if script is None:  # the idea itself cannot be told with these templates
                 return Outcome("no_fit", notes=notes, reason=reason)
-            return Outcome("failed", script, notes=notes,  # gave up while fixing its own script
+            return Outcome("failed", script, template, notes=notes,  # gave up while fixing its own script
                            reason=f"The writer gave up while fixing the script: {reason}")
+        if script is None:  # the choice is made once, in the first round
+            template = next((t for t in candidates if t.id == answer.get("template")), candidates[0])
         script = ReelScript.from_answer(answer)
         problems = script_problems(script, template)
         if not problems:
             variables = script.variables(template)
             shown = shown_in_order(variables, template)
-            final = finished_captions(script, links)
-            problems = cap.final_problems(final, shown)
+            final = finished_captions(script, links(template) if callable(links) else links)
+            answers = [BY_ID[s["line_id"]].text for s in script.scenes if s["line_id"] in BY_ID]  # its real words
+            problems = cap.final_problems(final, shown, answers)
             if not problems:
                 alive()
                 verdict = claude.structured(
@@ -323,11 +341,11 @@ def write_script(claude: Claude, kb: KnowledgeBase, idea: Idea, template: Templa
                 )
                 listed = [str(p) for p in verdict.get("problems") or [] if str(p).strip()]
                 if verdict.get("passes") is True and not listed:  # a pass that still lists a problem is not a pass
-                    notes.append(f"Round {round_no}: passed.")
-                    return Outcome("passed", script, variables, final, notes)
+                    notes.append(f"Round {round_no}: passed (template {template.id}).")
+                    return Outcome("passed", script, template, variables, final, notes)
                 problems = listed or ["The reviewer failed it without a reason."]
         notes.append(f"Round {round_no}: " + "; ".join(problems))
-    return Outcome("failed", script, notes=notes, reason=f"Failed the compliance gate {MAX_ROUNDS} times.")
+    return Outcome("failed", script, template, notes=notes, reason=f"Failed the compliance gate {MAX_ROUNDS} times.")
 
 
 def links_for(run_date: date, stream: str, template: Template, piece_id: int) -> dict[str, str]:

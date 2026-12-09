@@ -242,8 +242,17 @@ migration (the first migration installs its schema at the pinned version).
     the poster's image rules (JPG, 8 MB, 4:5 to 1.91:1); the poster's own folder check
     accepts it. render-test and CI render every template, reels and images. A sample for
     marketing: images/chat-card/renders/chat-card-v1.jpg (not in git).
-  - Next: the other templates from PLAN.md (image: "Three things" list, pain point card,
-    sourced-stat card; more reels) once marketing has judged the first reel and image.
+  - Second image template, images/three-things-card: the reel's end as a still (the closing
+    line as headline; three rows, each a rule with the caller's try under it; the line's
+    answers are not shown, but each question must still trip that line's refusal). Sample:
+    images/three-things-card/renders/three-things-card-v1.jpg (not in git).
+  - Template choice (PLAN.md, Topic 4): when a format has more than one template, the first
+    script round shows each and the writer picks one by id; later rounds, the gate, the
+    links (utm_content names it) and the render use the one chosen. A new version keeps the
+    template the founder saw. Captions may quote what is shown and the real answers of the
+    lines the post uses (a still may not show them), nothing else.
+  - Next: the remaining templates from PLAN.md (image: pain point card, sourced-stat card;
+    more reels once marketing has judged reel v4 and the two images).
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and

@@ -129,6 +129,27 @@ CHAT_CARD = Template(
     }),
 )
 
-TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD)}
+THREE_THINGS_CARD = Template(
+    id="three-things-card",
+    format="image",
+    folder=IMAGES_DIR / "three-things-card",
+    scenes=3,
+    height=1350,
+    still_at=0.5,
+    description=(
+        "A 4:5 feed image, a still: the end of the reel \"Three things it will not do\". The closing line is the "
+        "headline; under it three rows, each a rule in big type with the caller's try that runs into it in small type "
+        "(\"When a caller asks: ...\"); at the bottom the brand, the call to action and the link. The line's answers "
+        "are not shown, but each question must still be one that makes the line give that refusal. Best for an idea "
+        "about what the line will not do; for one moment of one call, the chat card is better."
+    ),
+    accepted_warnings=frozenset({
+        ("nested_structure_needs_subcomposition", "*"),
+        ("timeline_track_too_dense", "*"),
+        ("line_unread", "*"),  # reading time is a video's measure: a still is read as long as it takes
+    }),
+)
+
+TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THREE_THINGS_CARD)}
 REEL_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "reel"]
 IMAGE_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "image"]
