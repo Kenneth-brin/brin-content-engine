@@ -37,7 +37,7 @@ from ..models import (
 )
 from ..schedule import today as central_today
 from ..services import Services
-from .flow import _aware, tell_left_for_marketing
+from .flow import _aware, _passing, tell_left_for_marketing
 from .handoff import GONE, UNSURE, Drive, GoogleDrive, drive_link, place
 from .script import shown_in_order
 from .templates import TEMPLATES
@@ -46,7 +46,11 @@ log = logging.getLogger(__name__)
 
 MAX_REVISIONS = 2  # automatic new versions after a rejection (PLAN.md); then marketing takes over
 FEEDBACK_WAIT = timedelta(minutes=30)  # the poster writes feedback.txt just after moving the folder
-READING_STUCK_AFTER = timedelta(minutes=30)
+UNREADABLE_AFTER = timedelta(hours=6)  # a note Drive will not hand over: marketing is told after this
+# Longer than the worst single call (the SDK's 10 minute timeout, tried 4 times), so a slow read is not read twice.
+READING_STUCK_AFTER = timedelta(minutes=60)
+MAX_READS = 3  # tries through passing outages at Anthropic; anything else goes to marketing at once
+WATCH_MARKETING_FOR = timedelta(days=30)  # a post left with marketing is followed this long, for its going out
 FEEDBACK_FILE = "feedback.txt"
 REVISE, DROP, UNCLEAR = "revise", "drop", "unclear"
 
@@ -63,9 +67,11 @@ def process_tracking(services: Services, drive: Drive | None = None, client=None
             if moment - _aware(piece.updated_at, moment) >= READING_STUCK_AFTER:  # interrupted mid-read
                 piece.status, piece.updated_at = REJECTED, moment
                 session.commit()
-        # Left with marketing too: if they send it again and it goes out, the idea still counts as published.
-        watched = session.scalars(select(Piece.id).where(Piece.status.in_((WITH_POSTER, WITH_MARKETING)))
-                                  .order_by(Piece.id)).all()
+        # Left with marketing too, for a while: if they send it again and it goes out, the idea still counts.
+        watched = session.scalars(
+            select(Piece.id).where((Piece.status == WITH_POSTER)
+                                   | ((Piece.status == WITH_MARKETING) & (Piece.updated_at >= moment - WATCH_MARKETING_FOR)))
+            .order_by(Piece.id)).all()
         rejected = session.scalars(select(Piece.id).where(Piece.status == REJECTED).order_by(Piece.id)).all()
     if not (watched or rejected):
         return []
@@ -96,6 +102,10 @@ def _follow(services: Services, drive: Drive, piece_id: int, now: datetime) -> s
         if where == UNSURE or where in ("Inbox", "Waiting for approval", "Approved", "Failed"):
             return None  # no answer (asked again next tick), or still with the poster
         if was == WITH_MARKETING and where != "Posted":
+            if where == GONE:  # deleted: nothing more to follow
+                session.execute(update(Piece).where(Piece.id == piece_id, Piece.status == WITH_MARKETING)
+                                .values(status=WITHDRAWN, updated_at=now))
+                session.commit()
             return None  # marketing's now; only its going out is recorded
         idea = session.get(Idea, piece.idea_id)
 
@@ -113,7 +123,7 @@ def _follow(services: Services, drive: Drive, piece_id: int, now: datetime) -> s
                 session.commit()
                 return f"Piece {piece_id}: posted."
         elif where == "Rejected":
-            if move_on(REJECTED, rejected_seen_at=now):
+            if move_on(REJECTED, rejected_seen_at=now, attempts=0):  # the read's own tries start here
                 return f"Piece {piece_id}: not approved; reading the feedback."
         elif where == "Needs fixing":  # the engine's own folder refused by the poster: an engine bug
             notices.notify_once(
@@ -163,10 +173,14 @@ _FEEDBACK = re.compile(r"Feedback:\s*\n(.*?)(?:\n\s*Make the changes, then drag 
                        re.DOTALL)
 
 
+_FENCE = re.compile(r"<\s*/?\s*feedback\s*>", re.IGNORECASE)
+
+
 def feedback_from_note(note: str) -> str:
-    """The founder's words from the poster's feedback.txt ("Not approved on ... Feedback: ... Make the changes...")."""
+    """The founder's words from the poster's feedback.txt ("Not approved on ... Feedback: ... Make the changes...").
+    Anything that would open or close the fence they are shown in is taken out: they stay data."""
     match = _FEEDBACK.search(note.replace("\r\n", "\n"))
-    return (match.group(1) if match else note).strip()
+    return _FENCE.sub(" ", (match.group(1) if match else note)).strip()
 
 
 def read_prompt(feedback: str, shown: list[str], captions: dict[str, str]) -> str:
@@ -191,21 +205,37 @@ def _read_feedback(services: Services, drive: Drive, client, piece_id: int, now:
         try:
             files = drive.child_files(piece.drive_folder_id)
             note = drive.read_text(files[FEEDBACK_FILE]) if FEEDBACK_FILE in files else None
-        except Exception:
-            return None  # asked again next tick
+        except Exception as exc:
+            if now - _aware(piece.rejected_seen_at or now, now) < UNREADABLE_AFTER:
+                return None  # asked again next tick
+            return _left(services, session, piece, idea, now, None,
+                         "The founder's feedback could not be read from the folder.", f"{type(exc).__name__}: {exc}")
         if note is None:
             if now - _aware(piece.rejected_seen_at or now, now) < FEEDBACK_WAIT:
                 return None  # the poster writes it just after the move
             return _left(services, session, piece, idea, now, None,
                          "The founder's feedback was not saved in the folder, so the engine could not act on it.")
         feedback = feedback_from_note(note)[:4000]
-        claimed = session.execute(  # one paid read per rejection, however many ticks or workers
+        claimed = session.execute(  # one paid read at a time, however many ticks or workers
             update(Piece).where(Piece.id == piece_id, Piece.status == REJECTED)
-            .values(status=READING_FEEDBACK, feedback=feedback, updated_at=now)
+            .values(status=READING_FEEDBACK, feedback=feedback, updated_at=now, attempts=Piece.attempts + 1)
         ).rowcount
         session.commit()
         if claimed != 1:
             return None
+        session.refresh(piece)
+        attempt = piece.attempts
+
+        def still_mine() -> bool:
+            """The outcome lands only while this read still holds the piece (a stuck reset may have passed it on)."""
+            held = session.execute(
+                update(Piece).where(Piece.id == piece_id, Piece.status == READING_FEEDBACK, Piece.attempts == attempt)
+                .values(updated_at=utcnow())
+            ).rowcount
+            session.commit()
+            session.refresh(piece)
+            return held == 1
+
         template = TEMPLATES.get(piece.template or "")
         variables = json.loads(piece.variables or "{}")
         shown = shown_in_order(variables, template) if template else list(variables.values())
@@ -216,14 +246,22 @@ def _read_feedback(services: Services, drive: Drive, client, piece_id: int, now:
                 effort="medium",
             )
         except SpendCapReached:
-            piece.status = REJECTED
-            session.commit()
+            if still_mine():
+                piece.status, piece.attempts = REJECTED, attempt - 1  # not a try: nothing was asked
+                session.commit()
             raise
         except Exception as exc:
             log.warning("Piece %s: reading the feedback failed: %s", piece_id, exc)
-            piece.status = REJECTED  # read again next tick
-            session.commit()
-            return f"Piece {piece_id}: the feedback will be read again: {exc}"
+            if not still_mine():
+                return None
+            if _passing(exc) and attempt < MAX_READS:
+                piece.status = REJECTED  # read again next tick
+                session.commit()
+                return f"Piece {piece_id}: the feedback will be read again: {exc}"
+            return _left(services, session, piece, idea, now, feedback,  # a refusal or a bad answer: never paid in a loop
+                         "The engine could not read the founder's feedback.", f"{type(exc).__name__}: {exc}")
+        if not still_mine():
+            return f"Piece {piece_id}: a slower read finished after another took over; nothing changed."
         decision, reason = verdict.get("decision"), str(verdict.get("reason") or "").strip()
         if decision == DROP:
             return _turned_down(services, session, piece, idea, now, reason)
@@ -234,10 +272,11 @@ def _read_feedback(services: Services, drive: Drive, client, piece_id: int, now:
         return _left(services, session, piece, idea, now, feedback, why)
 
 
-def _left(services, session, piece: Piece, idea: Idea, now, feedback: str | None, why: str) -> str:
+def _left(services, session, piece: Piece, idea: Idea, now, feedback: str | None, why: str,
+          technical: str | None = None) -> str:
     piece.status, piece.feedback, piece.detail, piece.updated_at = WITH_MARKETING, feedback, why[:2000], now
     session.commit()
-    tell_left_for_marketing(services, session, piece, idea, why)
+    tell_left_for_marketing(services, session, piece, idea, why, technical)
     return f"Piece {piece.id}: left for marketing. {why}"
 
 

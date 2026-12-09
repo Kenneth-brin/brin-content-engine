@@ -50,8 +50,6 @@ log = logging.getLogger(__name__)
 
 INBOX_FOLDER = "Inbox"
 REJECTED_FOLDER = "Rejected"
-# The poster's own notes in a post folder (poster/postfile.py OWN_NOTES): never content, never removed by the engine.
-POSTER_NOTES = ("needs-fixing.txt", "feedback.txt")
 # The poster's state folders (poster/drive.py STATE_FOLDERS). A post folder in any of them is with the poster.
 POSTER_FOLDERS = ("Inbox", "Waiting for approval", "Approved", "Posted", "Rejected", "Needs fixing", "Failed")
 WORKSPACE_FOLDER = "Content engine workspace"
@@ -271,11 +269,13 @@ def place(drive: Drive, root: str, folder_id: str) -> str:
     "" when it sits anywhere else (the engine's workspace, or moved by hand)."""
     try:
         parents = drive.parents(folder_id)
-        if parents is None:
-            return GONE
         folders = drive.child_folders(root)
     except Exception:
         return UNSURE
+    if INBOX_FOLDER not in folders:  # the poster's own folders out of sight: lost access, not a deleted post
+        return UNSURE
+    if parents is None:
+        return GONE
     return next((name for name in POSTER_FOLDERS if folders.get(name) in parents), "")
 
 
@@ -350,9 +350,18 @@ def _hand_off(services: Services, drive: Drive, piece_id: int, now: datetime | N
             where = place(drive, root, piece.drive_folder_id)
             if where == UNSURE:
                 return look_again("Drive did not answer where the post's folder is; looking again.")
+            if where == GONE:
+                if not settle(status=WITHDRAWN, detail="Its folder was deleted from the poster's Drive."):
+                    return replaced
+                return f"Piece {piece.id}: its folder was deleted; withdrawn."
             this_version = video_name(piece.run_date, piece.template or "reel", piece.revision)
-            if where in POSTER_FOLDERS and where != REJECTED_FOLDER and _holds(drive, piece.drive_folder_id, this_version):
-                return _sent(services, session, piece, idea, settle, replaced, "the new version had already reached the poster")
+            if where in POSTER_FOLDERS and where != REJECTED_FOLDER:
+                held = _holds(drive, piece.drive_folder_id, this_version)
+                if held is None:  # no answer is not "never arrived"
+                    return look_again("Drive did not answer what the post's folder holds; looking again.")
+                if held:
+                    return _sent(services, session, piece, idea, settle, replaced,
+                                 "the new version had already reached the poster")
             if piece.video_path:
                 Path(piece.video_path).unlink(missing_ok=True)
             return _leave_for_marketing(services, session, piece, idea, settle, replaced,
@@ -461,14 +470,19 @@ def _hand_off_revision(services, session, drive: Drive, piece: Piece, idea: Idea
         if where in POSTER_FOLDERS and where != REJECTED_FOLDER:
             if name in files:  # this version reached the poster before an interruption
                 return _sent(services, session, piece, idea, settle, replaced, "the new version had already reached the poster")
+            if where == "Posted":  # an earlier version was sent again by hand and went out: following marks it
+                ok = settle(status=WITH_MARKETING, detail="An earlier version was sent again by hand and posted.")
+                return f"Piece {piece.id}: an earlier version was posted by hand." if ok else replaced
             return _leave_for_marketing(services, session, piece, idea, settle, replaced,
                                         "Its folder was moved out of Rejected by hand before the new version went in, so "
                                         "the new version was not sent.")
         if where != REJECTED_FOLDER:
             return _leave_for_marketing(services, session, piece, idea, settle, replaced,
                                         "Its folder is no longer in the poster's folders, so the new version was not sent.")
-        for file_name, file_id in files.items():  # the old version out; the poster's own notes stay
-            if file_name.lower() not in POSTER_NOTES and not file_name.startswith("."):
+        # The old version out, and the poster's notes from that round too (feedback.txt, needs-fixing.txt): the
+        # poster writes fresh ones, so a later rejection can never be read with an earlier round's words.
+        for file_name, file_id in files.items():
+            if not file_name.startswith("."):
                 drive.trash(file_id)
         drive.upload(folder, name, "video/mp4", path=video)
         drive.upload(folder, POST_FILE, "text/plain", data=text.encode("utf-8"))
@@ -507,11 +521,12 @@ def _leave_for_marketing(services, session, piece: Piece, idea: Idea, settle, re
     return f"Piece {piece.id}: left for marketing. {why}"
 
 
-def _holds(drive: Drive, folder_id: str, file_name: str) -> bool:
+def _holds(drive: Drive, folder_id: str, file_name: str) -> bool | None:
+    """Whether the folder holds the file; None when Drive did not answer."""
     try:
         return file_name in drive.child_files(folder_id)
     except Exception:
-        return False
+        return None
 
 
 def _trash_quietly(drive: Drive, folder_id: str | None) -> None:

@@ -196,22 +196,32 @@ migration (the first migration installs its schema at the pinned version).
     published. Deleted: withdrawn. Needs fixing (an engine bug) or moved out of the
     poster's folders: Kenneth is told once. No answer: asked again next tick. Rejected:
     the poster's feedback.txt is read (it is written just after the move; 30 minutes are
-    allowed, then the post goes to marketing). One Opus call (content.feedback, claimed so
-    it is paid once) reads the founder's words, fenced as data: changes, not post, or
-    unclear.
+    allowed, then the post goes to marketing; a note Drive will not hand over goes to
+    marketing after 6 hours). One Opus call (content.feedback, claimed so only one read
+    runs at a time, its outcome landing only while it still holds the piece) reads the
+    founder's words, fenced as data (anything that would close the fence is taken out):
+    changes, not post, or unclear. A passing outage is read again, 3 tries at most; a
+    refusal or a bad answer goes to marketing at once, so a read is never paid in a loop.
       - Changes (at most 2 new versions): the piece goes back to waiting with the feedback;
         the script is written again with the feedback and the rejected version, through
         the same gate; rendered (its own file names); its files replaced in the same folder
-        while it sits in Rejected (the poster's own notes kept) and the folder moved to
-        Inbox, which the poster takes as a new version. The new video's name carries its
-        version (-v2), so arrival means: in a poster folder other than Rejected, holding
-        this version's video. A new version gets 3 days from the rejection.
+        while it sits in Rejected, the poster's notes from that round included (the poster
+        writes fresh ones, so a later rejection is never read with old words), and the
+        folder moved to Inbox, which the poster takes as a new version. The new video's
+        name carries its version (-v2), so arrival means: in a poster folder other than
+        Rejected, holding this version's video. A new version gets 3 days from when the
+        feedback is read.
       - Not post: the piece is dropped, its video deleted, and its idea turned down with
         the founder's words; the idea generator is shown turned-down ideas for a year.
       - Unclear, a third rejection, no feedback, or a new version that cannot be made or
         sent: left in Rejected for marketing (and Kenneth), with the feedback and the link.
     Marketing is told by email which of these happened. A post left with marketing is
-    still watched: if it goes out, its idea counts as published.
+    still watched for 30 days: if it goes out, its idea counts as published. "Not found"
+    from Drive counts as deleted only while the poster's own folders are still visible
+    (otherwise the engine has lost access and asks again).
+  - Independent review 8 (tracking): 5 bugs and 6 smaller issues, all fixed with tests;
+    15 sabotage checks caught. Tests can never build a real Anthropic client (a guard in
+    tests/conftest.py fails any test that tries).
   - Next steps: image templates, weekly summary.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
@@ -228,6 +238,10 @@ migration (the first migration installs its schema at the pinned version).
 - The image installs hyperframes@0.10.22 exactly, but its own dependencies (puppeteer-core
   and others) follow their ranges, so two image builds can differ slightly. CI renders inside
   every image built, which catches a breaking change; pin with a lockfile if one ever bites.
+- While the poster is in its dry run (no platform live), an approved post's folder stays in
+  Approved, so the engine keeps it as with the poster and never marks its idea published.
+- Banked ideas are offered again without being compared with turned-down ones; the idea
+  generator sees the turned-down list, banked ideas skip it (they still pass the gate).
 - Render memory on Railway: each render uses RENDER_WORKERS Chrome processes (default 2,
   about 256 MB each) beside the web process and the worker. Watch the first renders' memory;
   lower RENDER_WORKERS to 1 if the service restarts.
