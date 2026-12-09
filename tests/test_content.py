@@ -425,10 +425,12 @@ def test_an_image_idea_is_made_as_the_image_the_writer_chooses(content_services,
     assert (p.status, p.template, p.format) == (SCRIPTED, "chat-card", "image")
     assert set(json.loads(p.variables)) == {"time", "q1", "a1", "tag1", "rule1", "cta", "url"}  # only its own slots
     first = calls(fake, "scenes")[0]
-    assert first["output_config"]["format"]["schema"]["properties"]["template"]["enum"] == ["chat-card", "three-things-card"]
+    assert first["output_config"]["format"]["schema"]["properties"]["template"]["enum"] == [
+        "chat-card", "three-things-card", "pain-point-card"]
     prompt = first["messages"][0]["content"]
     assert "Choose the template below that tells this idea best" in prompt
-    assert 'Template "chat-card" (image)' in prompt and 'Template "three-things-card" (image)' in prompt
+    for name in ("chat-card", "three-things-card", "pain-point-card"):
+        assert f'Template "{name}" (image)' in prompt
 
 
 def test_the_writer_can_choose_the_three_things_card(content_services, session):
@@ -465,6 +467,46 @@ def test_a_new_image_version_keeps_its_image_template(content_services, session)
     first = calls(fake, "scenes")[0]
     assert first["output_config"]["format"]["schema"]["properties"]["template"]["enum"] == ["chat-card"]
     assert piece(session).template == "chat-card"
+
+
+def test_a_pain_point_idea_can_be_made_as_a_pain_point_card(content_services, session):
+    seed_pick(session, fmt="image")  # its stream is PP-02
+    fake = client(script=fc.script_writes(fc.pain_script()))
+    process_picks(content_services, client=fake, now=NOW)
+    p = piece(session)
+    assert (p.status, p.template) == (SCRIPTED, "pain-point-card")
+    assert json.loads(p.variables) == {"pain": fc.PAIN, "detail": fc.DETAIL, "fix": fc.FIX,
+                                       "cta": "Hear it answer before you decide.", "url": "brinfrontdesk.com/demo"}
+    write = calls(fake, "scenes")[0]
+    prompt = write["messages"][0]["content"]
+    assert "The pain point (PP-02), from the knowledge base:" in prompt and "How the product solves it" in prompt
+    assert "Features (what the product does):" in prompt and "Proof Points:" in prompt  # the only claims allowed
+    assert {"pain", "detail", "fix"} <= set(write["output_config"]["format"]["schema"]["required"])
+    review = calls(fake, "problems")[0]["messages"][0]["content"]
+    assert "Features (what the product does):" in review and fc.FIX in review  # the reviewer checks claims against them
+
+
+def test_a_card_without_calls_needs_no_call_time_but_every_statement():
+    from engine.content.templates import PAIN_POINT_CARD
+
+    script = ReelScript.from_answer(fc.pain_script())
+    assert script_problems(script, PAIN_POINT_CARD) == []  # no time, no scenes: none shown
+    empty = ReelScript.from_answer(fc.pain_script(fix=""))
+    assert any("(fix) is empty" in p for p in script_problems(empty, PAIN_POINT_CARD))
+    with_calls = ReelScript.from_answer({**fc.pain_script(), "scenes": fc.reel_script()["scenes"]})
+    assert any("exactly 0 scenes" in p for p in script_problems(with_calls, PAIN_POINT_CARD))
+    claim = ReelScript.from_answer(fc.pain_script(fix="It books every appointment for you."))
+    assert any("book or confirm appointments" in p for p in script_problems(claim, PAIN_POINT_CARD))
+
+
+def test_the_statements_are_only_asked_for_when_a_template_shows_them():
+    from engine.content.script import write_schema
+    from engine.content.templates import CHAT_CARD, PAIN_POINT_CARD, THREE_THINGS
+
+    reel = write_schema([THREE_THINGS])
+    assert not {"pain", "detail", "fix"} & set(reel["properties"]) and "closing" in reel["properties"]
+    both = write_schema([CHAT_CARD, PAIN_POINT_CARD])
+    assert {"pain", "detail", "fix"} <= set(both["required"]) and "closing" not in both["properties"]
 
 
 def test_once_chosen_the_template_is_kept_through_rewrites(content_services, session):

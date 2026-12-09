@@ -269,9 +269,10 @@ def test_a_picture_that_cannot_be_made_a_jpg_is_a_render_error(tmp_path, fake_en
 
 
 def test_the_image_template_declares_what_the_engine_needs():
-    from engine.content.templates import CHAT_CARD, IMAGE_TEMPLATES, THREE_THINGS_CARD
+    from engine.content.templates import CHAT_CARD, IMAGE_TEMPLATES, PAIN_POINT_CARD, THREE_THINGS_CARD
 
-    assert IMAGE_TEMPLATES == [CHAT_CARD, THREE_THINGS_CARD] and CHAT_CARD.extension == ".jpg"
+    assert IMAGE_TEMPLATES == [CHAT_CARD, THREE_THINGS_CARD, PAIN_POINT_CARD] and CHAT_CARD.extension == ".jpg"
+    assert (PAIN_POINT_CARD.scenes, set(PAIN_POINT_CARD.slots)) == (0, {"pain", "detail", "fix", "cta", "url"})
     assert (THREE_THINGS_CARD.height, THREE_THINGS_CARD.scenes) == (1350, 3)
     assert set(THREE_THINGS_CARD.slots) == {"closing", "rule1", "q1", "rule2", "q2", "rule3", "q3", "cta", "url"}
     for template in IMAGE_TEMPLATES:

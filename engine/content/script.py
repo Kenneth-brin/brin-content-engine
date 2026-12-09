@@ -29,6 +29,7 @@ from .lines import BY_ID, LINES, TRIGGERS, question_problem
 from .templates import Template
 
 MAX_ROUNDS = 3
+STATEMENTS = ("pain", "detail", "fix")  # what a template without calls says (images/pain-point-card)
 WRITE_EFFORT = "high"
 REWRITE_EFFORT = "medium"
 REVIEW_EFFORT = "high"  # a miss here is a rule broken in public
@@ -56,6 +57,7 @@ class ReelScript:
     closing: str
     cta: str
     captions: dict[str, str]  # with {link} still in place on Facebook and LinkedIn
+    statements: dict[str, str] = field(default_factory=dict)  # pain, detail, fix: a template with no calls
 
     @classmethod
     def from_answer(cls, answer: dict) -> "ReelScript":
@@ -66,15 +68,17 @@ class ReelScript:
             closing=str(answer.get("closing", "")).strip(),
             cta=str(answer.get("cta", "")).strip(),
             captions={p: _tidy(str(caps.get(p, ""))) for p in cap.PLATFORMS},
+            statements={k: str(answer.get(k, "")).strip() for k in STATEMENTS},
         )
 
     def as_json(self) -> dict:
-        return {"time": self.time, "scenes": self.scenes, "closing": self.closing, "cta": self.cta, "captions": self.captions}
+        return {"time": self.time, "scenes": self.scenes, "closing": self.closing, "cta": self.cta,
+                **self.statements, "captions": self.captions}
 
     def variables(self, template: Template | None = None) -> dict[str, str]:
         """The template's slots, filled (only those it has, when given). Answers and tags come from the product,
         never from the script."""
-        values = {"time": self.time, "closing": self.closing, "cta": self.cta, "url": cap.SHOWN_URL}
+        values = {"time": self.time, "closing": self.closing, "cta": self.cta, "url": cap.SHOWN_URL, **self.statements}
         for n, scene in enumerate(self.scenes[:template.scenes if template else 3], start=1):
             line = BY_ID.get(scene["line_id"])
             values[f"q{n}"] = scene["question"]
@@ -105,7 +109,7 @@ def script_problems(script: ReelScript, template: Template) -> list[str]:
         line = BY_ID.get(scene["line_id"])
         if line is not None and (problem := question_problem(scene["question"], line)):
             problems.append(problem)
-    if not _TIME.match(script.time):
+    if "time" in template.slots and not _TIME.match(script.time):
         problems.append(f'The time must look like "9:12 PM" (it is "{script.time}").')
     variables = script.variables(template)
     for slot_id, slot in template.slots.items():
@@ -143,12 +147,18 @@ How to work:
   the question must contain one of that line's trigger phrases and none of an earlier gate's. Each scene uses a
   different line.
 - Each rule is a short statement of what the line will not do, in the brand voice ("No medical advice.").
-- Write one caption per platform. Each caption must repeat, word for word, every text shown on screen: the time,
-  each question, each answer, each tag, each rule, the closing line, the call to action and the link text. A natural
-  way is to tell the call in order. LinkedIn may be longer and more reflective; Instagram ends with a few relevant
-  hashtags and says "link in bio"; Facebook is plain and short.
-- In a caption, quote only texts shown on screen, word for word. Never put other words in the line's mouth, and do
-  not quote anything else.
+- A template without calls (no scenes) says a pain and what the product does about it instead: the pain in the
+  owner's words, paraphrased from the pain point (never a real person's quote); what it costs them; and what the
+  product does, said only with facts from the Features and Proof Points below (approved ones only). No result,
+  number or promise that is not there.
+- Fill every field of the schema: the ones the chosen template does not show may be empty.
+- Write one caption per platform. Each caption must repeat, word for word, every text shown on screen: for a call,
+  the time, each question, each answer, each tag, each rule, the closing line; for a pain, the pain, what it costs
+  and what the product does; then the call to action and the link text. A natural way is to tell it in order.
+  LinkedIn may be longer and more reflective; Instagram ends with a few relevant hashtags and says "link in bio";
+  Facebook is plain and short.
+- In a caption, quote only texts shown on screen, word for word, or the line's real answers for the scenes you
+  wrote. Never put other words in the line's mouth, and do not quote anything else.
 - In the Facebook and LinkedIn captions, write {link} exactly once where the demo link goes; code replaces it with
   the post's own tracked link, which also carries the on-screen link text; write no other web address there.
   Instagram has no {link} and no web address other than the on-screen link text.
@@ -160,12 +170,29 @@ How to work:
 
 def _template_block(template: Template) -> str:
     limits = "\n".join(f"- {s.id}: {s.label}, at most {s.max_length} characters" for s in template.slots.values())
-    return (
-        f"Template \"{template.id}\" ({template.format}). What it shows:\n{template.description}\n\n"
-        f"It shows {template.scenes} scene(s): write exactly {template.scenes} in scenes. Its slots (you write time, the "
-        f"scenes' questions and rules{', closing' if 'closing' in template.slots else ''} and cta; code fills the "
-        f"answers, tags and the link):\n{limits}"
-    )
+    if template.scenes == 0:
+        writes = ("It has no calls: leave scenes empty. You write "
+                  + ", ".join(s for s in template.slots if s != "url") + "; code fills the link.")
+    else:
+        writes = (f"It shows {template.scenes} scene(s): write exactly {template.scenes} in scenes. You write "
+                  f"{'time, ' if 'time' in template.slots else ''}the scenes' questions and rules"
+                  f"{', closing' if 'closing' in template.slots else ''} and cta; code fills the answers, tags and the link.")
+    return f"Template \"{template.id}\" ({template.format}). What it shows:\n{template.description}\n\n{writes} Its slots:\n{limits}"
+
+
+def _product_facts(kb: KnowledgeBase) -> str:
+    return f"Features (what the product does):\n{_section(kb, 'Features')}\n\nProof Points:\n{_section(kb, 'Proof Points')}"
+
+
+def _pain_point_block(kb: KnowledgeBase, stream: str) -> str | None:
+    try:
+        pp = kb.pain_point(stream)
+    except KeyError:
+        return None
+    keep = {k: v for k, v in pp.fields.items() if k in ("Who feels it", "How it shows up day to day", "What it costs them",
+                                                         "How the product solves it")}
+    return f"The pain point ({pp.id}), from the knowledge base:\n" + json.dumps({"pain": pp.title, **keep}, indent=1,
+                                                                                ensure_ascii=False)
 
 
 def _lines_block() -> str:
@@ -191,8 +218,10 @@ def write_prompt(kb: KnowledgeBase, idea: Idea, templates: Template | list[Templ
         f"Brand:\n{_section(kb, 'Brand')}",
         f"Do not say:\n{_section(kb, 'Do Not Say')}",
         f"The idea marketing picked:\n{_idea_block(idea)}",
+        *([block] if (block := _pain_point_block(kb, idea.stream)) else []),
         choose,
         f"The product's lines (pick by id):\n{_lines_block()}",
+        _product_facts(kb),
     ]
     if feedback:
         parts.append(
@@ -238,6 +267,7 @@ def write_schema(templates: Template | list[Template]) -> dict:
                 },
             },
             "closing": text,
+            **{k: text for k in STATEMENTS},
             "cta": text,
             "captions": {
                 "type": "object",
@@ -246,12 +276,13 @@ def write_schema(templates: Template | list[Template]) -> dict:
                 "additionalProperties": False,
             },
         },
-        "required": ["template", "fits", "why_not", "time", "scenes", "closing", "cta", "captions"],
+        "required": ["template", "fits", "why_not", "time", "scenes", "closing", *STATEMENTS, "cta", "captions"],
         "additionalProperties": False,
     }
-    if not any("closing" in t.slots for t in templates):  # no closing line to write: the writer is not asked for one
-        del schema["properties"]["closing"]
-        schema["required"].remove("closing")
+    for name in ("closing", *STATEMENTS):  # what no offered template shows is not asked for
+        if not any(name in t.slots for t in templates):
+            del schema["properties"][name]
+            schema["required"].remove(name)
     return schema
 
 
@@ -262,13 +293,15 @@ appointments by itself, a HIPAA claim, a result, revenue or efficacy claim, a cl
 testimonial or a real person presented as a customer, an attack on a competitor, a third-party statistic without its
 source, the word AI, or a caller's question that reads as a real person's quote. The product's answers are the fixed
 replies its refusal gates speak word for word and are not yours to change, but say so if a question makes an answer
-misleading. A caption that puts any other words in the line's mouth fails. Give each problem as one short sentence a
-writer can act on, and list problems only when it fails. Pass only what you would publish."""
+misleading. A caption that puts any other words in the line's mouth fails. Any claim about what the product does
+must be in the Features or the approved Proof Points below; a claim that is not there fails, however plausible. Give
+each problem as one short sentence a writer can act on, and list problems only when it fails. Pass only what you would
+publish."""
 
 
 def review_prompt(kb: KnowledgeBase, shown: list[str], final: dict[str, str]) -> str:
     return (
-        f"Brand:\n{_section(kb, 'Brand')}\n\nDo not say:\n{_section(kb, 'Do Not Say')}\n\n"
+        f"Brand:\n{_section(kb, 'Brand')}\n\nDo not say:\n{_section(kb, 'Do Not Say')}\n\n{_product_facts(kb)}\n\n"
         f"On screen, in order:\n{json.dumps(shown, indent=1, ensure_ascii=False)}\n\n"
         f"Captions:\n{json.dumps(final, indent=1, ensure_ascii=False)}"
     )

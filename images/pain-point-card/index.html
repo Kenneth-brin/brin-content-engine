@@ -1,0 +1,99 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"pain","type":"string","label":"The pain, in the owner&apos;s words (paraphrased)","default":"The phone rings while you&apos;re with a client.","maxLength":64},
+    {"id":"detail","type":"string","label":"What it costs them","default":"It goes to voicemail, and the caller rings the next med spa on their list.","maxLength":110},
+    {"id":"fix","type":"string","label":"What the line does about it","default":"The call is forwarded to your Brin line: the caller is answered, asked what they need and offered real free times.","maxLength":150},
+    {"id":"cta","type":"string","label":"Call to action","default":"Hear it answer before you decide.","maxLength":40},
+    {"id":"url","type":"string","label":"Link","default":"brinfrontdesk.com/demo","maxLength":32}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1350" />
+    <!-- GSAP 3.15.0, local so a render never depends on a CDN (the copy HyperFrames 0.10.22 bundles). -->
+    <script src="assets/vendor/gsap-3.15.0.min.js"></script>
+    <style>
+      /* The brand's own faces (OFL, from brin-social-poster/poster/static/fonts). */
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; }
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-wght.ttf") format("truetype"); font-weight: 100 900; }
+
+      /* A 4:5 feed image (1080 x 1350): one pain a med spa owner lives with, and what the line does about it.
+         The same look as the reel and the other cards: paper ground, Fraunces headlines, the product's card. */
+      :root {
+        --ground: #faf7f1;
+        --ink: #1e1810;
+        --ink-2: #4a4036;
+        --ink-3: #6b6257;
+        --line: #e6dfd3;
+        --card: #fffdf8;
+        --accent: linear-gradient(135deg, #17ead9, #6078ea);
+        --link: #4356c9;
+        --lockup-text: #177087;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1350px; overflow: hidden; background: var(--ground); font-family: "Geist", sans-serif; color: var(--ink); }
+      #root { position: relative; width: 100%; height: 100%; background: var(--ground); }
+
+      /* The pain and the answer flow as one column over the space above the sign-off. */
+      #main { position: absolute; left: 96px; top: 96px; width: 888px; height: 950px; display: flex; flex-direction: column; }
+      #pain { font-family: "Fraunces", serif; font-weight: 400; font-size: 88px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+      #detail { margin-top: 32px; font-size: 38px; line-height: 1.34; color: var(--ink-2); text-wrap: pretty; }
+      #turn { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+      #card {
+        padding: 40px 44px 44px;
+        background: var(--card);
+        border: 2px solid var(--line);
+        border-radius: 44px;
+        box-shadow: 0 28px 60px -24px rgba(30, 24, 16, 0.22);
+      }
+      .card-top { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; font-size: 30px; font-weight: 500; color: var(--ink-2); }
+      .card-top i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+      #fix { font-family: "Fraunces", serif; font-weight: 400; font-size: 46px; line-height: 1.16; letter-spacing: -0.015em; text-wrap: pretty; }
+
+      /* ------------------------------------------------------------ the sign-off */
+      #foot { position: absolute; left: 96px; right: 96px; top: 1110px; display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; }
+      #brand { display: flex; align-items: center; gap: 20px; }
+      #mark { height: 112px; }
+      #name { font-family: "Fraunces", serif; font-size: 42px; line-height: 1.1; color: var(--lockup-text); white-space: nowrap; }
+      #ask { text-align: right; max-width: 520px; }
+      #cta { font-family: "Fraunces", serif; font-weight: 400; font-size: 42px; line-height: 1.08; letter-spacing: -0.02em; text-wrap: balance; }
+      #url { margin-top: 12px; font-size: 30px; font-weight: 500; color: var(--link); }
+    </style>
+  </head>
+  <body>
+    <!-- A still: one moment, held. The renderer takes its picture at 0.5 s. -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="1" data-width="1080" data-height="1350">
+      <div id="still" class="clip" data-start="0" data-duration="1" data-track-index="1" data-hold>
+        <div id="main">
+          <h1 id="pain" data-var-text="pain">The phone rings while you're with a client.</h1>
+          <p id="detail" data-var-text="detail">It goes to voicemail, and the caller rings the next med spa on their list.</p>
+          <div id="turn">
+            <div id="card">
+              <div class="card-top" data-layout-ignore><i></i>With Brin Front Desk</div>
+              <p id="fix" data-var-text="fix">The call is forwarded to your Brin line: the caller is answered, asked what they need and offered real free times.</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="foot">
+          <div id="brand">
+            <img id="mark" src="assets/brand/lockup-frontdesk.png" alt="Brin" />
+            <div id="name">Front Desk</div>
+          </div>
+          <div id="ask">
+            <p id="cta" data-var-text="cta">Hear it answer before you decide.</p>
+            <p id="url" data-var-text="url">brinfrontdesk.com/demo</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // A still has no motion; HyperFrames still wants one registered, paused timeline.
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

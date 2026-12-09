@@ -39,7 +39,7 @@ class Template:
     format: str  # reel or image
     description: str  # what the piece shows, for the script writer
     folder: Path
-    scenes: int = 3  # caller tries shown, each a question, the line's answer and a rule
+    scenes: int = 3  # caller tries shown, each a question, the line's answer and a rule (0: no calls)
     width: int = 1080
     height: int = 1920
     still_at: float | None = None  # an image: the moment its one picture is taken
@@ -150,6 +150,27 @@ THREE_THINGS_CARD = Template(
     }),
 )
 
-TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THREE_THINGS_CARD)}
+PAIN_POINT_CARD = Template(
+    id="pain-point-card",
+    format="image",
+    folder=IMAGES_DIR / "pain-point-card",
+    scenes=0,
+    height=1350,
+    still_at=0.5,
+    description=(
+        "A 4:5 feed image, a still, with no calls: one pain a med spa owner lives with, and what the product does about "
+        "it. The pain is the headline, in the owner's words (paraphrased); under it what it costs them; then, on the "
+        "product's card under \"With Brin Front Desk\", what the product does, in facts from the Features; at the "
+        "bottom the brand, the call to action and the link. Best for an idea about a pain point; for what the line "
+        "will not do, the call cards are better."
+    ),
+    accepted_warnings=frozenset({
+        ("nested_structure_needs_subcomposition", "*"),
+        ("timeline_track_too_dense", "*"),
+        ("line_unread", "*"),  # reading time is a video's measure: a still is read as long as it takes
+    }),
+)
+
+TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THREE_THINGS_CARD, PAIN_POINT_CARD)}
 REEL_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "reel"]
 IMAGE_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "image"]

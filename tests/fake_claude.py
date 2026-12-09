@@ -242,6 +242,24 @@ def reel_script(time="9:12 PM", scenes=SCENES, closing="Three things it will not
     return answer
 
 
+PAIN = "The phone rings while you're with a client."
+DETAIL = "It goes to voicemail, and the caller rings the next med spa on their list."
+FIX = "The call is forwarded to your Brin line: the caller is answered, asked what they need and offered real free times."
+
+
+def pain_script(pain=PAIN, detail=DETAIL, fix=FIX, cta="Hear it answer before you decide.", **caption_overrides):
+    """A pain-point card script that passes every check: each caption repeats the three statements."""
+    told = f"{pain} {detail} With Brin Front Desk: {fix} {cta}"
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "pain-point-card", "fits": True, "why_not": "", "time": "", "scenes": [], "closing": "",
+            "pain": pain, "detail": detail, "fix": fix, "cta": cta, "captions": captions}
+
+
 def answer(value: dict):
     return message([text(json.dumps(value))], model="claude-opus-5-5")
 

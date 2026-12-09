@@ -251,8 +251,16 @@ migration (the first migration installs its schema at the pinned version).
     links (utm_content names it) and the render use the one chosen. A new version keeps the
     template the founder saw. Captions may quote what is shown and the real answers of the
     lines the post uses (a still may not show them), nothing else.
-  - Next: the remaining templates from PLAN.md (image: pain point card, sourced-stat card;
-    more reels once marketing has judged reel v4 and the two images).
+  - Third image template, images/pain-point-card: a template with no calls. The pain as the
+    headline (the owner's words, paraphrased), what it costs them, then what the product
+    does on its card ("With Brin Front Desk"). The script carries pain, detail and fix; a
+    template only asks for (and checks) the fields it shows. The writer sees the idea's pain
+    point from the knowledge base, and both the writer and the compliance reviewer see the
+    Features and Proof Points: a claim about the product that is not there fails. Sample:
+    images/pain-point-card/renders/pain-point-card-v1.jpg (not in git).
+  - The sourced-stat card is not built: the only third-party figures (two Zenoti numbers in
+    the knowledge base's Proof Points) are marked "TODO: confirm" before public use.
+  - Next: more templates once marketing has judged reel v4 and the three image samples.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and
@@ -275,6 +283,8 @@ migration (the first migration installs its schema at the pinned version).
 - Render memory on Railway: each render uses RENDER_WORKERS Chrome processes (default 2,
   about 256 MB each) beside the web process and the worker. Watch the first renders' memory;
   lower RENDER_WORKERS to 1 if the service restarts.
+- Sourced-stat card: waits on the founder or Ramoel confirming the two Zenoti figures in the
+  knowledge base (Proof Points, "TODO: confirm") for public use, with the source named.
 - The reel's question check uses trigger phrases from the product's vocabulary, not
   the product's full matcher (which stems words and has exceptions): it is strict on
   purpose, and the LLM review is the second layer. If brinfd changes a gate's words
