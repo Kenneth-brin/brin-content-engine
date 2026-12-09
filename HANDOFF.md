@@ -266,6 +266,12 @@ migration (the first migration installs its schema at the pinned version).
     with a canned script ($0), a throwaway database and emails written to files. Run on
     2026-12-09: all four reached the stand-in Inbox, and the poster's own check_folder accepted
     every folder.
+  - Turned-down ideas stay down: the idea gate's Opus review sees the turned-down list (the
+    founder's words included) and marks an idea that is the same or close; such an idea is
+    dropped at once, never rewritten. The same title (case and punctuation aside) is dropped
+    before any call, in every round, so a rewrite cannot land on one. This covers banked ideas,
+    which skipped the list before. Also fixed: a banked idea the gate dropped stayed in the bank
+    and was offered, and paid for, every day for two weeks; a dropped copy now uses up its original.
   - Next: more templates once marketing has judged reel v4 and the three image samples.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
@@ -284,8 +290,6 @@ migration (the first migration installs its schema at the pinned version).
   every image built, which catches a breaking change; pin with a lockfile if one ever bites.
 - While the poster is in its dry run (no platform live), an approved post's folder stays in
   Approved, so the engine keeps it as with the poster and never marks its idea published.
-- Banked ideas are offered again without being compared with turned-down ones; the idea
-  generator sees the turned-down list, banked ideas skip it (they still pass the gate).
 - Render memory on Railway: each render uses RENDER_WORKERS Chrome processes (default 2,
   about 256 MB each) beside the web process and the worker. Watch the first renders' memory;
   lower RENDER_WORKERS to 1 if the service restarts.

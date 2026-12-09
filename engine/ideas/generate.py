@@ -98,6 +98,7 @@ def draft_ideas(
     last (PLAN.md, Topic 3). Banked ideas go through the whole gate again, LLM review included.
     Passed ideas come out in order: research-based, then banked, then evergreen."""
     themes, shown = load_themes(session, today)
+    refused = turned_down(session, today)
     fresh_themes = sum(1 for t in themes if t["fresh"])
     banked = banked_ideas(session, today, want - fresh_themes) if use_bank and fresh_themes < want else []
     streams = sorted({t["stream"] for t in themes})
@@ -106,8 +107,7 @@ def draft_ideas(
     if to_write > 0:
         answer = claude.structured(
             step="ideas.suggest" if suggestion else "ideas.generate", model=OPUS, system=prompts.GENERATE_SYSTEM,
-            prompt=prompts.generate_prompt(kb, themes, recent_titles(session, today), to_write, suggestion,
-                                           turned_down(session, today)),
+            prompt=prompts.generate_prompt(kb, themes, recent_titles(session, today), to_write, suggestion, refused),
             schema=prompts.generate_schema(streams), effort=GENERATE_EFFORT,
         )
         theme_ids = {t["theme_id"] for t in themes}
@@ -125,7 +125,7 @@ def draft_ideas(
             ))
         drafts = [d for d in drafts if d.title and d.hook and d.angle]
     banked_by_draft = {id(b.draft): b for b in banked}
-    passed, dropped = run_gate(claude, kb, drafts + [b.draft for b in banked])
+    passed, dropped = run_gate(claude, kb, drafts + [b.draft for b in banked], refused)
     researched, reused, evergreen = [], [], []
     for d in passed:
         if id(d) in banked_by_draft:
@@ -156,6 +156,7 @@ def banked_ideas(session: Session, today: date, limit: int) -> list[Prepared]:
     ).all()
     out = []
     for idea in rows:
-        draft = Draft(idea.title, idea.format, idea.stream, idea.hook, idea.angle, idea.cta, idea.cluster_id)
+        draft = Draft(idea.title, idea.format, idea.stream, idea.hook, idea.angle, idea.cta, idea.cluster_id,
+                      banked_from_id=idea.id)
         out.append(Prepared(draft, FRESH, idea.evidence_summary, idea.sources, idea.newest_evidence_on, banked_from_id=idea.id))
     return out
