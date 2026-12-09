@@ -230,7 +230,20 @@ migration (the first migration installs its schema at the pinned version).
     posted, and spend this week and this month against the cap. Results per post are not
     counted yet (the tracked links are in place; the signup source is Phase 5). Stored before
     it is sent, so a mail outage only delays it; never sent twice for a week.
-  - Next step: image templates (4:5 JPG).
+  - Image posts (4:5 JPG, 1080x1350): templates live in images/<id>/ as still HyperFrames
+    compositions. The first, images/chat-card, is one call from the reel as a feed image:
+    the rule as the headline, the product's chat card (the caller's question, the line's real
+    answer and its tag), then the brand, the call to action and the link; the same look as
+    the reel. Image ideas now get it (formats with no template still end as no_template).
+    The script step takes each template's number of scenes and only its slots (no closing
+    line is asked of an image). The renderer checks the copy with the day's text, takes one
+    still at 0.5 s (hyperframes snapshot), makes it a JPG with FFmpeg (-q:v 2), and probes
+    it: 1080x1350, JPEG, up to Instagram's 8 MB. The hand-off uploads it as image/jpeg under
+    the poster's image rules (JPG, 8 MB, 4:5 to 1.91:1); the poster's own folder check
+    accepts it. render-test and CI render every template, reels and images. A sample for
+    marketing: images/chat-card/renders/chat-card-v1.jpg (not in git).
+  - Next: the other templates from PLAN.md (image: "Three things" list, pain point card,
+    sourced-stat card; more reels) once marketing has judged the first reel and image.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and

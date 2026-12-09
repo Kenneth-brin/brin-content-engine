@@ -154,8 +154,17 @@ def test_what_the_poster_would_refuse_or_change_is_caught():
     assert any("over the poster's 2200" in p for p in post_problems(
         post_text(dict(captions, instagram="x" * 2300)), dict(captions, instagram="x" * 2300), "r.mp4", 1, 28.3))
     assert post_problems(post_text(captions), captions, "reel.mov", 0, 2.0) == [
-        "The video reel.mov is not an MP4.", "The video lasts 2.0 s; the poster takes 3 s to 15 min.",
-        "The video file is empty."]
+        "The file reel.mov is neither an MP4 video nor a JPG image.", "The media file is empty."]
+    assert post_problems(post_text(captions), captions, "reel.mp4", 10, 2.0) == [
+        "The video lasts 2.0 s; the poster takes 3 s to 15 min."]
+
+
+def test_an_image_is_held_to_the_posters_image_rules():
+    captions = finished_captions()
+    text = post_text(captions)
+    assert post_problems(text, captions, "a.jpg", 900_000, None, 1080, 1350) == []
+    assert post_problems(text, captions, "a.jpg", 9 * 1048576, None, 1080, 1920) == [
+        "The image is over Instagram's 8 MB.", "The image is 1080 x 1920; Instagram takes 4:5 portrait to 1.91:1 landscape."]
 
 
 def test_a_post_txt_that_reads_back_other_platforms_is_caught():
@@ -429,6 +438,42 @@ def test_a_video_that_never_reached_the_poster_in_time_is_failed_and_removed(ren
     p = piece(session)
     assert p.status == FAILED and "did not reach the social poster within 3 days" in p.detail and not video.exists()
     assert session.scalar(select(Notice.key).where(Notice.key == "piece-failed:1"))
+
+
+# ---------------------------------------------------------------- an image post, end to end
+
+
+def write_picture(template, values, out, work):
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(b"a rendered still " * 100)
+    probe = {"streams": [{"codec_type": "video", "codec_name": "mjpeg", "width": 1080, "height": 1350}],
+             "format": {"size": "1700"}}
+    return Rendered(out, sha256=sha256(out), probe=probe)
+
+
+def test_an_image_post_goes_from_pick_to_the_founder(content_services, session, tmp_path):  # noqa: F811
+    settings = content_services.settings
+    settings.renders_dir = tmp_path / "renders"
+    settings.google_service_account_json, settings.drive_root_folder_id = SERVICE_ACCOUNT, "root"
+    seed_pick(session, fmt="image")
+    process_picks(content_services, client=client(script=fc.script_writes(fc.reel_script(scenes=fc.SCENES[:1]))), now=NOW)
+    process_renders(content_services, renderer=write_picture, now=NOW)
+    assert Path(piece(session).video_path).name == "piece-1-1.jpg"
+    drive = FakeDrive()
+    assert process_handoffs(content_services, drive=drive, now=NOW) == ["Piece 1: sent to the founder for approval."]
+    (folder,) = inbox_posts(drive)
+    files = {drive.items[i]["name"]: drive.items[i] for i in drive.children(folder)}
+    assert sorted(files) == ["2026-12-15-chat-card.jpg", POST_FILE] and files["2026-12-15-chat-card.jpg"]["mime"] == "image/jpeg"
+    text = files[POST_FILE]["data"].decode("utf-8")
+    if (POSTER / "poster" / "postfile.py").exists():  # the poster's own rules accept it as an image post
+        postfile, DriveItem = _poster()
+        long_ago = datetime(2026, 12, 15, tzinfo=timezone.utc)
+        children = [DriveItem("i", "2026-12-15-chat-card.jpg", "image/jpeg", 1700, long_ago, long_ago, "m", width=1080,
+                              height=1350),
+                    DriveItem("p", POST_FILE, "text/plain", len(text), long_ago, long_ago, "m")]
+        result = postfile.check_folder(children, postfile.decode_post_file(text.encode("utf-8")))
+        assert result.ok, result.problems
+        assert result.post.media.kind == "image" and result.post.platforms == list(cap.PLATFORMS)
 
 
 # ---------------------------------------------------------------- review 7: where a folder is, decided by Drive

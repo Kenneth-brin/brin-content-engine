@@ -3,7 +3,10 @@
     check . --json    prints FAKE_CHECK (a JSON report), or a passing one
     render . --output X ...   writes X, or fails with FAKE_RENDER_FAIL ("partial": after writing part of X),
                               or sleeps FAKE_RENDER_SLEEP seconds first
-    -v error ...      (as ffprobe) prints FAKE_PROBE, or a 1080x1920 h264 + aac probe of FAKE_DURATION seconds
+    snapshot . --at T --no-end --output DIR --json   writes DIR/frame-00.png and prints where (FAKE_SNAPSHOT_FAIL: fails)
+    -v error -y -i IN ... OUT   (as ffmpeg) writes OUT
+    -v error ...      (as ffprobe) prints FAKE_PROBE, or a probe: a 1080x1350 JPEG for a .jpg, else a 1080x1920
+                      h264 + aac video of FAKE_DURATION seconds
 
 Every call appends its arguments, folder and environment switches to FAKE_LOG as one JSON line.
 """
@@ -36,6 +39,27 @@ elif args[:1] == ["render"]:
         sys.exit(3)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(b"not really a video " * 64)
+elif args[:1] == ["snapshot"]:
+    if os.environ.get("FAKE_SNAPSHOT_FAIL") == "1":
+        print("Chrome did not start", file=sys.stderr)
+        sys.exit(4)
+    shots = Path(args[args.index("--output") + 1])
+    shots.mkdir(parents=True, exist_ok=True)
+    (shots / "frame-00.png").write_bytes(b"not really a png " * 32)
+    print(json.dumps({"ok": True, "frames": [{"path": str(shots / "frame-00.png"), "time": float(args[args.index("--at") + 1])}]}))
+    if os.environ.get("FAKE_SNAPSHOT_FAIL") == "late":  # a picture written, then a crash: not to be trusted
+        print("Chrome crashed after the capture", file=sys.stderr)
+        sys.exit(4)
+elif args[:3] == ["-v", "error", "-y"]:
+    if os.environ.get("FAKE_FFMPEG_FAIL"):
+        print("Invalid data found when processing input", file=sys.stderr)
+        sys.exit(5)
+    Path(args[-1]).write_bytes(b"not really a jpg " * 48)
+elif args[:1] == ["-v"] and args[-1].endswith(".jpg"):
+    print(os.environ.get("FAKE_PROBE") or json.dumps({
+        "streams": [{"codec_type": "video", "codec_name": "mjpeg", "width": 1080, "height": 1350, "pix_fmt": "yuvj444p"}],
+        "format": {"size": "816"},
+    }))
 elif args[:1] == ["-v"]:
     print(os.environ.get("FAKE_PROBE") or json.dumps({
         "streams": [{"codec_type": "video", "codec_name": "h264", "width": 1080, "height": 1920, "pix_fmt": "yuv420p"},

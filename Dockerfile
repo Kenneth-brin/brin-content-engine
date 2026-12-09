@@ -42,6 +42,7 @@ COPY migrations ./migrations
 COPY alembic.ini start.sh ./
 COPY docs ./docs
 COPY reels ./reels
+COPY images ./images
 
 # Run as an ordinary user, not root.
 RUN useradd --create-home --uid 10001 app && mkdir -p /app/renders && chown -R app /app

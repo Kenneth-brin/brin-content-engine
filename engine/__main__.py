@@ -9,8 +9,8 @@
                                        ANTHROPIC_API_KEY and MONTHLY_SPEND_CAP_USD). Once a day unless
                                        --again; the day's ceiling per option is shared with the scheduled run.
     python -m engine research-report [--days 7]   option A vs option B for the last N days
-    python -m engine render-test [--out FILE]   render each reel template with its own text and run the
-                                       automatic QA (free; needs the HyperFrames CLI and ffprobe)
+    python -m engine render-test [--out FILE]   render each template (reels and images) with its own text and
+                                       run the automatic QA (free; needs the HyperFrames CLI, FFmpeg and ffprobe)
 """
 
 from __future__ import annotations
@@ -114,19 +114,21 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _render_test(settings: Settings, out: str | None) -> int:
-    """Render every reel template with its declared text, through the same check, render and probe as a piece."""
+    """Render every template, reels and images, with its declared text, through the same check, render and probe
+    as a piece."""
     import tempfile
     from pathlib import Path
 
     from .content.render import HyperframesRenderer, RenderError
-    from .content.templates import REEL_TEMPLATES
+    from .content.templates import TEMPLATES
 
     renderer = HyperframesRenderer(settings.hyperframes_cmd, settings.render_workers)
     failed = 0
-    for template in REEL_TEMPLATES:
+    for template in TEMPLATES.values():
         values = {slot.id: slot.default for slot in template.slots.values()}
         with tempfile.TemporaryDirectory(prefix=f"render-test-{template.id}-", ignore_cleanup_errors=True) as work:
-            target = Path(out) if out else Path(work) / f"{template.id}.mp4"
+            target = Path(out).with_suffix(template.extension).with_stem(f"{Path(out).stem}-{template.id}") if out \
+                else Path(work) / f"{template.id}{template.extension}"
             try:
                 result = renderer(template, values, target, Path(work) / "work")
             except RenderError as exc:
@@ -140,8 +142,9 @@ def _render_test(settings: Settings, out: str | None) -> int:
             failed += bool(result.problems)
             if not result.problems:
                 fmt = result.probe.get("format", {})
-                print(f"{template.id}: OK, {float(fmt.get('duration', 0)):.1f} s, {int(fmt.get('size', 0)) / 1048576:.1f} MB, "
-                      f"sha256 {result.sha256[:12]}")
+                length = f"{float(fmt.get('duration', 0)):.1f} s, " if template.format == "reel" else \
+                    f"{template.width}x{template.height} JPG, "
+                print(f"{template.id}: OK, {length}{int(fmt.get('size', 0)) / 1048576:.1f} MB, sha256 {result.sha256[:12]}")
     return 1 if failed else 0
 
 if __name__ == "__main__":

@@ -88,6 +88,6 @@ jobs:
           done
           docker logs app
           exit 1
-      - name: It renders a reel and the video passes the automatic QA
+      - name: It renders every template (reel and image) and each passes the automatic QA
         # The same check, render and probe a piece goes through, with the image's own Chrome and FFmpeg.
         run: docker run --rm -e DATABASE_URL=sqlite:////tmp/engine.db brin-content-engine python -m engine render-test

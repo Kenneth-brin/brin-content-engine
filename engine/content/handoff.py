@@ -42,7 +42,7 @@ from ..schedule import today as central_today
 from ..services import Services
 from . import captions as cap
 from .flow import MAX_WAIT, _aware, _failed, age, tell_left_for_marketing
-from .render import MIN_SECONDS, MAX_SECONDS, sha256
+from .render import MAX_IMAGE_BYTES, MAX_SECONDS, MIN_SECONDS, sha256
 from .script import shown_in_order
 from .templates import TEMPLATES
 
@@ -81,10 +81,20 @@ def folder_name(run_date: date, title: str) -> str:
     return f"{run_date.isoformat()} {cleaned}"
 
 
-def video_name(run_date: date, template_id: str, revision: int = 0) -> str:
-    """A remade version carries its number, so the engine can tell its own new version from an old one."""
+def video_name(run_date: date, template_id: str, revision: int = 0, extension: str = ".mp4") -> str:
+    """The post's media file name (a reel's MP4 or an image's JPG). A remade version carries its number, so the
+    engine can tell its own new version from an old one."""
     version = f"-v{revision + 1}" if revision else ""
-    return f"{run_date.isoformat()}-{template_id}{version}.mp4"
+    return f"{run_date.isoformat()}-{template_id}{version}{extension}"
+
+
+MEDIA_TYPES = {".mp4": "video/mp4", ".jpg": "image/jpeg"}
+INSTAGRAM_MIN_RATIO, INSTAGRAM_MAX_RATIO = 0.8, 1.91  # the poster's: width / height, 4:5 portrait to 1.91:1
+
+
+def media_name(piece: Piece) -> str:
+    template = TEMPLATES.get(piece.template or "")
+    return video_name(piece.run_date, piece.template or "reel", piece.revision, template.extension if template else ".mp4")
 
 
 def post_text(captions: dict[str, str]) -> str:
@@ -132,8 +142,10 @@ def read_post_text(text: str) -> tuple[dict[str, str], list[str]]:
     return settings, problems
 
 
-def post_problems(text: str, captions: dict[str, str], video: str, size: int, seconds: float) -> list[str]:
-    """What the poster would refuse, or change: post.txt must read back exactly as written."""
+def post_problems(text: str, captions: dict[str, str], video: str, size: int, seconds: float | None,
+                  width: int | None = None, height: int | None = None) -> list[str]:
+    """What the poster would refuse, or change: post.txt must read back exactly as written, and the media must meet
+    its limits (a reel: an MP4 of 3 s to 15 min; an image: a JPG up to 8 MB, between 4:5 and 1.91:1)."""
     settings, problems = read_post_text(text)
     problems = [f"post.txt: {p}" for p in problems]
     if len(text.encode("utf-8")) > MAX_POST_FILE_BYTES:
@@ -149,12 +161,17 @@ def post_problems(text: str, captions: dict[str, str], video: str, size: int, se
             problems.append(f"The {platform} caption is over the poster's {cap.CAPTION_LIMITS[platform]} characters.")
     if len(re.findall(r"#\w+", settings.get("caption_instagram", ""))) > cap.INSTAGRAM_HASHTAG_LIMIT:
         problems.append("The Instagram caption has more hashtags than Instagram allows.")
-    if not video.lower().endswith(".mp4"):
-        problems.append(f"The video {video} is not an MP4.")
-    if not MIN_SECONDS <= seconds <= MAX_SECONDS:
-        problems.append(f"The video lasts {seconds:.1f} s; the poster takes {MIN_SECONDS} s to {MAX_SECONDS // 60} min.")
+    if video.lower().endswith((".jpg", ".jpeg")):
+        if size > MAX_IMAGE_BYTES:
+            problems.append(f"The image is over Instagram's {MAX_IMAGE_BYTES // 1048576} MB.")
+        if not (width and height and INSTAGRAM_MIN_RATIO <= width / height <= INSTAGRAM_MAX_RATIO):
+            problems.append(f"The image is {width} x {height}; Instagram takes 4:5 portrait to 1.91:1 landscape.")
+    elif not video.lower().endswith(".mp4"):
+        problems.append(f"The file {video} is neither an MP4 video nor a JPG image.")
+    elif not MIN_SECONDS <= (seconds or 0) <= MAX_SECONDS:
+        problems.append(f"The video lasts {seconds or 0:.1f} s; the poster takes {MIN_SECONDS} s to {MAX_SECONDS // 60} min.")
     if size <= 0:
-        problems.append("The video file is empty.")
+        problems.append("The media file is empty.")
     return problems
 
 
@@ -354,7 +371,7 @@ def _hand_off(services: Services, drive: Drive, piece_id: int, now: datetime | N
                 if not settle(status=WITHDRAWN, detail="Its folder was deleted from the poster's Drive."):
                     return replaced
                 return f"Piece {piece.id}: its folder was deleted; withdrawn."
-            this_version = video_name(piece.run_date, piece.template or "reel", piece.revision)
+            this_version = media_name(piece)
             if where in POSTER_FOLDERS and where != REJECTED_FOLDER:
                 held = _holds(drive, piece.drive_folder_id, this_version)
                 if held is None:  # no answer is not "never arrived"
@@ -394,9 +411,12 @@ def _hand_off(services: Services, drive: Drive, piece_id: int, now: datetime | N
 
         captions = json.loads(piece.captions)
         text = post_text(captions)
-        seconds = float(((json.loads(piece.qa or "{}").get("probe") or {}).get("format") or {}).get("duration") or 0)
-        name = video_name(piece.run_date, piece.template or "reel", piece.revision)
-        if problems := post_problems(text, captions, name, video.stat().st_size, seconds):
+        probe = json.loads(piece.qa or "{}").get("probe") or {}
+        seconds = float((probe.get("format") or {}).get("duration") or 0) if name_is_video(piece) else None
+        picture = next((s for s in probe.get("streams") or [] if s.get("codec_type") == "video"), {})
+        name = media_name(piece)
+        if problems := post_problems(text, captions, name, video.stat().st_size, seconds,
+                                     picture.get("width"), picture.get("height")):
             if not settle(status=FAILED):
                 return replaced
             _failed(services, session, piece, idea, "The post could not be prepared for the social poster.",
@@ -426,7 +446,7 @@ def _hand_off(services: Services, drive: Drive, piece_id: int, now: datetime | N
             if not settle(drive_folder_id=folder):  # saved before anything goes in, so a crash can be told apart
                 _trash_quietly(drive, folder)
                 return replaced
-            drive.upload(folder, name, "video/mp4", path=video)
+            drive.upload(folder, name, MEDIA_TYPES[Path(name).suffix], path=video)
             drive.upload(folder, POST_FILE, "text/plain", data=text.encode("utf-8"))
             if not settle():  # last look before the one step the poster sees
                 _trash_quietly(drive, folder)
@@ -484,7 +504,7 @@ def _hand_off_revision(services, session, drive: Drive, piece: Piece, idea: Idea
         for file_name, file_id in files.items():
             if not file_name.startswith("."):
                 drive.trash(file_id)
-        drive.upload(folder, name, "video/mp4", path=video)
+        drive.upload(folder, name, MEDIA_TYPES[Path(name).suffix], path=video)
         drive.upload(folder, POST_FILE, "text/plain", data=text.encode("utf-8"))
         if not settle():  # last look before the one step the poster sees
             return replaced
@@ -519,6 +539,10 @@ def _leave_for_marketing(services, session, piece: Piece, idea: Idea, settle, re
         return replaced
     tell_left_for_marketing(services, session, piece, idea, why, technical)
     return f"Piece {piece.id}: left for marketing. {why}"
+
+
+def name_is_video(piece: Piece) -> bool:
+    return media_name(piece).endswith(".mp4")
 
 
 def _holds(drive: Drive, folder_id: str, file_name: str) -> bool | None:

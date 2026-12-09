@@ -48,7 +48,7 @@ from ..schedule import today as central_today
 from ..services import Services
 from .render import HyperframesRenderer, RenderError
 from .script import ReelScript, links_for, write_script
-from .templates import REEL_TEMPLATES, TEMPLATES
+from .templates import IMAGE_TEMPLATES, REEL_TEMPLATES, TEMPLATES
 
 log = logging.getLogger(__name__)
 
@@ -112,7 +112,8 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
             return None
         piece = session.get(Piece, piece_id)
         idea = session.get(Idea, piece.idea_id)
-        template = REEL_TEMPLATES[0] if idea.format == "reel" and REEL_TEMPLATES else None
+        choices = {"reel": REEL_TEMPLATES, "image": IMAGE_TEMPLATES}.get(idea.format) or []
+        template = choices[0] if choices else None
         if template is None:
             reason = f"There is no {idea.format} template yet."
             _no_template(services, session, piece, idea, reason)
@@ -324,10 +325,11 @@ def process_renders(services: Services, renderer=None, now: datetime | None = No
     return [line for piece_id in ready if (line := _render(services, renderer, piece_id, now))]
 
 
-def video_file(services: Services, piece_id: int, attempt: int, revision: int = 0) -> Path:
-    """Each attempt writes its own file, so a late attempt can never overwrite or delete another's video."""
+def video_file(services: Services, piece_id: int, attempt: int, revision: int = 0, extension: str = ".mp4") -> Path:
+    """Each attempt writes its own file (a reel's MP4 or an image's JPG), so a late attempt can never overwrite or
+    delete another's."""
     version = f"-r{revision}" if revision else ""
-    return (Path(services.settings.renders_dir) / f"piece-{piece_id}{version}-{attempt}.mp4").resolve()
+    return (Path(services.settings.renders_dir) / f"piece-{piece_id}{version}-{attempt}{extension}").resolve()
 
 
 def _render(services: Services, renderer, piece_id: int, now: datetime | None) -> str | None:
@@ -343,7 +345,8 @@ def _render(services: Services, renderer, piece_id: int, now: datetime | None) -
         piece = session.get(Piece, piece_id)
         attempt = piece.render_attempts
         idea = session.get(Idea, piece.idea_id)
-        out = video_file(services, piece_id, attempt, piece.revision)
+        made = TEMPLATES.get(piece.template or "")
+        out = video_file(services, piece_id, attempt, piece.revision, made.extension if made else ".mp4")
 
         def settle(**values) -> bool:
             """Write the outcome only if the piece is still this attempt's: a stale run changes nothing."""
@@ -394,7 +397,9 @@ def _retry_stuck_renders(services: Services, session, now: datetime) -> None:
     for piece in session.scalars(select(Piece).where(Piece.status == RENDERING)).all():
         if now - _aware(piece.updated_at, now) < RENDER_STUCK_AFTER:
             continue
-        video_file(services, piece.id, piece.render_attempts, piece.revision).unlink(missing_ok=True)  # what it left
+        made = TEMPLATES.get(piece.template or "")
+        video_file(services, piece.id, piece.render_attempts, piece.revision,
+                   made.extension if made else ".mp4").unlink(missing_ok=True)  # what it left
         if piece.render_attempts < MAX_RENDER_ATTEMPTS:
             piece.status, piece.detail, piece.updated_at = SCRIPTED, "Render interrupted; tried again.", now
             session.commit()

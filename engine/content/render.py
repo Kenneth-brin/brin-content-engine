@@ -49,6 +49,7 @@ PASSED_ENV = ("PATH", "HOME", "USER", "LANG", "LC_ALL", "TZ", "TMPDIR", "TEMP", 
 # A check that could not run its browser says so with these codes: the machine's trouble, not the piece's.
 CHECK_INFRA_CODES = {"check_deadline", "check_budget_reached", "check_runtime_failure", "media_copies_unfinished"}
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
+MAX_IMAGE_BYTES = 8 * 1024 * 1024  # Instagram's limit, the poster's lowest (Facebook allows 10 MB)
 MIN_SECONDS, MAX_SECONDS = 3, 15 * 60  # the poster's video limits
 
 
@@ -188,6 +189,8 @@ def check_problems(report: dict, template: Template) -> tuple[list[str], list[st
 def probe_problems(probe: dict, template: Template, size: int) -> list[str]:
     streams = probe.get("streams") or []
     video = next((s for s in streams if s.get("codec_type") == "video"), {})
+    if template.format == "image":
+        return image_problems(video, template, size)
     audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
     duration = float((probe.get("format") or {}).get("duration") or 0)
     problems = []
@@ -206,13 +209,29 @@ def probe_problems(probe: dict, template: Template, size: int) -> list[str]:
     return problems
 
 
+def image_problems(picture: dict, template: Template, size: int) -> list[str]:
+    problems = []
+    if (picture.get("width"), picture.get("height")) != (template.width, template.height):
+        problems.append(f"The picture is {picture.get('width')}x{picture.get('height')}, not "
+                        f"{template.width}x{template.height}.")
+    if picture.get("codec_name") != "mjpeg":
+        problems.append(f"The picture is {picture.get('codec_name')}, not a JPG (Instagram takes only JPG).")
+    if size > MAX_IMAGE_BYTES:
+        problems.append(f"The picture is {size / 1048576:.1f} MB; Instagram takes up to {MAX_IMAGE_BYTES // 1048576} MB.")
+    if size <= 0:
+        problems.append("The picture file is empty.")
+    return problems
+
+
 @dataclass
 class HyperframesRenderer:
-    """The real renderer: the HyperFrames CLI, then ffprobe."""
+    """The real renderer: the HyperFrames CLI (a reel rendered, or one still taken for an image and made a JPG by
+    FFmpeg), then ffprobe."""
 
     command: str = "hyperframes"  # e.g. "npx --yes hyperframes@0.10.22" on a laptop
     workers: int = 2  # each is a Chrome process (~256 MB): keep it small on a small server
     ffprobe: str = "ffprobe"
+    ffmpeg: str = "ffmpeg"
     extra_env: dict[str, str] = field(default_factory=dict)  # set on purpose; nothing else is passed through
 
     def __call__(self, template: Template, values: dict[str, str], out: Path, work: Path) -> Rendered:
@@ -231,11 +250,15 @@ class HyperframesRenderer:
         if problems:
             return Rendered(out, problems=problems, notes=notes)
         out.parent.mkdir(parents=True, exist_ok=True)
-        rendered = _run([*cli, "render", ".", "--output", str(out), "--variables-file", str(work / "variables.json"),
-                         "--strict-variables", "--strict", "--quality", "looks", "--workers", str(self.workers)],
-                        project, RENDER_TIMEOUT_S, self.extra_env)
-        if rendered.returncode != 0 or not out.is_file():
-            raise RenderError(f"The render failed (exit {rendered.returncode}):\n{_tail(rendered.stderr or rendered.stdout)}")
+        if template.format == "image":
+            self._still(cli, template, project, work, out)
+        else:
+            rendered = _run([*cli, "render", ".", "--output", str(out), "--variables-file", str(work / "variables.json"),
+                             "--strict-variables", "--strict", "--quality", "looks", "--workers", str(self.workers)],
+                            project, RENDER_TIMEOUT_S, self.extra_env)
+            if rendered.returncode != 0 or not out.is_file():
+                raise RenderError(f"The render failed (exit {rendered.returncode}):\n"
+                                  f"{_tail(rendered.stderr or rendered.stdout)}")
         probed = _run([*command_line(self.ffprobe), "-v", "error", "-show_entries",
                        "stream=codec_type,codec_name,width,height,pix_fmt:format=duration,size", "-of", "json", str(out)],
                       project, PROBE_TIMEOUT_S, self.extra_env)
@@ -243,12 +266,32 @@ class HyperframesRenderer:
             raise RenderError(f"ffprobe could not read the video:\n{_tail(probed.stderr)}")
         try:
             probe = json.loads(probed.stdout)
-            float((probe.get("format") or {}).get("duration") or 0)
+            if template.format != "image":  # a still has no length to read
+                float((probe.get("format") or {}).get("duration") or 0)
         except (json.JSONDecodeError, ValueError, AttributeError):
             raise RenderError(f"ffprobe gave no readable answer: {probed.stdout[:200]!r}") from None
         result = Rendered(out, sha256=sha256(out), notes=notes, probe=probe)
         result.problems = probe_problems(probe, template, out.stat().st_size)
         return result
+
+    def _still(self, cli: list[str], template: Template, project: Path, work: Path, out: Path) -> None:
+        """One picture of the page at the template's still moment, as a high-quality JPG."""
+        taken = _run([*cli, "snapshot", ".", "--at", str(template.still_at), "--no-end", "--output", str(work / "still"),
+                      "--json"], project, CHECK_TIMEOUT_S, self.extra_env)
+        png = _still_of(taken.stdout)
+        if taken.returncode != 0 or png is None or not png.is_file():
+            raise RenderError(f"The picture was not taken (exit {taken.returncode}):\n{_tail(taken.stderr or taken.stdout)}")
+        made = _run([*command_line(self.ffmpeg), "-v", "error", "-y", "-i", str(png), "-frames:v", "1", "-q:v", "2",
+                     str(out)], project, PROBE_TIMEOUT_S, self.extra_env)
+        if made.returncode != 0 or not out.is_file():
+            raise RenderError(f"The picture could not be made a JPG (exit {made.returncode}):\n{_tail(made.stderr)}")
+
+
+def _still_of(report: str) -> Path | None:
+    try:
+        return Path(json.loads(report)["frames"][0]["path"])
+    except (json.JSONDecodeError, KeyError, IndexError, TypeError):
+        return None
 
 
 def sha256(path: Path) -> str:

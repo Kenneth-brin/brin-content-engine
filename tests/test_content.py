@@ -403,13 +403,25 @@ def test_giving_up_while_fixing_a_script_is_a_failure_not_a_missing_template(con
     assert "could not be made" in content_services.mailer.sent[-1].subject
 
 
-def test_an_image_idea_waits_for_image_templates_without_a_paid_call(content_services, session):
+def test_an_image_idea_is_made_as_a_chat_card(content_services, session):
     seed_pick(session, fmt="image")
+    one_call = fc.reel_script(scenes=fc.SCENES[:1])
+    fake = client(script=fc.script_writes(one_call))
+    process_picks(content_services, client=fake, now=NOW)
+    p = piece(session)
+    assert (p.status, p.template, p.format) == (SCRIPTED, "chat-card", "image")
+    assert set(json.loads(p.variables)) == {"time", "q1", "a1", "tag1", "rule1", "cta", "url"}  # only its own slots
+    schema = calls(fake, "scenes")[0]["output_config"]["format"]["schema"]
+    assert "closing" not in schema["properties"] and "closing" not in schema["required"]  # not asked for one
+    assert "write exactly 1 in scenes" in calls(fake, "scenes")[0]["messages"][0]["content"]
+
+
+def test_a_format_with_no_template_is_not_made(content_services, session):
+    seed_pick(session, fmt="carousel")
     fake = client()
     process_picks(content_services, client=fake, now=NOW)
     p = piece(session)
-    assert p.status == NO_TEMPLATE and p.detail == "There is no image template yet." and fake.calls == []
-    assert len(content_services.mailer.sent) == 1
+    assert p.status == NO_TEMPLATE and p.detail == "There is no carousel template yet." and fake.calls == []
 
 
 def test_a_broken_call_fails_the_piece_and_reports_it(content_services, session):

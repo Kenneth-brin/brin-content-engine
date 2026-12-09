@@ -18,4 +18,9 @@ reels/*/.hyperframes
 reels/*/.thumbnails
 reels/*/.media
 reels/*/node_modules
+images/*/.hyperframes
+images/*/renders
+images/*/.thumbnails
+images/*/.media
+images/*/node_modules
 renders

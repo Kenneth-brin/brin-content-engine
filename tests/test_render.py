@@ -99,7 +99,8 @@ def test_the_probe_holds_the_video_to_the_template_and_the_poster():
 def fake_env(tmp_path, monkeypatch):
     log = tmp_path / "calls.jsonl"
     monkeypatch.setenv("FAKE_LOG", str(log))
-    for name in ("FAKE_CHECK", "FAKE_RENDER_FAIL", "FAKE_RENDER_SLEEP", "FAKE_PROBE", "FAKE_DURATION"):
+    for name in ("FAKE_CHECK", "FAKE_RENDER_FAIL", "FAKE_RENDER_SLEEP", "FAKE_PROBE", "FAKE_DURATION", "FAKE_SNAPSHOT_FAIL",
+                 "FAKE_FFMPEG_FAIL"):
         monkeypatch.delenv(name, raising=False)
     return lambda: [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
 
@@ -208,6 +209,74 @@ def test_a_crash_a_timeout_or_no_report_is_a_render_error(tmp_path, fake_env, mo
         renderer()(THREE_THINGS, {}, tmp_path / "c.mp4", tmp_path / "w3")
     with pytest.raises(RenderError, match="Could not run"):
         HyperframesRenderer(command="no-such-hyperframes-binary")(THREE_THINGS, {}, tmp_path / "d.mp4", tmp_path / "w4")
+
+
+# ---------------------------------------------------------------- an image: one still, as a JPG
+
+
+def test_an_image_is_one_still_made_a_jpg(tmp_path, fake_env):
+    from engine.content.templates import CHAT_CARD
+
+    out = tmp_path / "out" / "piece-1-1.jpg"
+    renderer = HyperframesRenderer(command=FAKE_CLI, ffprobe=FAKE_CLI, extra_env={"FAKE_LOG": os.environ["FAKE_LOG"]})
+    renderer.ffmpeg = FAKE_CLI
+    result = renderer(CHAT_CARD, {"q1": "Is Botox safe while I'm pregnant?"}, out, tmp_path / "work")
+    assert result.problems == [] and out.is_file()
+    check, snapshot, convert, probe = fake_env()
+    assert check["args"][0] == "check" and "render" not in [c["args"][0] for c in fake_env()]  # no video for an image
+    assert snapshot["args"][:5] == ["snapshot", ".", "--at", "0.5", "--no-end"] and "--json" in snapshot["args"]
+    assert convert["args"][:4] == ["-v", "error", "-y", "-i"] and convert["args"][-1] == str(out)
+    assert probe["args"][-1] == str(out)
+
+
+def test_an_image_that_is_not_a_4_5_jpg_is_stopped(tmp_path, fake_env, monkeypatch):
+    from engine.content.templates import CHAT_CARD
+
+    monkeypatch.setenv("FAKE_PROBE", json.dumps({"streams": [{"codec_type": "video", "codec_name": "png", "width": 1080,
+                                                               "height": 1920}], "format": {"size": "1"}}))
+    renderer = HyperframesRenderer(command=FAKE_CLI, ffprobe=FAKE_CLI,
+                                   extra_env={k: v for k, v in os.environ.items() if k.startswith("FAKE_")})
+    renderer.ffmpeg = FAKE_CLI
+    result = renderer(CHAT_CARD, {}, tmp_path / "p.jpg", tmp_path / "w")
+    assert result.problems == ["The picture is 1080x1920, not 1080x1350.",
+                               "The picture is png, not a JPG (Instagram takes only JPG)."]
+
+
+def test_a_picture_that_was_not_taken_is_a_render_error(tmp_path, fake_env, monkeypatch):
+    from engine.content.templates import CHAT_CARD
+
+    monkeypatch.setenv("FAKE_SNAPSHOT_FAIL", "1")
+    renderer = HyperframesRenderer(command=FAKE_CLI, ffprobe=FAKE_CLI,
+                                   extra_env={k: v for k, v in os.environ.items() if k.startswith("FAKE_")})
+    renderer.ffmpeg = FAKE_CLI
+    with pytest.raises(RenderError, match="(?s)The picture was not taken.*Chrome did not start"):
+        renderer(CHAT_CARD, {}, tmp_path / "p.jpg", tmp_path / "w")
+    monkeypatch.setenv("FAKE_SNAPSHOT_FAIL", "late")  # it wrote a picture, then failed: the picture is not trusted
+    renderer.extra_env = {k: v for k, v in os.environ.items() if k.startswith("FAKE_")}
+    with pytest.raises(RenderError, match="(?s)The picture was not taken.*crashed after the capture"):
+        renderer(CHAT_CARD, {}, tmp_path / "p2.jpg", tmp_path / "w2")
+
+
+def test_a_picture_that_cannot_be_made_a_jpg_is_a_render_error(tmp_path, fake_env, monkeypatch):
+    from engine.content.templates import CHAT_CARD
+
+    monkeypatch.setenv("FAKE_FFMPEG_FAIL", "1")
+    renderer = HyperframesRenderer(command=FAKE_CLI, ffprobe=FAKE_CLI,
+                                   extra_env={k: v for k, v in os.environ.items() if k.startswith("FAKE_")})
+    renderer.ffmpeg = FAKE_CLI
+    with pytest.raises(RenderError, match="(?s)could not be made a JPG.*Invalid data"):
+        renderer(CHAT_CARD, {}, tmp_path / "p.jpg", tmp_path / "w")
+
+
+def test_the_image_template_declares_what_the_engine_needs():
+    from engine.content.templates import CHAT_CARD, IMAGE_TEMPLATES
+
+    assert IMAGE_TEMPLATES == [CHAT_CARD] and CHAT_CARD.extension == ".jpg"
+    assert (CHAT_CARD.width, CHAT_CARD.height, CHAT_CARD.scenes, CHAT_CARD.still_at) == (1080, 1350, 1, 0.5)
+    assert set(CHAT_CARD.slots) == {"time", "q1", "a1", "tag1", "rule1", "cta", "url"}
+    page = (CHAT_CARD.folder / "index.html").read_text(encoding="utf-8")
+    assert 'data-width="1080" data-height="1350"' in page
+    assert not re.search(r"""(?:src|href)=["']https?://""", page)
 
 
 # ---------------------------------------------------------------- the worker step
@@ -463,6 +532,16 @@ def test_the_render_columns_are_migrated(tmp_path):
     assert {"render_attempts", "video_path", "video_sha256", "qa", "rendered_at"} <= columns
     command.downgrade(config, "0004_pieces")
     assert "video_path" not in {c["name"] for c in inspect(create_engine(url)).get_columns("pieces")}
+
+
+@pytest.mark.skipif(os.environ.get("RUN_RENDER_TESTS") != "1", reason="a real render takes seconds: RUN_RENDER_TESTS=1")
+def test_a_real_picture_of_the_image_template_passes_the_qa(tmp_path):
+    from engine.content.templates import CHAT_CARD
+
+    command = os.environ.get("HYPERFRAMES_CMD", "hyperframes")
+    values = {slot.id: slot.default for slot in CHAT_CARD.slots.values()}
+    result = HyperframesRenderer(command=command)(CHAT_CARD, values, tmp_path / "real.jpg", tmp_path / "work")
+    assert result.problems == [], result.problems
 
 
 @pytest.mark.skipif(os.environ.get("RUN_RENDER_TESTS") != "1", reason="a real render takes minutes: RUN_RENDER_TESTS=1")

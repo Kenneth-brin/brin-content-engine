@@ -32,7 +32,6 @@ MAX_ROUNDS = 3
 WRITE_EFFORT = "high"
 REWRITE_EFFORT = "medium"
 REVIEW_EFFORT = "high"  # a miss here is a rule broken in public
-SCENES = 3
 _TIME = re.compile(r"^(?:1[0-2]|[1-9]):[0-5]\d (?:AM|PM)$")
 
 
@@ -50,6 +49,8 @@ def _tidy(caption: str) -> str:
 
 @dataclass
 class ReelScript:
+    """The script of one post, a reel or an image: what its template shows, and its captions."""
+
     time: str
     scenes: list[dict]  # {question, line_id, rule}
     closing: str
@@ -70,15 +71,18 @@ class ReelScript:
     def as_json(self) -> dict:
         return {"time": self.time, "scenes": self.scenes, "closing": self.closing, "cta": self.cta, "captions": self.captions}
 
-    def variables(self) -> dict[str, str]:
-        """The template's slots, filled. Answers and tags come from the product, never from the script."""
+    def variables(self, template: Template | None = None) -> dict[str, str]:
+        """The template's slots, filled (only those it has, when given). Answers and tags come from the product,
+        never from the script."""
         values = {"time": self.time, "closing": self.closing, "cta": self.cta, "url": cap.SHOWN_URL}
-        for n, scene in enumerate(self.scenes[:SCENES], start=1):
+        for n, scene in enumerate(self.scenes[:template.scenes if template else 3], start=1):
             line = BY_ID.get(scene["line_id"])
             values[f"q{n}"] = scene["question"]
             values[f"a{n}"] = line.text if line else ""
             values[f"tag{n}"] = line.tag if line else ""
             values[f"rule{n}"] = scene["rule"]
+        if template is not None:
+            values = {k: v for k, v in values.items() if k in template.slots}
         return values
 
 
@@ -90,8 +94,8 @@ def shown_in_order(variables: dict[str, str], template: Template) -> list[str]:
 def script_problems(script: ReelScript, template: Template) -> list[str]:
     """What code can check for certain, before the links go in."""
     problems = []
-    if len(script.scenes) != SCENES:
-        problems.append(f"There must be exactly {SCENES} scenes (there are {len(script.scenes)}).")
+    if len(script.scenes) != template.scenes:
+        problems.append(f"There must be exactly {template.scenes} scenes (there are {len(script.scenes)}).")
     ids = [s["line_id"] for s in script.scenes]
     if unknown := [i for i in ids if i not in BY_ID]:
         problems.append(f"Unknown line ids: {', '.join(unknown)}. Use only the ids given.")
@@ -103,7 +107,7 @@ def script_problems(script: ReelScript, template: Template) -> list[str]:
             problems.append(problem)
     if not _TIME.match(script.time):
         problems.append(f'The time must look like "9:12 PM" (it is "{script.time}").')
-    variables = script.variables()
+    variables = script.variables(template)
     for slot_id, slot in template.slots.items():
         value = variables.get(slot_id, "")
         if not value.strip() and not slot_id.startswith("tag"):
@@ -123,10 +127,11 @@ def finished_captions(script: ReelScript, links: dict[str, str]) -> dict[str, st
 # ---------------------------------------------------------------- prompts
 
 
-WRITE_SYSTEM = """You write the script for one social media reel for Brin Front Desk, a virtual assistant that answers
-a med spa's phone. The reel is made from a fixed template: you fill its slots and write the captions, and code builds
-the video from them. The audience is owners and front desk managers of single-location US med spas; the goal is that
-they try the live demo. Most people watch muted, so the words on screen carry everything.
+WRITE_SYSTEM = """You write the script for one social media post (a reel or an image) for Brin Front Desk, a virtual
+assistant that answers a med spa's phone. The post is made from a fixed template: you fill its slots and write the
+captions, and code builds the reel or image from them. The audience is owners and front desk managers of
+single-location US med spas; the goal is that they try the live demo. Most people scroll past with the sound off, so the
+words on screen carry everything.
 
 How to work:
 - Turn the idea into the template's story. Keep the idea's point and pain point.
@@ -157,8 +162,9 @@ def _template_block(template: Template) -> str:
     limits = "\n".join(f"- {s.id}: {s.label}, at most {s.max_length} characters" for s in template.slots.values())
     return (
         f"What the reel shows:\n{template.description}\n\n"
-        f"Its slots (you write time, the scenes' questions and rules, closing and cta; code fills the answers, tags and "
-        f"the link):\n{limits}"
+        f"It shows {template.scenes} scene(s): write exactly {template.scenes} in scenes. Its slots (you write time, the "
+        f"scenes' questions and rules{', closing' if 'closing' in template.slots else ''} and cta; code fills the "
+        f"answers, tags and the link):\n{limits}"
     )
 
 
@@ -201,9 +207,9 @@ def write_prompt(kb: KnowledgeBase, idea: Idea, template: Template, earlier: Ree
     return "\n\n".join(parts)
 
 
-def write_schema() -> dict:
+def write_schema(template: Template) -> dict:
     text = {"type": "string"}
-    return {
+    schema = {
         "type": "object",
         "properties": {
             "fits": {"type": "boolean"},
@@ -211,7 +217,7 @@ def write_schema() -> dict:
             "time": {"type": "string", "description": 'the time of the call, like "9:12 PM"'},
             "scenes": {
                 "type": "array",
-                "description": f"exactly {SCENES}",
+                "description": f"exactly {template.scenes}",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -235,6 +241,10 @@ def write_schema() -> dict:
         "required": ["fits", "why_not", "time", "scenes", "closing", "cta", "captions"],
         "additionalProperties": False,
     }
+    if "closing" not in template.slots:  # a template with no closing line: the writer is not asked for one
+        del schema["properties"]["closing"]
+        schema["required"].remove("closing")
+    return schema
 
 
 REVIEW_SYSTEM = """You are the compliance reviewer for Brin Front Desk's marketing. Check one finished reel script
@@ -289,7 +299,7 @@ def write_script(claude: Claude, kb: KnowledgeBase, idea: Idea, template: Templa
         answer = claude.structured(
             step="content.script", model=OPUS, system=WRITE_SYSTEM,
             prompt=write_prompt(kb, idea, template, script, problems, feedback, rejected),
-            schema=write_schema(), effort=WRITE_EFFORT if script is None else REWRITE_EFFORT,
+            schema=write_schema(template), effort=WRITE_EFFORT if script is None else REWRITE_EFFORT,
         )
         if answer.get("fits") is False:
             reason = str(answer.get("why_not") or "The writer gave no reason.")
@@ -301,7 +311,7 @@ def write_script(claude: Claude, kb: KnowledgeBase, idea: Idea, template: Templa
         script = ReelScript.from_answer(answer)
         problems = script_problems(script, template)
         if not problems:
-            variables = script.variables()
+            variables = script.variables(template)
             shown = shown_in_order(variables, template)
             final = finished_captions(script, links)
             problems = cap.final_problems(final, shown)
