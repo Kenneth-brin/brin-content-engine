@@ -11,7 +11,7 @@ const geist = localFont({ src: "./fonts/Geist-wght.ttf", variable: "--font-geist
 const fraunces = localFont({ src: "./fonts/Fraunces-wght.ttf", variable: "--font-fraunces", weight: "100 900", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Content engine", template: "%s · Content engine" },
+  title: { default: "Brin content engine", template: "%s · Brin content engine" },
   robots: { index: false, follow: false },
   icons: { icon: "/app-icon.svg" },
 };

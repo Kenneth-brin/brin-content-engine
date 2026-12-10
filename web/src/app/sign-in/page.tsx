@@ -10,7 +10,7 @@ export default function SignInPage() {
       <div className="flex items-center gap-2.5">
         {/* eslint-disable-next-line @next/next/no-img-element -- a tiny local SVG */}
         <img src="/brin-mark.svg" alt="" width={30} height={30} />
-        <span className="font-heading text-xl">Content engine</span>
+        <span className="font-heading text-xl">Brin content engine</span>
       </div>
       <div className="grid gap-5 rounded-2xl border border-border bg-card p-6 shadow-card">
         <div className="grid gap-1.5">
