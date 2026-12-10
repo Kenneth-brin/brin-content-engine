@@ -190,7 +190,7 @@ class Drive(Protocol):
 
 
 class GoogleDrive:
-    """Drive v3 with the engine's own service account (a Content manager on the poster's shared drive)."""
+    """Drive v3 with the engine's own service account (a Content manager on the poster's workflow folder)."""
 
     def __init__(self, service_account_json: str):
         from google.oauth2 import service_account
