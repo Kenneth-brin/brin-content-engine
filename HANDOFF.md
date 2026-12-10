@@ -167,8 +167,8 @@ migration (the first migration installs its schema at the pinned version).
     image (`python -m engine render-test`). Locally: HYPERFRAMES_CMD="npx --yes
     hyperframes@0.10.22"; RUN_RENDER_TESTS=1 runs a real render in pytest.
   - Hand-off to the poster (engine/content/handoff.py), when GOOGLE_SERVICE_ACCOUNT_JSON
-    (the engine's own service account, a Content manager on the "Brin social posts" shared
-    drive) and DRIVE_ROOT_FOLDER_ID (the poster's root, holding Inbox) are set; without
+    (the engine's own service account, a Content manager on the "Brin social posts" shared drive,
+    which holds only the poster's seven stage folders: agreed 2026-12-10) and DRIVE_ROOT_FOLDER_ID (the poster's root, holding Inbox) are set; without
     them rendered pieces wait and are failed 3 days after their pick, saying Drive is not
     set up. Each rendered piece is claimed (rendered to handing_off);
     the video must still be on this server with its recorded checksum, or the piece goes
