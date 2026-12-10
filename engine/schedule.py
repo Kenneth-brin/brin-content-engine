@@ -99,7 +99,8 @@ def run_due(services: Services, slots: tuple[Slot, ...], jobs: dict[str, JobFunc
                 continue
             if not in_window:
                 run.status, run.finished_at = SKIPPED, utcnow()
-                run.detail = f"Missed: the worker was not free between {slot.at:%H:%M} and {slot.until:%H:%M} Central."
+                run.detail = (f"Missed: no tick ran it between {slot.at:%H:%M} and {slot.until:%H:%M} Central "
+                              "(jobs were off or the worker was busy or down).")
             else:
                 try:
                     run.detail = jobs[slot.job](services, run)

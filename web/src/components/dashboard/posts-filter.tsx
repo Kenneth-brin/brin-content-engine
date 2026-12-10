@@ -16,7 +16,8 @@ export const ALL_STAGES: Stage[] = ["with_people", "making", "done", "stopped"];
 export type Filters = { group: GroupBy; show: Stage[]; kind: Kind };
 export const DEFAULT_FILTERS: Filters = { group: "status", show: ALL_STAGES, kind: "all" };
 
-/** Filters from the address (?group=week&show=done,stopped&type=reel), so Back and bookmarks work. */
+/** Filters from the address (?group=week&show=done,stopped&type=reel), so a reload or a bookmark keeps the view.
+ * Changes replace the address rather than add to the history: Back leaves the page, not each chip toggled. */
 export function readFilters(params: URLSearchParams): Filters {
   const group = params.get("group");
   const kind = params.get("type");

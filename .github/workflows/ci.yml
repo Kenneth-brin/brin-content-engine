@@ -3,6 +3,8 @@
 #   tests  the full test suite, on SQLite and on Postgres (production runs Postgres),
 #          plus the migrations up, down and up again on an empty Postgres
 #   web    the dashboard (web/): lint, types and a production build
+#   e2e    what Kenneth and the founder do on the dashboard, clicked through in a real browser
+#          (Chromium) on the production build, with the real engine API behind it
 #   image  the container Railway runs builds, starts and reports healthy, serves the dashboard,
 #          and keeps the engine's private API out of reach
 # No secrets are used: email is the file backend and nothing paid is called.
@@ -31,7 +33,7 @@ jobs:
         with:
           python-version-file: .python-version
       - run: pip install ruff==0.17.6
-      - run: ruff check engine tests migrations
+      - run: ruff check engine tests migrations e2e
 
   tests:
     runs-on: ubuntu-latest
@@ -90,6 +92,37 @@ jobs:
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: pip install -r requirements-dev.txt
+      - name: Build the dashboard the journeys click through
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - run: python -m playwright install --with-deps chromium
+      - run: pytest e2e --tracing retain-on-failure --output e2e-results
+      - name: Keep the browser traces when a journey fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-traces
+          path: e2e-results
+          retention-days: 7
 
   image:
     runs-on: ubuntu-latest

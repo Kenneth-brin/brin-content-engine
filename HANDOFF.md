@@ -48,7 +48,8 @@ Sibling repos in C:\Users\Kenneth\Documents\brin:
     .venv/Scripts/python.exe -m pip install -r requirements-dev.txt
     .venv/Scripts/python.exe -m pytest                 # SQLite
     TEST_DATABASE_URL=postgresql+psycopg://... pytest  # Postgres
-    .venv/Scripts/python.exe -m ruff check engine tests migrations
+    .venv/Scripts/python.exe -m ruff check engine tests migrations e2e
+    .venv/Scripts/python.exe -m pytest e2e --browser-channel msedge   # browser journeys (needs a web/ build)
     .venv/Scripts/alembic.exe upgrade head             # uses DATABASE_URL
     .venv/Scripts/python.exe -m engine status          # pause, spend, recent runs
     .venv/Scripts/python.exe -m engine check-kb
@@ -352,6 +353,27 @@ migration (the first migration installs its schema at the pinned version).
 - Local run: FastAPI on 127.0.0.1:8000 with INTERNAL_API_TOKEN set, then in web/ `npm run build` and
   `ENGINE_URL=http://127.0.0.1:8000 INTERNAL_API_TOKEN=... npx next start -p 3000`. With
   MAIL_BACKEND=file the sign-in link lands in OUTBOX_DIR.
+
+- Browser journeys (e2e/, 2026-12-10): pytest-playwright, as in the poster. The engine is served once
+  behind a socket and each test plugs in a fresh engine; the Next.js production build starts once.
+  Covered: sign-in (only the two addresses, a link works once, HttpOnly cookie, sign-out), pause and
+  resume with the button sampled every 50 ms (it never moves), Withdraw's fuse and Undo, the posts
+  filter kept in the address, Insights' tooltip and table, dark tiles after a reload, the engine down
+  and Try again, and every page at 390 and 360 px (no sideways scroll, all five sections in the bar,
+  24 px tap targets; chart bars are exempt because their table is beside them). Sabotage-checked:
+  8 breaks, each failed its journey. CI runs them in an e2e job on Playwright's Chromium.
+  E2E_SHOTS=<folder> saves a full-page screenshot of each phone page.
+- Phone fixes from those journeys: the section bar spans the width on phones with tighter pills (it
+  scrolls inside itself below about 330 px), the last week on Insights reads "Now" on phones, and
+  "Show as a table", "All posts" and the founder's-reason links are at least 24 px tall.
+- Rehearsal (2026-12-10), not in CI: a whole Friday through engine.tick.run_tick on the local
+  Postgres with the test suite's Claude stand-in, a local Drive and the real renderer, the clock
+  moved by hand: research 06:00, heartbeat 07:00, ideas email 08:00, marketing's emailed link at 10:30,
+  script, render, QA and hand-off in that tick, the poster's Posted read next tick, reminder and 3 PM
+  doing nothing, weekly summary 16:00. Replaying the day changed nothing. Then the real image with
+  RUN_JOBS=1 against Postgres: the 5-minute cron fired on its own, two workers ran each tick once, a
+  tick left "doing" blocked nothing, and a stop signal ended the service cleanly (exit 0). The
+  missed-slot note now reads "no tick ran it ... (jobs were off or the worker was busy or down)".
 
 ## Known gaps
 

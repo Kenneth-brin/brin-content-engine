@@ -26,9 +26,9 @@ export function SectionNav() {
 
 export function SectionList({ active, animated = false }: { active: number | null; animated?: boolean }) {
   return (
-    <ul className="flex rounded-full bg-foreground/[0.06] p-1">
+    <ul className="flex max-w-full overflow-x-auto rounded-full bg-foreground/[0.06] p-1 [scrollbar-width:none] max-sm:w-full max-sm:justify-between">
       {SECTIONS.map((section, i) => (
-        <li key={section.href} className="relative">
+        <li key={section.href} className="relative shrink-0">
           {i === active &&
             (animated ? (
               <motion.span
@@ -43,7 +43,7 @@ export function SectionList({ active, animated = false }: { active: number | nul
           <Link
             href={section.href}
             aria-current={i === active ? "page" : undefined}
-            className={`relative block rounded-full px-4 py-1.5 text-sm font-medium no-underline transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+            className={`relative block rounded-full px-2 py-1.5 text-[13px] font-medium sm:px-4 sm:text-sm no-underline transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
               i === active ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
             }`}
           >

@@ -67,6 +67,7 @@ def test_a_missed_window_is_skipped_not_run_late(services):
     calls, registry = _counter()
     runs = run_due(services, (SLOT,), registry, now=TUE_1300)
     assert [r.status for r in runs] == [SKIPPED]
+    assert runs[0].detail.startswith("Missed: no tick ran it") and "worker was busy or down" in runs[0].detail
     assert calls == []
 
 

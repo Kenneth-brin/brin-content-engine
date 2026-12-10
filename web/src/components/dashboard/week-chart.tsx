@@ -35,7 +35,7 @@ function weekEnd(start: string): string {
   return new Date(Date.UTC(y, m - 1, d + 6)).toISOString().slice(0, 10);
 }
 
-/** Under each column: the month where a new one starts, and "This week" at the end. */
+/** Under each column: the month where a new one starts, and "This week" at the end ("Now" on phones). */
 function axisLabel(weeks: Week[], i: number): string {
   if (i === weeks.length - 1) return "This week";
   const month = weeks[i].start.slice(0, 7);
@@ -183,8 +183,15 @@ export function WeekChart({ weeks, intro = true }: { weeks: Week[]; intro?: bool
         <span />
         <div className="mt-2 grid text-[11px] text-muted-foreground" style={{ gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))` }} aria-hidden="true">
           {weeks.map((w, i) => (
-            <span key={w.start} className={`truncate text-center ${i === weeks.length - 1 ? "font-medium text-foreground" : ""}`}>
-              {axisLabel(weeks, i)}
+            <span key={w.start} className={`text-center ${i === weeks.length - 1 ? "whitespace-nowrap font-medium text-foreground" : "truncate"}`}>
+              {i === weeks.length - 1 ? (
+                <>
+                  <span className="sm:hidden">Now</span>
+                  <span className="max-sm:hidden">{axisLabel(weeks, i)}</span>
+                </>
+              ) : (
+                axisLabel(weeks, i)
+              )}
             </span>
           ))}
         </div>
@@ -195,7 +202,7 @@ export function WeekChart({ weeks, intro = true }: { weeks: Week[]; intro?: bool
       </p>
 
       <details className="text-sm">
-        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Show as a table</summary>
+        <summary className="cursor-pointer py-1 text-muted-foreground hover:text-foreground">Show as a table</summary>
         <table className="mt-2 w-full max-w-md text-left tabular-nums">
           <thead>
             <tr className="text-muted-foreground">
