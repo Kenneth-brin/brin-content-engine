@@ -363,6 +363,10 @@ migration (the first migration installs its schema at the pinned version).
   24 px tap targets; chart bars are exempt because their table is beside them). Sabotage-checked:
   8 breaks, each failed its journey. CI runs them in an e2e job on Playwright's Chromium.
   E2E_SHOTS=<folder> saves a full-page screenshot of each phone page.
+- Chart tables (components/dashboard/table-reveal.tsx): each chart's "Show as a table" opens with a
+  turning chevron, a sliding panel and rows rising in one by one; hovering a row lights its bar in the
+  chart above. Spend: a bar behind each amount, the top day marked, a total. Weekly: legend-coloured
+  dots on real counts, zeros in the muted colour (still AA), "This week" marked, totals.
 - Phone fixes from those journeys: the section bar spans the width on phones with tighter pills (it
   scrolls inside itself below about 330 px), the last week on Insights reads "Now" on phones, and
   "Show as a table", "All posts" and the founder's-reason links are at least 24 px tall.

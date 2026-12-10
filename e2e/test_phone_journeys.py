@@ -29,7 +29,7 @@ SMALL_TARGETS = """() => {
         // A chart's bars are exempt where the same numbers are a tap away in its table (WCAG 2.5.8, equivalent).
         let box = el.parentElement, tabled = false;
         for (let i = 0; i < 6 && box && !tabled; i++, box = box.parentElement)
-            tabled = [...box.querySelectorAll(':scope summary')].some(s => s.textContent.includes('Show as a table'));
+            tabled = !!box.querySelector('[data-table-toggle]');
         if (tabled && el.tagName === 'BUTTON' && el.closest('svg, [aria-label], [role="img"]')) continue;
         if (r.width >= 24 && r.height >= 24) continue;
         const name = (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 40);

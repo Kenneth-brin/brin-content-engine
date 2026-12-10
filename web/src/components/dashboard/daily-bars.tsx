@@ -6,6 +6,7 @@ import { useState } from "react";
 import { day, money } from "@/lib/format";
 
 import { ChartTooltip, TooltipRow } from "./chart-tooltip";
+import { BODY, GROW, ROW, ROW_CLASS, TableReveal } from "./table-reveal";
 
 /** Spend per day this month: one series, one colour, bars that rise in, a tooltip on hover or focus, and a table view. */
 export function DailyBars({ month, byDay }: { month: string; byDay: { day: string; spent: number }[] }) {
@@ -67,27 +68,51 @@ export function DailyBars({ month, byDay }: { month: string; byDay: { day: strin
         <span>{day(rows[0].key)}</span>
         <span>{day(rows[rows.length - 1].key)}</span>
       </div>
-      <details className="text-sm">
-        <summary className="cursor-pointer py-1 text-muted-foreground hover:text-foreground">Show as a table</summary>
-        <table className="mt-2 w-full max-w-sm text-left tabular-nums">
+      <TableReveal>
+        <table className="w-full max-w-md text-left tabular-nums">
           <thead>
             <tr className="text-muted-foreground">
-              <th className="py-1 font-medium">Day</th>
-              <th className="py-1 text-right font-medium">Spent</th>
+              <th scope="col" className="pb-2 font-medium">Day</th>
+              <th scope="col" className="pb-2 text-right font-medium">Spent</th>
             </tr>
           </thead>
-          <tbody>
+          <motion.tbody variants={BODY} initial="hidden" animate="shown">
             {rows
               .filter((r) => r.spent > 0)
               .map((r) => (
-                <tr key={r.key} className="border-t border-border">
-                  <td className="py-1">{day(r.key)}</td>
-                  <td className="py-1 text-right">{money(r.spent)}</td>
-                </tr>
+                <motion.tr
+                  key={r.key}
+                  variants={ROW}
+                  className={ROW_CLASS}
+                  onPointerEnter={() => setActive(r.key)}
+                  onPointerLeave={() => setActive(null)}
+                >
+                  <th scope="row" className="py-2 pr-4 font-normal whitespace-nowrap">
+                    {day(r.key)}
+                    {r.spent === top && <span className="ml-2 rounded-full bg-[#4356c9]/10 px-1.5 py-0.5 text-[11px] font-medium text-[#3646a8] dark:bg-[#6078ea]/20 dark:text-[#aab8f7]">Top day</span>}
+                  </th>
+                  <td className="relative py-2 text-right">
+                    <motion.span
+                      variants={GROW}
+                      aria-hidden="true"
+                      className="absolute inset-y-1.5 right-0 rounded-[4px] bg-[#4356c9]/12 dark:bg-[#6078ea]/20"
+                      style={{ width: `${(r.spent / top) * 100}%`, transformOrigin: "100% 50%" }}
+                    />
+                    <span className="relative pr-2">{money(r.spent)}</span>
+                  </td>
+                </motion.tr>
               ))}
-          </tbody>
+          </motion.tbody>
+          <tfoot>
+            <tr className="border-t-2 border-border">
+              <th scope="row" className="pt-2 text-left font-medium">Total</th>
+              <td className="pt-2 text-right font-medium">
+                <span className="pr-2">{money(total)}</span>
+              </td>
+            </tr>
+          </tfoot>
         </table>
-      </details>
+      </TableReveal>
     </figure>
   );
 }

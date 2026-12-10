@@ -9,7 +9,7 @@ unsetting its setting. Nothing is paid, emailed or posted until the step that sa
 | What | Where | Then set |
 |---|---|---|
 | Anthropic API key | console.anthropic.com, a key for this engine only | `ANTHROPIC_API_KEY` |
-| Monthly spend cap | $150, as agreed (emails at 80%, stops at 100%) | `MONTHLY_SPEND_CAP_USD=150` |
+| Monthly spend cap | $95: just under the Anthropic key's own $100 monthly limit, so the engine stops itself cleanly first (emails at $76, stops at $95) | `MONTHLY_SPEND_CAP_USD=95` |
 | Resend sender | a verified sending domain in Resend | `MAIL_BACKEND=resend`, `RESEND_API_KEY`, `MAIL_FROM` (e.g. `Brin Content <content@brinsolutions.com>`) |
 | Who gets what | you, the founder, marketing (comma separated) | `OPS_EMAIL`, `FOUNDER_EMAIL`, `MARKETING_EMAIL` |
 | Database | Supabase, the unused project, session pooler address | `DATABASE_URL` |

@@ -190,8 +190,13 @@ def test_insights_shows_the_founders_decisions_with_a_tooltip_and_a_table(page: 
     expect(tooltip).to_be_visible()
     expect(tooltip).to_contain_text("1")
 
-    page.get_by_text("Show as a table").last.click()
-    expect(page.get_by_role("table").last).to_be_visible()
+    toggle = page.get_by_role("button", name="Show as a table").last
+    toggle.click()
+    weekly = page.get_by_role("table").filter(has_text="Week of")
+    expect(weekly).to_be_visible()
+    expect(weekly).to_contain_text("This week")
+    page.get_by_role("button", name="Hide the table").click()
+    expect(weekly).to_have_count(0)
 
 
 # ---------------------------------------------------------------- theme
