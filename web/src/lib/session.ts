@@ -6,13 +6,13 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { SignedOut } from "./engine";
+import { SESSION_COOKIE, SESSION_TOKEN } from "./session-cookie";
 
-export const SESSION_COOKIE = "engine_session";
-const TOKEN = /^[A-Za-z0-9_-]{16,200}$/;
+export { SESSION_COOKIE };
 
 export async function sessionToken(): Promise<string | null> {
   const value = (await cookies()).get(SESSION_COOKIE)?.value ?? "";
-  return TOKEN.test(value) ? value : null;
+  return SESSION_TOKEN.test(value) ? value : null;
 }
 
 /** The session, or straight to the sign-in page. */
