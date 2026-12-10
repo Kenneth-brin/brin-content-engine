@@ -145,7 +145,7 @@ jobs:
           exit 1
       - name: The dashboard answers, and the engine's private API is out of reach
         run: |
-          curl -fsS http://127.0.0.1:8080/sign-in | grep -q "Content engine"
+          curl -fsS http://127.0.0.1:8080/sign-in | grep -q "Brin content engine"
           # Only Next.js is public: the engine's dashboard API has no public address.
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/dash/overview)" = "404"
           # Marketing's links still reach the engine's own pages (an unknown link is a 404 page, not an error).
