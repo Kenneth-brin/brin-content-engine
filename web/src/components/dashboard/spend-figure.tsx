@@ -5,8 +5,10 @@ import { useState } from "react";
 
 import Counter from "@/components/Counter";
 import RubberSegment from "@/components/RubberSegment";
-import { centralParts, money } from "@/lib/format";
+import { centralParts, day, money } from "@/lib/format";
 import { useDark } from "@/lib/use-dark";
+
+import { ChartTooltip, TooltipRow } from "./chart-tooltip";
 
 type Range = "day" | "week" | "month";
 const RANGES = [
@@ -101,17 +103,40 @@ function Trend({ byDay, today }: { byDay: { day: string; spent: number }[]; toda
   const spentOn = new Map(byDay.map((e) => [e.day, e.spent]));
   const days = Array.from({ length: inMonth }, (_, i) => {
     const key = `${today.slice(0, 8)}${String(i + 1).padStart(2, "0")}`;
-    return { value: spentOn.get(key) ?? 0, future: i + 1 > d };
+    return { key, value: spentOn.get(key) ?? 0, future: i + 1 > d };
   });
   const top = Math.max(...days.map((x) => x.value));
+  const [active, setActive] = useState<number | null>(null);
+  const shown = active === null ? null : days[active];
+  // Pointer only: the day under the pointer, from its position along the strip. The Spend page has
+  // the same numbers for keyboards and screen readers (a focusable chart and a table).
+  const point = (event: React.PointerEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const i = Math.min(inMonth - 1, Math.max(0, Math.floor(((event.clientX - box.left) / box.width) * inMonth)));
+    setActive(days[i].future ? null : i);
+  };
   return (
-    <div className="mt-auto flex h-9 items-end gap-[2px]" role="img" aria-label={`Spend per day this month, highest ${money(top)}`}>
+    <div
+      className="relative mt-auto flex h-9 cursor-default items-end gap-[2px]"
+      role="img"
+      aria-label={`Spend per day this month, highest ${money(top)}`}
+      onPointerMove={point}
+      onPointerLeave={() => setActive(null)}
+    >
+      <ChartTooltip index={shown ? active : null} count={inMonth}>
+        {shown && (
+          <>
+            <p className="mb-1 font-medium">{day(shown.key)}{shown.key === today ? " · today" : ""}</p>
+            <TooltipRow colour="#4356C9" label="Spent" value={money(shown.value)} />
+          </>
+        )}
+      </ChartTooltip>
       {days.map((x, i) => (
         <span
           key={i}
-          className={`flex-1 rounded-t-[2px] ${
+          className={`flex-1 rounded-t-[2px] transition-opacity duration-150 ${
             x.future ? "bg-foreground/[0.06]" : x.value ? "bg-[#4356c9]/45 dark:bg-[#6078ea]/55" : "bg-foreground/15"
-          }`}
+          } ${active !== null && active !== i ? "opacity-50" : ""} ${active === i ? "bg-[#4356c9]! dark:bg-[#6078ea]!" : ""}`}
           style={{ height: !x.future && x.value ? `max(3px, ${(x.value / top) * 100}%)` : "2px" }}
         />
       ))}

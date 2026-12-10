@@ -9,7 +9,8 @@ import { SECTIONS } from "@/lib/sections";
 function sectionOf(pathname: string): number {
   if (pathname.startsWith("/posts")) return 1;
   if (pathname.startsWith("/weekly")) return 2;
-  if (pathname.startsWith("/spend")) return 3;
+  if (pathname.startsWith("/insights")) return 3;
+  if (pathname.startsWith("/spend")) return 4;
   return 0;
 }
 

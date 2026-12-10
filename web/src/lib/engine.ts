@@ -3,7 +3,7 @@
 // about who may sign in, what is shown and the pause switch; this file only carries calls.
 import "server-only";
 
-import type { Overview, PostDetail, PostList, Weeks } from "./engine-types";
+import type { Insights, Overview, PostDetail, PostList, Weeks } from "./engine-types";
 
 const ENGINE_URL = process.env.ENGINE_URL ?? "http://127.0.0.1:8000";
 
@@ -61,6 +61,7 @@ export const api = {
   },
   media: (session: string, id: number) => engine(`/api/dash/posts/${id}/media`, { session }),
   thumb: (session: string, id: number) => engine(`/api/dash/posts/${id}/thumb`, { session }),
+  insights: (session: string) => json<Insights>("/api/dash/insights", { session }),
   weeks: (session: string, count = 8) => json<Weeks>(`/api/dash/weeks?count=${count}`, { session }),
   withdraw: async (session: string, id: number): Promise<{ ok: boolean; message: string }> => {
     const response = await engine(`/api/dash/posts/${id}/withdraw`, { method: "POST", session });

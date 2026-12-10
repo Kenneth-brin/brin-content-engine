@@ -283,3 +283,76 @@ def test_posts_come_newest_first_by_the_day_picked_and_page_in_that_order(api, s
     rest = api.get(f"/api/dash/posts?limit=2&before={first['next_before']}", headers=headers).json()
     assert [p["title"] for p in rest["items"]] == ["Older 2", "Older 0"] and rest["next_before"] is None
     assert [p["title"] for p in views.overview(services, now=NOW)["pieces"]][:2] == ["Missed calls at night", "Older 1"]
+
+
+# ---------------------------------------------------------------- insights
+
+
+def _post(session, day_, status, template="three-things", stream="PP-01", revision=0, feedback=None,
+          made=None, sent=None, posted=None, automatic=None, fmt="reel"):
+    batch = IdeaBatch(run_date=day_, slot=0, kind="morning", status=SENT)
+    session.add(batch)
+    session.flush()
+    idea = Idea(batch_id=batch.id, rank=1, title=f"{status} {day_}", format=fmt, stream=stream, hook="h", angle="a",
+                cta="c", label=FRESH, evidence_summary="", sources="[]", status="picked")
+    session.add(idea)
+    session.flush()
+    if automatic is not None:
+        session.add(DayPick(run_date=day_, idea_id=idea.id, picked_by="x", automatic=automatic))
+    piece = Piece(idea_id=idea.id, run_date=day_, format=fmt, template=template, status=status, revision=revision,
+                  feedback=feedback, created_at=made, handed_off_at=sent, posted_at=posted)
+    session.add(piece)
+    session.flush()
+    return piece
+
+
+def test_insights_count_what_the_founder_decided(services, session):
+    monday = TODAY - timedelta(days=TODAY.weekday())
+    t0 = NOW - timedelta(days=1)
+    _post(session, TODAY, "posted", made=t0, sent=t0 + timedelta(hours=1), posted=t0 + timedelta(hours=10), automatic=False)
+    _post(session, TODAY - timedelta(days=1), "posted", template="chat-card", revision=1, fmt="image",
+          made=t0, sent=t0 + timedelta(hours=3), posted=t0 + timedelta(hours=30), automatic=True)
+    _post(session, monday - timedelta(days=7), "not_posted", stream="PP-02", feedback="Not this one.", automatic=False)
+    _post(session, monday - timedelta(days=6), "with_marketing", stream="evergreen", feedback="Too salesy.")
+    _post(session, monday - timedelta(days=5), "with_poster")  # not decided yet
+    _post(session, monday - timedelta(days=4), "withdrawn")
+    _post(session, monday - timedelta(days=3), "failed")
+    _post(session, monday - timedelta(weeks=13), "posted")  # older than the 12 weeks counted
+    session.add(UsageEntry(step="content.script", provider="anthropic", model="m", cost_usd=Decimal("9"),
+                           month="2026-12", created_at=NOW))
+    session.commit()
+
+    data = views.insights(services, now=NOW)
+    assert (data["made"], data["decided"], data["posted"]) == (7, 4, 2)
+    assert data["approval"] == 0.5 and data["first_try"] == 1
+    assert data["pick_to_post_hours"] == 20.0  # the median of 10 and 30
+    assert data["pick_to_founder_hours"] == 2.0
+    assert (data["failed"], data["withdrawn"]) == (1, 1)
+    assert data["cost"] == {"month": "2026-12", "spent": 9.0, "posted": 2, "per_post": 4.5}
+    assert data["picks"] == {"marketing": 2, "automatic": 1}
+    assert data["weeks"][-1] == {"start": monday.isoformat(), "posted": 2, "turned_down": 0, "open": 0}
+    assert data["weeks"][-2]["turned_down"] == 2 and data["weeks"][-2]["open"] == 1
+    templates = {g["key"]: g for g in data["by_template"]}
+    assert templates["three-things"]["decided"] == 3 and templates["three-things"]["posted"] == 1
+    assert templates["chat-card"]["rate"] == 1.0
+    pain = {g["id"]: g for g in data["by_pain_point"] if g["id"]}
+    assert pain["PP-01"]["key"].startswith("The phone rings") and pain["PP-01"]["posted"] == 2
+    assert pain["PP-02"]["rate"] == 0.0
+    assert any(g["key"] == "Evergreen" for g in data["by_pain_point"])
+    assert [r["said"] for r in data["reasons"]] == ["Too salesy.", "Not this one."]  # newest first
+
+
+def test_insights_with_nothing_decided_yet(api, services):
+    headers = _signed_in(api, services)
+    data = api.get("/api/dash/insights", headers=headers).json()
+    assert data["decided"] == 0 and data["approval"] is None and data["cost"]["per_post"] is None
+    assert len(data["weeks"]) == 12 and api.get("/api/dash/insights").status_code == 401
+
+
+def test_cost_per_post_counts_only_this_months_posts(services, session):
+    _post(session, TODAY, "posted", posted=NOW)
+    _post(session, TODAY - timedelta(days=30), "posted", posted=NOW - timedelta(days=30))  # went out in November
+    session.add(UsageEntry(step="content.script", provider="anthropic", model="m", cost_usd=Decimal("6"),
+                           month="2026-12", created_at=NOW))
+    session.commit()
+    assert views.insights(services, now=NOW)["cost"] == {"month": "2026-12", "spent": 6.0, "posted": 1, "per_post": 6.0}

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import MagicBento from "@/components/MagicBento";
 import type { Overview } from "@/lib/engine-types";
+import { useFirstEntrance } from "@/lib/first-entrance";
 import { useDark } from "@/lib/use-dark";
 
 import { EngineTile } from "./engine-switch";
@@ -33,6 +34,7 @@ const SHORT_STATUS: Record<string, string> = {
 export function OverviewBento({ data }: { data: Overview }) {
   const dark = useDark();
   const now = useNow(data.now);
+  const intro = useFirstEntrance("overview");
 
   const posts = (
     <div className="flex h-full min-h-0 flex-col gap-2">
@@ -76,6 +78,7 @@ export function OverviewBento({ data }: { data: Overview }) {
       enableMagnetism={false}
       clickEffect={false}
       textAutoHide={false}
+      intro={intro}
       items={[
         {
           id: "spend",

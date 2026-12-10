@@ -318,6 +318,14 @@ migration (the first migration installs its schema at the pinned version).
   and offers a new one. Pause and resume confirm with a word that pops from the button (no toast, no
   banner: the Engine tile shows who paused and when); the remaining toasts sit bottom right, clear of
   the navigation. Pages refresh their data on returning to the tab and every 5 minutes while visible.
+- Insights (/insights, engine/dashboard/views.py insights()): the last 12 weeks of how posts get through
+  the founder: approval rate (posted of decided; left with marketing counts as decided), first-try
+  approvals, median pick-to-posted and pick-to-founder time, cost per post this month, a stacked
+  weekly chart (posted, turned down, still on its way; colours checked with the dataviz validator per
+  theme, with a table view), approval per template and per pain point (named from the knowledge base),
+  the founder's recent reasons, and marketing's picks against the 3 PM pick. Not audience results:
+  reach and sign-ups wait on a source (the poster's platform IDs with insights permission; where
+  sign-ups are recorded with their UTM tag).
 - React Bits components in web/src/components/*.tsx (Click Spark, Counter, Dot Grid, Fuse Button, Magic
   Bento, Rubber Segment), copied from the registry and kept close to upstream; eslint.config.mjs
   turns the React Compiler rules off for those files only. Changed: Chroma Grid routes plain clicks
