@@ -8,6 +8,7 @@ import { day } from "@/lib/format";
 import { useDark } from "@/lib/use-dark";
 
 import { ChartTooltip, TooltipRow } from "./chart-tooltip";
+import { BODY, ROW, ROW_CLASS, TableReveal } from "./table-reveal";
 
 type Week = Insights["weeks"][number];
 type Series = "posted" | "turned_down" | "open";
@@ -201,31 +202,62 @@ export function WeekChart({ weeks, intro = true }: { weeks: Week[]; intro?: bool
         {shown ? `Week of ${day(shown.start)}: ${shown.posted} posted, ${shown.turned_down} turned down, ${shown.open} on its way` : ""}
       </p>
 
-      <details className="text-sm">
-        <summary className="cursor-pointer py-1 text-muted-foreground hover:text-foreground">Show as a table</summary>
-        <table className="mt-2 w-full max-w-md text-left tabular-nums">
+      <TableReveal>
+        <table className="w-full max-w-lg text-left tabular-nums">
           <thead>
             <tr className="text-muted-foreground">
-              <th scope="col" className="py-1 font-medium">Week of</th>
+              <th scope="col" className="pb-2 font-medium">Week of</th>
               {STACK.map((s) => (
-                <th key={s} scope="col" className="py-1 text-right font-medium">
+                <th key={s} scope="col" className="pb-2 pl-3 text-right font-medium whitespace-nowrap">
+                  <span className="mr-1.5 inline-block size-2 rounded-[3px] align-middle" style={{ background: colours[s] }} aria-hidden="true" />
                   {LABELS[s]}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody>
-            {weeks.map((w) => (
-              <tr key={w.start} className="border-t border-border">
-                <th scope="row" className="py-1 font-normal">{day(w.start)}</th>
-                {STACK.map((s) => (
-                  <td key={s} className="py-1 text-right">{w[s]}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
+          <motion.tbody variants={BODY} initial="hidden" animate="shown">
+            {weeks.map((w, i) => {
+              const now = i === weeks.length - 1;
+              return (
+                <motion.tr
+                  key={w.start}
+                  variants={ROW}
+                  className={`${ROW_CLASS} ${total(w) === 0 ? "text-muted-foreground" : ""} ${active === i ? "bg-foreground/[0.04]" : ""}`}
+                  onPointerEnter={() => setActive(i)}
+                  onPointerLeave={() => setActive(null)}
+                >
+                  <th scope="row" className="py-2 font-normal whitespace-nowrap">
+                    {day(w.start)}
+                    {now && <span className="ml-2 rounded-full bg-foreground/[0.07] px-1.5 py-0.5 text-[11px] font-medium text-foreground">This week</span>}
+                  </th>
+                  {STACK.map((s) => (
+                    <td key={s} className="py-2 pl-3 text-right">
+                      {w[s] > 0 ? (
+                        <span className="font-medium text-foreground">
+                          <span className="mr-1.5 inline-block size-1.5 rounded-full align-middle" style={{ background: colours[s] }} aria-hidden="true" />
+                          {w[s]}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">0</span>
+                      )}
+                    </td>
+                  ))}
+                </motion.tr>
+              );
+            })}
+          </motion.tbody>
+          <tfoot>
+            <tr className="border-t-2 border-border">
+              <th scope="row" className="pt-2 text-left font-medium">Total</th>
+              {STACK.map((s) => (
+                <td key={s} className="pt-2 pl-3 text-right font-medium">
+                  {weeks.reduce((sum, w) => sum + w[s], 0)}
+                </td>
+              ))}
+            </tr>
+          </tfoot>
         </table>
-      </details>
+      </TableReveal>
     </figure>
   );
 }
