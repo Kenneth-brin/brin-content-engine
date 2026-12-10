@@ -2,7 +2,9 @@
 #   lint   ruff: real mistakes, not style
 #   tests  the full test suite, on SQLite and on Postgres (production runs Postgres),
 #          plus the migrations up, down and up again on an empty Postgres
-#   image  the container Railway runs builds, starts and reports healthy
+#   web    the dashboard (web/): lint, types and a production build
+#   image  the container Railway runs builds, starts and reports healthy, serves the dashboard,
+#          and keeps the engine's private API out of reach
 # No secrets are used: email is the file backend and nothing paid is called.
 
 name: CI
@@ -69,6 +71,26 @@ jobs:
         run: alembic upgrade head && alembic downgrade base && alembic upgrade head && alembic downgrade base
       - run: pytest
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -82,12 +104,26 @@ jobs:
             -e PORT=8080 \
             -e DATABASE_URL=sqlite:////tmp/engine.db \
             brin-content-engine
-          for i in $(seq 1 60); do
+          for i in $(seq 1 90); do
             if curl -fsS http://127.0.0.1:8080/health; then exit 0; fi
             sleep 1
           done
           docker logs app
           exit 1
+      - name: The dashboard answers, and the engine's private API is out of reach
+        run: |
+          curl -fsS http://127.0.0.1:8080/sign-in | grep -q "Content engine"
+          # Only Next.js is public: the engine's dashboard API has no public address.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/dash/overview)" = "404"
+          # Marketing's links still reach the engine's own pages (an unknown link is a 404 page, not an error).
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/pick/not-a-real-link)" = "404"
+          # The engine itself listens only inside the container: on the container's own address the
+          # public port answers and the engine's port does not.
+          ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' app)"
+          test -n "$ip"
+          docker exec app python -c "import socket; socket.create_connection(('$ip', 8080), 2)"
+          ! docker exec app python -c "import socket; socket.create_connection(('$ip', 8000), 2)"
+          docker logs app 2>&1 | tail -20
       - name: It renders every template (reel and image) and each passes the automatic QA
         # The same check, render and probe a piece goes through, with the image's own Chrome and FFmpeg.
         run: docker run --rm -e DATABASE_URL=sqlite:////tmp/engine.db brin-content-engine python -m engine render-test

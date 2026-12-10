@@ -1,4 +1,5 @@
-"""The web service: the health check and the pages behind the ideas email's buttons.
+"""The web service: the health check, the pages behind the ideas email's buttons, and the
+dashboard's private API (engine/dashboard/api.py), which only the Next.js server calls.
 
 Opening a link only shows a page (email scanners open every link); picking
 and suggesting happen when the page's own button is pressed (a POST). Every
@@ -17,6 +18,7 @@ from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 
 from .config import SettingsError
+from .dashboard.api import make_router
 from .ideas import flow
 from .ideas.emails import ACCENT, FORMAT_NAMES, INK, MUTED, PAPER
 from .services import Services, get_services
@@ -70,6 +72,8 @@ def create_app(services: Services | None = None) -> FastAPI:
 
     def svc() -> Services:
         return services or get_services()
+
+    app.include_router(make_router(svc))
 
     @app.get("/health")
     def health():

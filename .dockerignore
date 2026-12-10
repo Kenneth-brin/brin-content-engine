@@ -24,3 +24,9 @@ images/*/.thumbnails
 images/*/.media
 images/*/node_modules
 renders
+# The dashboard is built inside the image (Dockerfile, web stage): never the local build or modules.
+web/node_modules
+web/.next
+web/next-env.d.ts
+web/*.tsbuildinfo
+dry-run

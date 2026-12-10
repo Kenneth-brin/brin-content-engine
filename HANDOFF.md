@@ -279,6 +279,72 @@ migration (the first migration installs its schema at the pinned version).
   RESEARCH_OPTIONS=A,B; run research-now once by hand and read the evidence;
   then the test week, then choose A or B. Phase 2 (ideas and email) after.
 
+## Dashboard (branch dashboard, in progress)
+
+- For Kenneth and the founder. Built like the poster: web/ is Next.js 16 (same versions, lockfile,
+  fonts and React Bits registry as the poster's web/), the engine's FastAPI holds the rules behind a
+  private JSON API (engine/dashboard/api.py, /api/dash/*). Next.js calls it from the server only, with
+  X-Internal-Token (INTERNAL_API_TOKEN, made fresh at each boot; unset, the API answers 503).
+- Sign-in: an emailed link (engine/dashboard/auth.py), only for OPS_EMAIL and FOUNDER_EMAIL. Same answer
+  whatever the address; a link works once within 15 minutes, 5 an hour per address; a session lasts
+  14 days in an HttpOnly cookie and ends when its address leaves the settings. Digests only are stored
+  (migration 0008).
+- Shows: spend against the cap, today's ideas and pick, posts with script, captions and the render,
+  open alerts from the last 14 days (news to marketing left out), recent runs; pause and resume.
+  Marketing's /pick and /suggest links and /health pass through Next.js unchanged.
+- Screens (web/src/app/(dash)), cut down after a UI review (2026-12-09: about half the words):
+  Overview (Magic Bento, four tiles: spend odometer with a Rubber Segment for today, 7 days or the
+  month; today's pick or the countdown to 3 PM; latest posts; Engine: one status word, then only what
+  needs a look, i.e. open alerts, switches that are off, a missed heartbeat, and Pause with Click
+  Spark), Posts (Chroma Grid of stills, near full colour, filtered All / Waiting / Making / Posted /
+  Stopped), a post (render, the founder's words, captions per platform, Withdraw; script, research
+  and timeline folded under "Script and research"), Weekly (one row per week with its counts, the
+  posts as cards with their status, and the founder's words under the post they are about; cards
+  rise in on load, a row at a time; empty weeks fold into one line), Spend (by day with a table view,
+  by step). The section links are a pill whose highlight slides to the current section (motion,
+  reduced-motion aware). A skip link leads to the content.
+- Piles (web/src/components/dashboard/pile.tsx): Posts and Weekly show posts as piles that unfold.
+  Posts are grouped (Status, Type or Week, chosen in the Filter popover with which stages and types
+  to show; the choice lives in the address, e.g. ?group=week&show=done); groups waiting on people
+  start spread, finished ones as a fanned pile. Weekly folds each week to one line with a mini pile;
+  this week starts open. Cards move between pile and grid with shared layout animations (motion);
+  reduced motion skips them.
+- Look: a quiet Dot Grid (React Bits, as in the poster) behind every page, and a light/dark switch
+  in the header (next-themes, class based, light by default, kept in this browser): the icon morphs
+  between sun and moon and the new theme grows as a circle from the switch (a view transition).
+- States: a missing post or address gets an in-app "Nothing here" page; the engine not answering gets an
+  in-app "The engine is not answering, nothing was changed" page with Try again (marketing's /pick and
+  /suggest links get a small page in the engine's look instead); a used or expired sign-in link says so
+  and offers a new one. Pause and resume confirm with a word that pops from the button (no toast, no
+  banner: the Engine tile shows who paused and when); the remaining toasts sit bottom right, clear of
+  the navigation. Pages refresh their data on returning to the tab and every 5 minutes while visible.
+- React Bits components in web/src/components/*.tsx (Click Spark, Counter, Dot Grid, Fuse Button, Magic
+  Bento, Rubber Segment), copied from the registry and kept close to upstream; eslint.config.mjs
+  turns the React Compiler rules off for those files only. Changed: Chroma Grid routes plain clicks
+  through Next.js and has no demo photos (Unsplash); Magic Bento uses Brin navy and sizes tiles to
+  their content in one column (phones). Gooey Nav, Folder Float, Bounce Cards, Animated List and
+  Call Chip were tried and removed. Packages pinned exactly: @hugeicons/react and
+  @hugeicons/core-free-icons (MIT, no install scripts).
+- Withdraw (engine/dashboard/withdraw.py): the Fuse Button calls it only when its 6-second fuse burns out;
+  Undo before then sends nothing. Not sent yet (waiting, scripted, rendered): withdrawn first, so no worker
+  takes it; a half-built folder goes in the bin. With the poster: only while in Inbox or Waiting for
+  approval, by putting its folder in the bin, which is the poster's own documented way to withdraw (it
+  cancels the post and emails everyone). Busy, decided or finished posts are refused; Drive not answering
+  changes nothing.
+- Stills (/api/dash/posts/<id>/thumb): an image post is its own still; a reel's is a frame 3 s in, taken
+  once with FFmpeg and kept next to the video.
+- Packaging (2026-12-10): the Dockerfile builds web/ in its own stage into Next.js's standalone
+  server; start.sh runs the engine on 127.0.0.1:8000, Next.js on $PORT and the worker (RUN_JOBS=1),
+  with a fresh INTERNAL_API_TOKEN each boot for the first two only. Railway's start command,
+  /health and domain are unchanged. CI: a web job (lint, types, build); the image job also checks
+  the dashboard answers, /api/dash has no public address, and port 8000 is closed on the
+  container's own address. Checked locally in Docker: sign-in by email link, HttpOnly session,
+  empty states on an empty database. Phone widths (390) and light mode were checked with
+  headless Chrome (HyperFrames' chrome-headless-shell driven over the DevTools protocol).
+- Local run: FastAPI on 127.0.0.1:8000 with INTERNAL_API_TOKEN set, then in web/ `npm run build` and
+  `ENGINE_URL=http://127.0.0.1:8000 INTERNAL_API_TOKEN=... npx next start -p 3000`. With
+  MAIL_BACKEND=file the sign-in link lands in OUTBOX_DIR.
+
 ## Known gaps
 
 - The music bed in reels/three-things (assets/bgm/track.mp3) is from the HeyGen

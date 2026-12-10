@@ -23,9 +23,10 @@ The rest have safe defaults: `RUN_DAYS` (Monday to Friday), `RESEARCH_PAIN_POINT
 
 ## 2. Switch on, one step at a time
 
-1. **Deploy, jobs off.** Merge the open pull request into main; Railway builds the image. Leave
-   `RUN_JOBS` unset. Check: the health page answers, and in the Railway shell
-   `python -m engine check-settings` says "Settings OK".
+1. **Deploy, jobs off.** Merge the open pull request into main; Railway builds the image (the
+   engine and the dashboard, one service, same start command and `/health` as before). Leave
+   `RUN_JOBS` unset. Check: the health page answers, the address shows the dashboard's sign-in
+   page, and in the Railway shell `python -m engine check-settings` says "Settings OK".
 2. **Rendering on the server.** In the Railway shell: `python -m engine render-test`. Every
    template should print OK (the reel takes about a minute). Optional: `python -m engine dry-run`
    walks one post per template through script checks, render and hand-off into a local stand-in
@@ -33,6 +34,10 @@ The rest have safe defaults: `RUN_DAYS` (Monday to Friday), `RESEARCH_PAIN_POINT
 3. **Jobs and email.** Set `RUN_JOBS=1` and the Resend settings. Next morning you get nothing
    unless something is wrong; `python -m engine status` shows the heartbeat and the month's spend.
    Try `python -m engine pause`, then `resume`.
+   **The dashboard needs real email too:** signing in sends a link to `OPS_EMAIL` or
+   `FOUNDER_EMAIL`, so it works once `MAIL_BACKEND=resend` is set (before that, the link only lands
+   in a file inside the container). Sign in at the Railway address, and pause and resume from the
+   Engine tile as well.
 4. **Research.** Set `RESEARCH_OPTIONS=A,B` and `ANTHROPIC_API_KEY`. Run `python -m engine research-now`
    once by hand and read what it found; then let it run for the A/B week and compare with
    `python -m engine research-report --days 7`.

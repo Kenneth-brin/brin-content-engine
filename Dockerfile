@@ -1,14 +1,27 @@
-# One image, one Railway service: the FastAPI web process and, when RUN_JOBS=1,
-# the Procrastinate worker beside it. Railway builds this file and runs start.sh.
+# One image, one Railway service (start.sh):
+#   Next.js (web/)  the dashboard and every public address, on Railway's $PORT
+#   FastAPI         the engine's pages and private API, reachable only inside the container
+#   the worker      Procrastinate, when RUN_JOBS=1
 # Phase 3: Node, FFmpeg and Chrome headless shell, for HyperFrames rendering.
 
 # Node 22.19 or later is what the HyperFrames CLI needs; taken from the official image.
 FROM node:22-bookworm-slim AS node
 
-# Debian bookworm, named, so the library names below stay valid.
+# --- The dashboard (web/), built once into a small standalone server (same Node as at run time).
+FROM node:22-bookworm-slim AS web
+WORKDIR /web
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build
+
+# --- The running service. Debian bookworm, named, so the library names below stay valid.
 FROM python:3.11-slim-bookworm
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
     # The CLI quietly: no usage reports, no update checks, no installs at render time.
     HYPERFRAMES_NO_TELEMETRY=1 \
     DO_NOT_TRACK=1 \
@@ -43,6 +56,11 @@ COPY alembic.ini start.sh ./
 COPY docs ./docs
 COPY reels ./reels
 COPY images ./images
+
+# The dashboard: only the standalone server and its static files, not the build tools.
+COPY --from=web /web/.next/standalone ./web
+COPY --from=web /web/.next/static ./web/.next/static
+COPY --from=web /web/public ./web/public
 
 # Run as an ordinary user, not root.
 RUN useradd --create-home --uid 10001 app && mkdir -p /app/renders && chown -R app /app

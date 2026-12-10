@@ -169,6 +169,9 @@ class Settings:
     # after their pick with a note that Drive is not set up.
     google_service_account_json: str | None = None
     drive_root_folder_id: str | None = None
+    # The dashboard's private API: the Next.js server sends this with every call. start.sh makes a new
+    # one at each boot. Unset: the dashboard API answers nothing (503).
+    internal_api_token: str | None = None
 
     @property
     def drive_ready(self) -> bool:
@@ -209,6 +212,7 @@ class Settings:
             render_workers=_whole(env, "RENDER_WORKERS", 2, 8),
             google_service_account_json=env.get("GOOGLE_SERVICE_ACCOUNT_JSON") or None,
             drive_root_folder_id=(env.get("DRIVE_ROOT_FOLDER_ID") or "").strip() or None,
+            internal_api_token=(env.get("INTERNAL_API_TOKEN") or "").strip() or None,
         )
         cap = settings.monthly_spend_cap_usd
         if cap is not None and cap > MAX_SPEND_CAP_USD:
@@ -232,6 +236,8 @@ class Settings:
         # Pieces are made from the picked idea; IDEAS_ENABLED=1 already needs ANTHROPIC_API_KEY.
         if settings.run_jobs and settings.content_enabled and not settings.ideas_enabled:
             raise SettingsError("CONTENT_ENABLED=1 needs IDEAS_ENABLED=1: pieces are made from the picked idea")
+        if settings.internal_api_token is not None and len(settings.internal_api_token) < 32:
+            raise SettingsError("INTERNAL_API_TOKEN must be at least 32 characters (start.sh makes one)")
         if mail_backend == "resend" and not settings.resend_api_key:
             raise SettingsError("MAIL_BACKEND=resend needs RESEND_API_KEY")
         if mail_backend == "resend" and "@" not in settings.mail_from:
