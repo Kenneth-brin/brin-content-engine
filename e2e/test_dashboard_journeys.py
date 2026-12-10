@@ -287,6 +287,40 @@ def test_when_the_engine_is_down_the_page_says_so_and_try_again_recovers(page: P
     expect(page.get_by_role("navigation", name="Sections")).to_be_visible()
 
 
+def test_help_is_one_click_from_every_page(page: Page, dash):
+    dash.sign_in(page)
+    page.get_by_role("link", name="Help").click()
+    expect(page).to_have_url(f"{dash.url}/help")
+    menu = page.get_by_role("navigation", name="Help topics")
+    expect(menu).to_be_visible()
+    expect(page.get_by_role("heading", name="What it does")).to_be_visible()  # the first topic to start with
+
+    menu.get_by_role("button", name="Post statuses", exact=True).click()
+    expect(page).to_have_url(f"{dash.url}/help#statuses")
+    expect(page.get_by_role("heading", name="Post statuses")).to_be_visible()
+    expect(page.get_by_text("With the founder", exact=True)).to_be_visible()
+
+    # Fold a group, then reach one of its topics with Next: the group opens and the menu follows.
+    group = menu.get_by_role("button", name="Emails and money")
+    group.click()
+    expect(group).to_have_attribute("aria-expanded", "false")
+    page.get_by_role("button", name="Next: Pause and Withdraw").click()
+    page.get_by_role("button", name="Next: Emails you may get").click()
+    expect(page.get_by_role("heading", name="Emails you may get")).to_be_visible()
+    expect(group).to_have_attribute("aria-expanded", "true")
+    expect(menu.get_by_role("button", name="Emails you may get", exact=True)).to_have_attribute("aria-current", "true")
+
+    page.go_back()  # Back steps through the topics read
+    expect(page.get_by_role("heading", name="Pause and Withdraw")).to_be_visible()
+    page.goto(f"{dash.url}/help#contact")  # a topic can be linked to
+    expect(page.get_by_role("heading", name="Who to ask")).to_be_visible()
+
+    # Help is none of the sections, so none is highlighted; the Overview is again once back there.
+    expect(page.get_by_role("navigation", name="Sections").locator("[aria-current=page]")).to_have_count(0)
+    page.get_by_role("link", name="Overview").click()
+    expect(page.get_by_role("link", name="Overview")).to_have_attribute("aria-current", "page")
+
+
 def test_the_session_survives_a_second_tab(page: Page, dash):
     dash.sign_in(page)
     second = page.context.new_page()

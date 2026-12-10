@@ -63,7 +63,7 @@ def test_every_page_fits_a_phone(page: Page, dash, phone):
     page.set_viewport_size(size)
     dash.sign_in(page)
     problems = []
-    for path in ("/", "/posts", "/weekly", "/insights", "/spend", f"/posts/{piece}"):
+    for path in ("/", "/posts", "/weekly", "/insights", "/spend", "/help", f"/posts/{piece}"):
         page.goto(f"{dash.url}{path}")
         expect(page.get_by_role("navigation", name="Sections")).to_be_visible()
         page.mouse.move(1, 1)
