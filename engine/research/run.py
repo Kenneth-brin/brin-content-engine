@@ -1,7 +1,9 @@
 """A day's research, end to end (PLAN.md, Topic 2).
 
 1. Rotation picks the pain points (code). Industry news and competitor
-   reviews are researched every day.
+   reviews come along on every run. With RESEARCH_MODE=as_needed the scheduled
+   run first checks the stock of unused themes and may research only what ran
+   low, news only, or nothing (research/stock.py); research-now always runs.
 2. Opus plans the searches. The plan is shared by both options.
 3. For each option in RESEARCH_OPTIONS: gather per stream (option A: Haiku,
    option B: Opus), then Opus judges and groups the evidence into scored themes.
@@ -35,6 +37,7 @@ from typing import Any
 from sqlalchemy import func, select
 
 from .. import notices, state
+from ..config import AS_NEEDED
 from ..costs import SpendCapReached
 from ..knowledge import load_knowledge_base
 from ..llm import HAIKU, OPUS, Claude, Truncated
@@ -45,6 +48,7 @@ from ..services import Services
 from . import prompts
 from .gather import CEILING, gather
 from .rotation import EXTRA_STREAMS, pick_pain_points
+from .stock import Decision, decide
 from .scoring import Post, score_theme
 
 log = logging.getLogger(__name__)
@@ -61,8 +65,10 @@ NOT_JUDGED = "Not judged: over the day's judging limit."
 
 
 def run_research(
-    services: Services, job_run_id: int | None = None, client: Any = None, today: date | None = None, again: bool = False
+    services: Services, job_run_id: int | None = None, client: Any = None, today: date | None = None, again: bool = False,
+    scheduled: bool = False,
 ) -> str:
+    """scheduled: the 6 AM job, which follows RESEARCH_MODE. research-now leaves it False and always runs."""
     settings = services.settings
     if not settings.research_options:
         return "Research is off (RESEARCH_OPTIONS is not set)."
@@ -78,8 +84,14 @@ def run_research(
             return f"Already researched today ({today}); research-now --again runs it once more."
         last = _last_researched(session)
         recent_themes = _recent_themes(session, today)
-    kb = load_knowledge_base(settings.knowledge_base_path)
-    pain_points = pick_pain_points(kb.pain_points, last, settings.research_pain_points_per_day)
+        kb = load_knowledge_base(settings.knowledge_base_path)
+        if scheduled:
+            decision = decide(session, settings, kb.pain_points, last, today)
+        else:
+            decision = Decision(True, pick_pain_points(kb.pain_points, last, settings.research_pain_points_per_day), "")
+    if not decision.run:
+        return f"Research skipped: {decision.reason}."
+    pain_points = decision.pain_points
     streams = [pp.id for pp in pain_points] + list(EXTRA_STREAMS)
     descriptions = prompts.stream_descriptions(kb, pain_points)
 
@@ -109,7 +121,8 @@ def run_research(
         if outcome.spend_cap:
             break  # the monthly cap stops every option, not just this one
 
-    summary = f"Plan: {len(queries)} searches over {', '.join(streams)}. " + " ".join(o.line for o in outcomes)
+    why = f"As needed: {decision.reason}. " if scheduled and settings.research_mode == AS_NEEDED else ""
+    summary = why + f"Plan: {len(queries)} searches over {', '.join(streams)}. " + " ".join(o.line for o in outcomes)
     failed = [o for o in outcomes if o.status == FAILED]
     if failed and len(failed) == len(outcomes):
         raise RuntimeError(summary)

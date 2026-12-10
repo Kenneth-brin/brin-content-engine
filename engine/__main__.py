@@ -8,6 +8,7 @@
     python -m engine research-now [--again]   run today's research now (paid: needs RESEARCH_OPTIONS,
                                        ANTHROPIC_API_KEY and MONTHLY_SPEND_CAP_USD). Once a day unless
                                        --again; the day's ceiling per option is shared with the scheduled run.
+                                       Always runs, even with RESEARCH_MODE=as_needed and a full stock.
     python -m engine research-report [--days 7]   option A vs option B for the last N days
     python -m engine render-test [--out FILE]   render each template (reels and images) with its own text and
                                        run the automatic QA (free; needs the HyperFrames CLI, FFmpeg and ffprobe)
@@ -52,6 +53,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         jobs = "on" if settings.run_jobs else "off"
         research = ",".join(settings.research_options) or "off"
+        if settings.research_options:
+            research += " (as needed)" if settings.research_mode == "as_needed" else " (daily)"
         ideas = "on" if settings.ideas_enabled else "off"
         content = "on" if settings.content_enabled else "off"
         drive = "on" if settings.drive_ready else "off"
@@ -113,7 +116,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Email: {'sent through Resend' if services.settings.mail_backend == 'resend' else 'written to a folder, not sent'}")
         print(f"Spend {month}: ${costs.month_to_date(session, month):.2f} of " + (costs.usd(cap) if cap else "no cap set"))
         options = services.settings.research_options
-        print(f"Research: {'options ' + ','.join(options) if options else 'off (RESEARCH_OPTIONS not set)'}")
+        mode = "as needed" if services.settings.research_mode == "as_needed" else "daily"
+        print(f"Research: {'options ' + ','.join(options) + ', ' + mode if options else 'off (RESEARCH_OPTIONS not set)'}")
         for run in session.scalars(select(JobRun).order_by(JobRun.started_at.desc()).limit(10)):
             print(f"  {run.run_date} {run.job}: {run.status}. {run.detail or ''}")
     return 0

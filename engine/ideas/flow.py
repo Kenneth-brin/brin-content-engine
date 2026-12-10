@@ -26,6 +26,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from .. import notices, state
+from ..config import AS_NEEDED
 from ..costs import SpendCapReached
 from ..knowledge import load_knowledge_base
 from ..llm import Claude
@@ -68,7 +69,8 @@ def morning(services: Services, today: date, job_run_id: int | None = None, clie
     claude = Claude(services, client, run_id=job_run_id)
     try:
         with services.sessions() as session:
-            prepared, dropped = draft_ideas(claude, kb, session, today, WANT_MORNING, use_bank=True)
+            prepared, dropped = draft_ideas(claude, kb, session, today, WANT_MORNING, use_bank=True,
+                                            from_stock=settings.research_mode == AS_NEEDED)
     except SpendCapReached as exc:
         return f"Ideas skipped: {exc}"
     with services.sessions() as session:
@@ -152,7 +154,8 @@ def process_suggestions(services: Services, client=None, now: datetime | None = 
         kb = load_knowledge_base(settings.knowledge_base_path)
         try:
             with services.sessions() as session:
-                prepared, dropped = draft_ideas(Claude(services, client), kb, session, run_date, WANT_SUGGESTION, suggestion)
+                prepared, dropped = draft_ideas(Claude(services, client), kb, session, run_date, WANT_SUGGESTION, suggestion,
+                                     from_stock=services.settings.research_mode == AS_NEEDED)
         except SpendCapReached as exc:
             with services.sessions() as session:  # back in the queue: it runs once the cap allows
                 session.get(IdeaBatch, batch_id).status = QUEUED

@@ -20,7 +20,7 @@ from .config import CENTRAL
 from .models import (
     EVERGREEN, FAILED, FRESH, HANDING_OFF, MORNING, NO_TEMPLATE, NOT_POSTED, POSTED, READING_FEEDBACK, REJECTED,
     RENDERED, RENDERING, SCRIPTED, SCRIPTING, SENT, SUGGESTION, WAITING, WITH_MARKETING, WITH_POSTER, WITHDRAWN,
-    DayPick, Evidence, EvidenceCluster, Idea, IdeaBatch, Piece, ResearchPlan, ResearchRun, UsageEntry,
+    DayPick, Evidence, EvidenceCluster, Idea, IdeaBatch, JobRun, Piece, ResearchPlan, ResearchRun, UsageEntry,
 )
 from .services import Services
 
@@ -75,6 +75,11 @@ def build(session: Session, settings, today: date, now: datetime) -> tuple[str, 
     lines += ["", "Research",
               f"- {_plural(len(runs), 'research run')}: {_plural(kept or 0, 'post or page')} kept as evidence, "
               f"grouped into {_plural(themes or 0, 'theme')}." if runs else "- No research ran this week."]
+    skipped = session.scalar(select(func.count()).select_from(JobRun).where(
+        JobRun.job == "research", JobRun.run_date >= monday, JobRun.run_date <= sunday,
+        JobRun.detail.like("Research skipped:%"))) or 0
+    if skipped:  # RESEARCH_MODE=as_needed: days the stock of unused themes was enough
+        lines.append(f"- Skipped on {_plural(skipped, 'day')}: enough unused research was in stock, so nothing was paid.")
 
     # ---- what was made and what became of it
     pieces = session.scalars(select(Piece).where(Piece.run_date >= monday, Piece.run_date <= sunday)

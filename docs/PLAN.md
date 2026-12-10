@@ -118,6 +118,7 @@ So the content engine only needs **two output formats** to cover all three platf
   - **Med spa industry news**, used as timely hooks for ideas.
   - **Competitor mentions and reviews** (Smith.ai, Allo, Keragon, Podium, Boulevard…), used **only as research input**: complaints in reviews are a source of real pain point wording. Competitors are never named in content ("Do Not Say": no attacks on competitors).
 - **Search budget:** start with the LLM's built-in web search, plus free official APIs where they exist (YouTube Data API; Reddit API if its terms allow our use). Log evidence quality and cost per run from day one. Add a paid search API only if results come back thin. Check current pricing at the point of choosing.
+- **Research as needed (2026-12-10):** after the A/B test week, research runs only when the stock of unused themes runs low (`RESEARCH_MODE=as_needed`): fewer than 10 unused themes, or a week since the last research; only the pain points that ran low are searched, news and competitors are refreshed on their own every 3 days, and ideas draw from the stock so each theme is used once. Expected to cut research spend by roughly 60 to 75%. The test week stays daily.
 
 ---
 
