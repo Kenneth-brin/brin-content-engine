@@ -1,6 +1,7 @@
 """The scheduled jobs and their slots (US Central).
 
-  research   06:00 to 07:45  Phase 1: the day's research, ready for the 8 AM ideas email
+  research   06:00 to 07:45  Phase 1: the day's research, ready for the 8 AM ideas email (with RESEARCH_MODE=
+                             as_needed, only when the stock of unused themes runs low: research/stock.py)
   heartbeat  07:00 to 20:00  proves the scheduler, database, knowledge base and spend check work, at no cost
   ideas      08:00 to 10:00  Phase 2: ideas emailed to marketing
   reminder   12:00 to 14:30  Phase 2: a reminder if nothing is picked yet
@@ -35,7 +36,7 @@ def heartbeat(services: Services, run: JobRun) -> str:
 def research(services: Services, run: JobRun) -> str:
     from .research.run import run_research  # the Anthropic SDK loads only when research runs
 
-    return run_research(services, job_run_id=run.id, today=run.run_date)
+    return run_research(services, job_run_id=run.id, today=run.run_date, scheduled=True)
 
 
 def ideas(services: Services, run: JobRun) -> str:

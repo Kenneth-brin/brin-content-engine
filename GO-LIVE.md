@@ -42,7 +42,11 @@ The rest have safe defaults: `RUN_DAYS` (Monday to Friday), `RESEARCH_PAIN_POINT
    Engine tile as well.
 4. **Research.** Set `RESEARCH_OPTIONS=A,B` and `ANTHROPIC_API_KEY`. Run `python -m engine research-now`
    once by hand and read what it found; then let it run for the A/B week and compare with
-   `python -m engine research-report --days 7`.
+   `python -m engine research-report --days 7`. Leave `RESEARCH_MODE` unset that week (daily).
+   After it: keep the winner (`RESEARCH_OPTIONS=A` or `B`) and set `RESEARCH_MODE=as_needed` and
+   `RESEARCH_RUN_MAX_USD=6`. Research then runs only when the stock of unused themes runs low (and at
+   least weekly); `python -m engine status` shows each day's choice, and the Friday summary counts
+   the days it skipped.
 5. **Ideas email.** Set `IDEAS_ENABLED=1`, `MARKETING_EMAIL`, `PUBLIC_BASE_URL`. Marketing gets ideas at
    8 AM Central, a reminder at noon if nothing is picked, and the top idea is chosen at 3 PM.
 6. **Posts to the founder.** Set `CONTENT_ENABLED=1` together with the two Google settings. The

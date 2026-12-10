@@ -1,7 +1,9 @@
 """Turning research into ideas (PLAN.md, Topic 3).
 
 Themes come from today's research, every option that ran (during the A/B test
-week both), strongest first. Each theme brings up to 5 kept pieces of evidence,
+week both), strongest first. With RESEARCH_MODE=as_needed they come from the
+stock instead: every recent theme no idea has used yet (research/stock.py), so
+a day without research still has themes, and each theme is used once. Each theme brings up to 5 kept pieces of evidence,
 verified quotes first. Opus writes the ideas and points each at evidence ids;
 the ids are checked against what was actually given, and the evidence trail is
 built from the database, so an idea can only cite what research found.
@@ -17,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..knowledge import KnowledgeBase
 from ..llm import OPUS, Claude
+from ..research.stock import unused_themes
 from ..models import (
     BANKED, EVERGREEN, FRESH, TURNED_DOWN, Evidence, EvidenceCluster, Idea, IdeaBatch, ResearchPlan, ResearchRun,
 )
@@ -44,12 +47,15 @@ class Prepared:
     banked_from_id: int | None = None
 
 
-def load_themes(session: Session, today: date) -> tuple[list[dict], dict[int, Evidence]]:
-    """Today's themes, strongest first, and every evidence row they show, by id."""
-    clusters = session.scalars(
-        select(EvidenceCluster).join(ResearchRun).join(ResearchPlan)
-        .where(ResearchPlan.run_date == today).order_by(EvidenceCluster.score.desc()).limit(MAX_THEMES)
-    ).all()
+def load_themes(session: Session, today: date, from_stock: bool = False) -> tuple[list[dict], dict[int, Evidence]]:
+    """Today's themes (or, from_stock, the unused stock), strongest first, and every evidence row they show, by id."""
+    if from_stock:
+        clusters = session.scalars(unused_themes(today).limit(MAX_THEMES)).all()
+    else:
+        clusters = session.scalars(
+            select(EvidenceCluster).join(ResearchRun).join(ResearchPlan)
+            .where(ResearchPlan.run_date == today).order_by(EvidenceCluster.score.desc()).limit(MAX_THEMES)
+        ).all()
     themes, shown = [], {}
     for c in clusters:
         rows = session.scalars(select(Evidence).where(Evidence.cluster_id == c.id, Evidence.kept.is_(True))).all()
@@ -89,7 +95,7 @@ def turned_down(session: Session, today: date) -> list[tuple[str, str]]:
 
 def draft_ideas(
     claude: Claude, kb: KnowledgeBase, session: Session, today: date, want: int, suggestion: str | None = None,
-    use_bank: bool = False,
+    use_bank: bool = False, from_stock: bool = False,
 ) -> tuple[list[Prepared], list[Draft]]:
     """Write ideas, run them through the gate and attach their trails. (passed, dropped).
 
@@ -97,7 +103,7 @@ def draft_ideas(
     whose evidence is still recent before the model is asked for the rest, so evergreen ideas come
     last (PLAN.md, Topic 3). Banked ideas go through the whole gate again, LLM review included.
     Passed ideas come out in order: research-based, then banked, then evergreen."""
-    themes, shown = load_themes(session, today)
+    themes, shown = load_themes(session, today, from_stock)
     refused = turned_down(session, today)
     fresh_themes = sum(1 for t in themes if t["fresh"])
     banked = banked_ideas(session, today, want - fresh_themes) if use_bank and fresh_themes < want else []

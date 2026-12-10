@@ -29,6 +29,9 @@ MAX_SPEND_CAP_USD = Decimal("10000")
 # Research gatherer options (PLAN.md, Topic 5): A = Haiku gathers, B = Opus does everything.
 RESEARCH_OPTION_NAMES = ("A", "B")
 DEFAULT_RESEARCH_RUN_MAX_USD = Decimal("3")
+# RESEARCH_MODE: daily researches every run day (the test week needs that); as_needed researches only when
+# the stock of unused themes runs low (engine/research/stock.py).
+DAILY, AS_NEEDED = "daily", "as_needed"
 DEFAULT_RUN_DAYS = "mon,tue,wed,thu,fri"
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -101,6 +104,13 @@ def _research_options(value: str | None) -> tuple[str, ...]:
     return tuple(name for name in RESEARCH_OPTION_NAMES if name in names)
 
 
+def _research_mode(value: str | None) -> str:
+    mode = (value or DAILY).strip().lower().replace("-", "_")
+    if mode not in (DAILY, AS_NEEDED):
+        raise SettingsError("RESEARCH_MODE must be daily or as_needed")
+    return mode
+
+
 def _whole(env: dict, name: str, default: int, highest: int) -> int:
     raw = (env.get(name) or "").strip()
     if not raw:
@@ -153,6 +163,12 @@ class Settings:
     research_pain_points_per_day: int = 2
     # The most one option's research may cost in a day; gathering stops there.
     research_run_max_usd: Decimal = DEFAULT_RESEARCH_RUN_MAX_USD
+    # as_needed: skip research while at least this many unused themes are in stock, research at least every
+    # research_max_gap_days, and refresh news and competitors once they are research_news_max_age_days old.
+    research_mode: str = DAILY
+    research_stock_min_themes: int = 10
+    research_max_gap_days: int = 7
+    research_news_max_age_days: int = 3
     # Ideas and the daily email (Phase 2). Off unless IDEAS_ENABLED=1.
     ideas_enabled: bool = False
     # Where the pick and suggestion pages live, e.g. the Railway domain. No trailing slash.
@@ -204,6 +220,10 @@ class Settings:
             research_options=_research_options(env.get("RESEARCH_OPTIONS")),
             research_pain_points_per_day=_whole(env, "RESEARCH_PAIN_POINTS_PER_DAY", 2, 5),
             research_run_max_usd=_money(env, "RESEARCH_RUN_MAX_USD") or DEFAULT_RESEARCH_RUN_MAX_USD,
+            research_mode=_research_mode(env.get("RESEARCH_MODE")),
+            research_stock_min_themes=_whole(env, "RESEARCH_STOCK_MIN_THEMES", 10, 100),
+            research_max_gap_days=_whole(env, "RESEARCH_MAX_GAP_DAYS", 7, 30),
+            research_news_max_age_days=_whole(env, "RESEARCH_NEWS_MAX_AGE_DAYS", 3, 14),
             ideas_enabled=env.get("IDEAS_ENABLED", "") == "1",
             public_base_url=(env.get("PUBLIC_BASE_URL") or "http://localhost:8000").rstrip("/"),
             content_enabled=env.get("CONTENT_ENABLED", "") == "1",

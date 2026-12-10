@@ -379,6 +379,16 @@ migration (the first migration installs its schema at the pinned version).
   tick left "doing" blocked nothing, and a stop signal ended the service cleanly (exit 0). The
   missed-slot note now reads "no tick ran it ... (jobs were off or the worker was busy or down)".
 
+- Research as needed (2026-12-10, branch research-as-needed): RESEARCH_MODE=daily (default, unchanged)
+  or as_needed (engine/research/stock.py). The stock is every theme from the last 14 days, backed by
+  evidence under 30 days old, that no idea has used (ideas keep cluster_id, dropped ones included).
+  The 6 AM job then: stock under RESEARCH_STOCK_MIN_THEMES (10) or RESEARCH_MAX_GAP_DAYS (7) since the
+  last research: research the pain points under 2 unused themes not searched in the last 3 days, else
+  the usual rotation on the gap rule; otherwise news and competitors only once RESEARCH_NEWS_MAX_AGE_DAYS
+  (3) old; otherwise skip, saying why. Ideas (morning and suggestions) draw from the stock in that mode,
+  so each theme is used once. research-now always runs. The Friday summary counts skipped days.
+  16 tests; 17 sabotages, all caught. Switch on after the A/B test week (GO-LIVE step 4).
+
 ## Known gaps
 
 - The music bed in reels/three-things (assets/bgm/track.mp3) is from the HeyGen
