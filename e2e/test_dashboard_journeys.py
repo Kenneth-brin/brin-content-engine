@@ -13,7 +13,7 @@ from engine import state
 from engine.models import FRESH, SENT, Idea, IdeaBatch, Piece, UsageEntry
 from engine.schedule import today as central_today
 
-from .conftest import FOUNDER
+from .conftest import FOUNDER, OPS
 
 DARK = re.compile(r"(^|\s)dark(\s|$)")
 
@@ -93,6 +93,36 @@ def test_only_the_two_of_them_get_in_and_a_link_works_once(page: Page, dash):
     expect(page).to_have_url(f"{dash.url}/sign-in")
     page.goto(f"{dash.url}/posts")
     expect(page).to_have_url(f"{dash.url}/sign-in")
+
+
+def test_the_sign_in_form_explains_problems_in_its_own_words(page: Page, dash, engine_socket):
+    page.goto(f"{dash.url}/sign-in")
+    field = page.get_by_label("Your email")
+    button = page.get_by_role("button", name="Email me a sign-in link")
+    assert page.locator("form").first.get_attribute("novalidate") is not None  # the browser's own popup never shows
+
+    button.click()  # empty
+    expect(page.get_by_role("alert").filter(has_text="Enter your email address.")).to_be_visible()
+    expect(field).to_have_attribute("aria-invalid", "true")
+    expect(field).to_be_focused()
+    field.fill("maria@")  # typing clears the message
+    expect(page.get_by_role("alert").filter(has_text="Enter your email")).to_have_count(0)
+    expect(field).not_to_have_attribute("aria-invalid", "true")
+    button.click()  # not an address
+    expect(page.get_by_role("alert").filter(has_text="doesn't look like an email address")).to_be_visible()
+    assert dash.mailer.sent == []
+
+    # The engine unreachable: its message shows, and what was typed stays.
+    plug, _ = engine_socket
+    app, plug.app = plug.app, None
+    field.fill(OPS)
+    button.click()
+    expect(page.get_by_role("alert").filter(has_text="could not be reached")).to_be_visible()
+    expect(field).to_have_value(OPS)
+    plug.app = app
+    button.click()
+    expect(page.get_by_role("status")).to_contain_text("If that address may sign in")
+    assert [m.to for m in dash.mailer.sent] == [[OPS]]
 
 
 def test_a_signed_out_visitor_never_sees_the_dashboard(page: Page, dash):
