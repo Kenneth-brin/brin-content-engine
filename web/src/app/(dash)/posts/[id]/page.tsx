@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Post" };
 export default function PostPage({ params }: PageProps<"/posts/[id]">) {
   return (
     <div className="grid gap-6">
-      <Link href="/posts" className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+      <Link href="/posts" className="inline-flex min-h-6 w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden="true" /> All posts
       </Link>
       <Suspense fallback={<Loading />}>

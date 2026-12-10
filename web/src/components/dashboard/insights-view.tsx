@@ -243,7 +243,7 @@ export function InsightsView({ data }: { data: Insights }) {
                       <MessageSquareQuote className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" />
                       <div className="grid min-w-0 gap-0.5">
                         <p>&ldquo;{r.said}&rdquo;</p>
-                        <Link href={`/posts/${r.id}`} className="truncate text-sm text-muted-foreground no-underline hover:underline">
+                        <Link href={`/posts/${r.id}`} className="block min-h-6 truncate py-0.5 text-sm text-muted-foreground no-underline hover:underline">
                           {r.title} · {r.status_label}
                         </Link>
                       </div>

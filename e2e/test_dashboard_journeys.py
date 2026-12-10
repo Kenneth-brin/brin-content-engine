@@ -1,0 +1,241 @@
+"""What Kenneth and the founder do on the dashboard, clicked through in a real browser."""
+
+from __future__ import annotations
+
+import re
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+
+from playwright.sync_api import Page, expect
+from sqlalchemy import select
+
+from engine import state
+from engine.models import FRESH, SENT, Idea, IdeaBatch, Piece, UsageEntry
+from engine.schedule import today as central_today
+
+from .conftest import FOUNDER
+
+DARK = re.compile(r"(^|\s)dark(\s|$)")
+
+
+def _today() -> date:
+    return central_today(datetime.now(timezone.utc))
+
+
+def _post(dash, status: str, day: date | None = None, fmt: str = "reel", template: str = "three-things",
+          title: str | None = None, feedback: str | None = None, posted: datetime | None = None) -> int:
+    day = day or _today()
+    with dash.services.sessions() as session:
+        slot = len(session.scalars(select(IdeaBatch).where(IdeaBatch.run_date == day)).all())
+        batch = IdeaBatch(run_date=day, slot=slot, kind="morning" if slot == 0 else "suggestion", status=SENT)
+        session.add(batch)
+        session.flush()
+        idea = Idea(batch_id=batch.id, rank=1, title=title or f"{status} post", format=fmt, stream="PP-01", hook="h",
+                    angle="a", cta="c", label=FRESH, evidence_summary="", sources="[]", status="picked")
+        session.add(idea)
+        session.flush()
+        piece = Piece(idea_id=idea.id, run_date=day, format=fmt, template=template, status=status,
+                      feedback=feedback, posted_at=posted)
+        session.add(piece)
+        session.commit()
+        return piece.id
+
+
+def _status(dash, piece_id: int) -> str:
+    with dash.services.sessions() as session:
+        return session.get(Piece, piece_id).status
+
+
+def _paused(dash) -> bool:
+    with dash.services.sessions() as session:
+        return state.is_paused(session)
+
+
+# ---------------------------------------------------------------- signing in and out
+
+
+def test_only_the_two_of_them_get_in_and_a_link_works_once(page: Page, dash):
+    page.goto(f"{dash.url}/")
+    expect(page).to_have_url(f"{dash.url}/sign-in")
+
+    # A stranger sees the same answer, and no email is sent.
+    page.get_by_label("Your email").fill("stranger@example.test")
+    page.get_by_role("button", name="Email me a sign-in link").click()
+    expect(page.get_by_role("status")).to_contain_text("If that address may sign in")
+    assert dash.mailer.sent == []
+
+    # The founder signs in from the emailed link.
+    page.goto(f"{dash.url}/sign-in")
+    page.get_by_label("Your email").fill(FOUNDER)
+    page.get_by_role("button", name="Email me a sign-in link").click()
+    expect(page.get_by_role("status")).to_contain_text("If that address may sign in")
+    assert [m.to for m in dash.mailer.sent] == [[FOUNDER]]
+    link = dash.link_in_last_email()
+    page.goto(link)
+    page.get_by_role("button", name="Sign in").click()
+    expect(page).to_have_url(f"{dash.url}/")
+    expect(page.get_by_role("navigation", name="Sections")).to_be_visible()
+
+    # The session cookie is out of reach of page scripts.
+    cookies = {c["name"]: c for c in page.context.cookies()}
+    assert cookies["engine_session"]["httpOnly"] is True
+
+    # The same link a second time does nothing.
+    other = page.context.browser.new_page()
+    other.goto(link)
+    other.get_by_role("button", name="Sign in").click()
+    expect(other.get_by_role("alert").filter(has_text="already used")).to_be_visible()
+    expect(other.get_by_role("link", name="Get a new link")).to_be_visible()
+    other.close()
+
+    # Signing out ends it.
+    page.get_by_role("button", name="Sign out").click()
+    expect(page).to_have_url(f"{dash.url}/sign-in")
+    page.goto(f"{dash.url}/posts")
+    expect(page).to_have_url(f"{dash.url}/sign-in")
+
+
+# ---------------------------------------------------------------- pausing
+
+
+def test_pause_and_resume_and_the_button_stays_put(page: Page, dash):
+    dash.sign_in(page)
+    button = page.get_by_role("button", name="Pause")
+    expect(button).to_be_visible()
+    page.mouse.move(5, 5)
+    dash.settle(page)  # past the tiles' entrance
+    where = button.bounding_box()
+
+    # Quick clicks, one after another: the confirmations overlap as they come and go. The button is sampled
+    # every 50 ms through each change, not just once things settle: that is when it used to jump.
+    seen = set()
+    for want_paused in (True, False, True, False):
+        label = "Pause" if want_paused else "Resume"
+        page.get_by_role("button", name=label, exact=True).click()
+        expect(page.get_by_role("button", name="Resume" if want_paused else "Pause", exact=True)).to_be_enabled()
+        for _ in range(12):
+            box = page.locator("button", has_text=re.compile(r"^(Pause|Resume)$")).bounding_box()
+            seen.add((round(box["x"]), round(box["y"])))
+            page.wait_for_timeout(50)
+        expect(page.get_by_role("status").filter(has_text="Paused" if want_paused else "Resumed")).to_be_visible()
+        assert _paused(dash) is want_paused
+    page.mouse.move(5, 5)
+    dash.settle(page)
+    assert seen == {(round(where["x"]), round(where["y"]))}, f"the button moved: {sorted(seen)}"
+
+
+# ---------------------------------------------------------------- withdrawing
+
+
+def test_withdraw_does_nothing_until_the_fuse_burns_out_and_undo_stops_it(page: Page, dash):
+    piece_id = _post(dash, "rendered", title="A post to pull back")
+    dash.sign_in(page)
+    page.goto(f"{dash.url}/posts/{piece_id}")
+    expect(page.get_by_text("A post to pull back").first).to_be_visible()
+
+    page.get_by_role("button", name="Withdraw").click()
+    expect(page.get_by_text("Withdrawing in 6s")).to_be_visible()
+    page.get_by_role("button", name="Undo").click()
+    page.wait_for_timeout(7000)  # longer than the fuse
+    assert _status(dash, piece_id) == "rendered"
+
+    page.get_by_role("button", name="Withdraw").click()
+    expect(page.get_by_text("Withdrawn").first).to_be_visible(timeout=12000)
+    assert _status(dash, piece_id) == "withdrawn"
+
+
+# ---------------------------------------------------------------- posts
+
+
+def test_the_posts_filter_regroups_and_a_reload_keeps_the_view(page: Page, dash):
+    _post(dash, "posted", fmt="reel", title="A posted reel", posted=datetime.now(timezone.utc))
+    _post(dash, "posted", fmt="image", template="chat-card", title="A posted image", posted=datetime.now(timezone.utc))
+    _post(dash, "failed", title="A failed post")
+    dash.sign_in(page)
+    page.goto(f"{dash.url}/posts")
+    expect(page.get_by_role("heading", name="Posted")).to_be_visible()
+
+    page.get_by_role("button", name="Filter").click()
+    page.get_by_role("radiogroup", name="Group by").get_by_role("radio", name="Type").click()
+    expect(page).to_have_url(f"{dash.url}/posts?group=type")
+    expect(page.get_by_role("heading", name="Reels")).to_be_visible()
+    expect(page.get_by_role("heading", name="Images")).to_be_visible()
+
+    page.reload()  # or a bookmark: the view is in the address
+    expect(page.get_by_role("heading", name="Images")).to_be_visible()
+
+    page.go_back()  # the filter replaced the address, so Back leaves the page rather than undoing each chip
+    expect(page).to_have_url(f"{dash.url}/")
+
+
+# ---------------------------------------------------------------- insights
+
+
+def test_insights_shows_the_founders_decisions_with_a_tooltip_and_a_table(page: Page, dash):
+    now = datetime.now(timezone.utc)
+    _post(dash, "posted", posted=now)
+    _post(dash, "not_posted", day=_today() - timedelta(days=1), feedback="Too salesy for us.")
+    with dash.services.sessions() as session:
+        session.add(UsageEntry(step="content.script", provider="anthropic", model="m", cost_usd=Decimal("3"),
+                               month=f"{now:%Y-%m}", created_at=now))
+        session.commit()
+    dash.sign_in(page)
+    page.goto(f"{dash.url}/insights")
+    expect(page.get_by_text("Too salesy for us.")).to_be_visible()
+
+    dash.settle(page)
+    week = page.locator("[aria-label^='Week of']").last
+    week.hover()
+    tooltip = page.locator(".bg-popover").filter(has_text="Posted")
+    expect(tooltip).to_be_visible()
+    expect(tooltip).to_contain_text("1")
+
+    page.get_by_text("Show as a table").last.click()
+    expect(page.get_by_role("table").last).to_be_visible()
+
+
+# ---------------------------------------------------------------- theme
+
+
+def test_dark_mode_is_remembered_and_the_tiles_are_dark(page: Page, dash):
+    dash.sign_in(page)
+    expect(page.locator("html")).not_to_have_class(DARK)  # light by default
+    page.get_by_role("button", name="Switch to dark mode").click()
+    expect(page.locator("html")).to_have_class(DARK)
+    page.reload()
+    expect(page.locator("html")).to_have_class(DARK)
+    page.wait_for_timeout(500)  # past hydration, where light tiles used to stick
+    tiles = page.evaluate("""() => {
+        const lum = c => { const [r, g, b] = c.match(/\\d+/g).map(Number); return (r * 299 + g * 587 + b * 114) / 1000; };
+        return [...document.querySelectorAll('.magic-bento__card')].map(el => {
+            const s = getComputedStyle(el);
+            const surface = s.backgroundImage.match(/rgba?\\([^)]*\\)/) || [s.backgroundColor];
+            return {surface: Math.round(lum(surface[0])), text: Math.round(lum(s.color))};
+        });
+    }""")
+    assert tiles, "no tiles on the overview"
+    # The bug this guards: dark tiles kept the light theme's colours after loading (dark text, light surface).
+    assert all(t["surface"] < 80 and t["text"] > 180 for t in tiles), f"tiles drawn in the light theme: {tiles}"
+
+
+# ---------------------------------------------------------------- the engine being down
+
+
+def test_when_the_engine_is_down_the_page_says_so_and_try_again_recovers(page: Page, dash, engine_socket):
+    dash.sign_in(page)
+    plug, _ = engine_socket
+    app, plug.app = plug.app, None
+    page.goto(f"{dash.url}/posts")
+    expect(page.get_by_role("button", name="Try again")).to_be_visible()
+    plug.app = app
+    page.get_by_role("button", name="Try again").click()
+    expect(page.get_by_role("button", name="Try again")).to_have_count(0, timeout=10000)
+    expect(page.get_by_role("navigation", name="Sections")).to_be_visible()
+
+
+def test_the_session_survives_a_second_tab(page: Page, dash):
+    dash.sign_in(page)
+    second = page.context.new_page()
+    second.goto(f"{dash.url}/spend")
+    expect(second).to_have_url(f"{dash.url}/spend")  # not sent back to sign in
+    expect(second.get_by_role("region", name="This month")).to_be_visible()

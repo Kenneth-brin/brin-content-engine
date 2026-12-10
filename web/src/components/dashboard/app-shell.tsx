@@ -30,7 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <img src="/brin-mark.svg" alt="" width={26} height={26} />
             <span className="font-heading text-lg leading-none">Content engine</span>
           </Link>
-          <nav aria-label="Sections" className="order-3 col-span-2 justify-self-center md:order-none md:col-span-1">
+          <nav aria-label="Sections" className="order-3 col-span-2 min-w-0 justify-self-center max-sm:w-full md:order-none md:col-span-1">
             <Suspense fallback={<SectionList active={null} />}>
               <SectionNav />
             </Suspense>

@@ -34,6 +34,8 @@ The rest have safe defaults: `RUN_DAYS` (Monday to Friday), `RESEARCH_PAIN_POINT
 3. **Jobs and email.** Set `RUN_JOBS=1` and the Resend settings. Next morning you get nothing
    unless something is wrong; `python -m engine status` shows the heartbeat and the month's spend.
    Try `python -m engine pause`, then `resume`.
+   Switched on partway through a day, that day's earlier jobs show as "Missed" (they are never run
+   late). That is expected on day one, and is why switching on in the evening is the calm option.
    **The dashboard needs real email too:** signing in sends a link to `OPS_EMAIL` or
    `FOUNDER_EMAIL`, so it works once `MAIL_BACKEND=resend` is set (before that, the link only lands
    in a file inside the container). Sign in at the Railway address, and pause and resume from the

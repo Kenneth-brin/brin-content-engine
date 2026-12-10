@@ -68,7 +68,7 @@ export function DailyBars({ month, byDay }: { month: string; byDay: { day: strin
         <span>{day(rows[rows.length - 1].key)}</span>
       </div>
       <details className="text-sm">
-        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Show as a table</summary>
+        <summary className="cursor-pointer py-1 text-muted-foreground hover:text-foreground">Show as a table</summary>
         <table className="mt-2 w-full max-w-sm text-left tabular-nums">
           <thead>
             <tr className="text-muted-foreground">
