@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from ..services import Services
-from . import auth, views
+from . import auth, views, withdraw
 
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -69,7 +69,7 @@ def make_router(svc: Callable[[], Services]) -> APIRouter:
     def complete(body: CompleteRequest, services: Internal):
         done = auth.complete(services, body.token)
         if done is None:
-            return _json({"ok": False, "error": "This sign-in link is not valid. Ask for a new one."}, 400)
+            return _json({"ok": False, "error": "This link has expired or was already used."}, 400)
         return _json({"ok": True, "session": done.token, "email": done.email, "expires_at": done.expires_at.isoformat()})
 
     @router.post("/sign-out")
@@ -103,6 +103,24 @@ def make_router(svc: Callable[[], Services]) -> APIRouter:
             return _json({"error": "The file is not on this server (it is made again if needed)"}, 404)
         path, media_type = found
         return FileResponse(path, media_type=media_type, headers=NO_STORE)
+
+    @router.get("/posts/{piece_id}/thumb")
+    def post_thumb(piece_id: int, user: User):
+        path = views.thumbnail(user[0], piece_id)
+        if path is None:
+            return _json({"error": "No picture of this post on this server"}, 404)
+        return FileResponse(path, media_type="image/jpeg", headers=NO_STORE)
+
+    @router.post("/posts/{piece_id}/withdraw")
+    def post_withdraw(piece_id: int, user: User):
+        result = withdraw.withdraw(user[0], piece_id, user[1])
+        if result is None:
+            return _json({"error": "No such post"}, 404)
+        return _json({"ok": result.ok, "message": result.message}, 200 if result.ok else 409)
+
+    @router.get("/weeks")
+    def weeks(user: User, count: int = 8):
+        return _json(views.weeks(user[0], count))
 
     @router.post("/pause")
     def pause(user: User):

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 
 import { askForLink, completeSignIn, type AskState, type CompleteState } from "@/app/sign-in/actions";
@@ -33,7 +34,7 @@ export function AskForLinkForm() {
         </p>
       )}
       <Button type="submit" disabled={pending} className="h-11">
-        {pending ? "Sending..." : "Email me a sign-in link"}
+        {pending ? "Sending…" : "Email me a sign-in link"}
       </Button>
     </form>
   );
@@ -41,15 +42,20 @@ export function AskForLinkForm() {
 
 export function CompleteSignInForm({ token }: { token: string }) {
   const [state, action, pending] = useActionState<CompleteState>(completeSignIn.bind(null, token), {});
+  if (state.message) {
+    return (
+      <div className="grid gap-4">
+        <p role="alert">{state.message}</p>
+        <Link href="/sign-in" className="w-fit rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground no-underline">
+          Get a new link
+        </Link>
+      </div>
+    );
+  }
   return (
     <form action={action} className="grid gap-3">
-      {state.message && (
-        <p role="alert" className="text-sm text-destructive">
-          {state.message}
-        </p>
-      )}
       <Button type="submit" disabled={pending} className="h-11">
-        {pending ? "Signing in..." : "Sign in"}
+        {pending ? "Signing in…" : "Sign in"}
       </Button>
     </form>
   );

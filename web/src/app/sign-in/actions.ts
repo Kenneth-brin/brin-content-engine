@@ -32,7 +32,7 @@ export async function completeSignIn(token: string): Promise<CompleteState> {
     return { message: "The engine could not be reached just now. Try again in a minute." };
   }
   if (!body.ok || !body.session || !body.expires_at) {
-    return { message: body.error ?? "This sign-in link is not valid. Ask for a new one." };
+    return { message: body.error ?? "This link has expired or was already used." };
   }
   await saveSession(body.session, body.expires_at);
   redirect("/");

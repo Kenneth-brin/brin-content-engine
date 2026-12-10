@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 
+import { Backdrop } from "@/components/dashboard/backdrop";
+import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
@@ -15,18 +17,20 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F7F6F2" },
-    { media: "(prefers-color-scheme: dark)", color: "#0A1220" },
-  ],
+  themeColor: "#F7F6F2", // light by default; the switch in the header turns it dark
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geist.variable} ${fraunces.variable} h-full antialiased`}>
+    // suppressHydrationWarning: next-themes sets the theme class before React loads.
+    <html lang="en" className={`${geist.variable} ${fraunces.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="flex min-h-full flex-col">
-        {children}
-        <Toaster position="top-center" />
+        <ThemeProvider>
+          <Backdrop />
+          {children}
+          {/* Bottom right: a message never covers the navigation. */}
+          <Toaster position="bottom-right" />
+        </ThemeProvider>
       </body>
     </html>
   );

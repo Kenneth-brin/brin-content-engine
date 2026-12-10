@@ -292,10 +292,50 @@ migration (the first migration installs its schema at the pinned version).
 - Shows: spend against the cap, today's ideas and pick, posts with script, captions and the render,
   open alerts from the last 14 days (news to marketing left out), recent runs; pause and resume.
   Marketing's /pick and /suggest links and /health pass through Next.js unchanged.
-- Next: the designed screens (React Bits: Gooey Nav, Magic Bento, Counter, Rubber Segment, Call Chip,
-  Animated List, Chroma Grid, Bounce Cards, Click Spark, Folder Float for the weekly review, Fuse Button
-  for withdrawing a post before the founder sees it); then start.sh and the Dockerfile with Next.js on
-  the public port and FastAPI on 127.0.0.1, like the poster.
+- Screens (web/src/app/(dash)), cut down after a UI review (2026-12-09: about half the words):
+  Overview (Magic Bento, four tiles: spend odometer with a Rubber Segment for today, 7 days or the
+  month; today's pick or the countdown to 3 PM; latest posts; Engine: one status word, then only what
+  needs a look, i.e. open alerts, switches that are off, a missed heartbeat, and Pause with Click
+  Spark), Posts (Chroma Grid of stills, near full colour, filtered All / Waiting / Making / Posted /
+  Stopped), a post (render, the founder's words, captions per platform, Withdraw; script, research
+  and timeline folded under "Script and research"), Weekly (one row per week with its counts, the
+  posts as cards with their status, and the founder's words under the post they are about; cards
+  rise in on load, a row at a time; empty weeks fold into one line), Spend (by day with a table view,
+  by step). The section links are a pill whose highlight slides to the current section (motion,
+  reduced-motion aware). A skip link leads to the content.
+- Piles (web/src/components/dashboard/pile.tsx): Posts and Weekly show posts as piles that unfold.
+  Posts are grouped (Status, Type or Week, chosen in the Filter popover with which stages and types
+  to show; the choice lives in the address, e.g. ?group=week&show=done); groups waiting on people
+  start spread, finished ones as a fanned pile. Weekly folds each week to one line with a mini pile;
+  this week starts open. Cards move between pile and grid with shared layout animations (motion);
+  reduced motion skips them.
+- Look: a quiet Dot Grid (React Bits, as in the poster) behind every page, and a light/dark switch
+  in the header (next-themes, class based, light by default, kept in this browser): the icon morphs
+  between sun and moon and the new theme grows as a circle from the switch (a view transition).
+- States: a missing post or address gets an in-app "Nothing here" page; the engine not answering gets an
+  in-app "The engine is not answering, nothing was changed" page with Try again (marketing's /pick and
+  /suggest links get a small page in the engine's look instead); a used or expired sign-in link says so
+  and offers a new one. Pause and resume confirm with a word that pops from the button (no toast, no
+  banner: the Engine tile shows who paused and when); the remaining toasts sit bottom right, clear of
+  the navigation. Pages refresh their data on returning to the tab and every 5 minutes while visible.
+- React Bits components in web/src/components/*.tsx (Click Spark, Counter, Dot Grid, Fuse Button, Magic
+  Bento, Rubber Segment), copied from the registry and kept close to upstream; eslint.config.mjs
+  turns the React Compiler rules off for those files only. Changed: Chroma Grid routes plain clicks
+  through Next.js and has no demo photos (Unsplash); Magic Bento uses Brin navy and sizes tiles to
+  their content in one column (phones). Gooey Nav, Folder Float, Bounce Cards, Animated List and
+  Call Chip were tried and removed. Packages pinned exactly: @hugeicons/react and
+  @hugeicons/core-free-icons (MIT, no install scripts).
+- Withdraw (engine/dashboard/withdraw.py): the Fuse Button calls it only when its 6-second fuse burns out;
+  Undo before then sends nothing. Not sent yet (waiting, scripted, rendered): withdrawn first, so no worker
+  takes it; a half-built folder goes in the bin. With the poster: only while in Inbox or Waiting for
+  approval, by putting its folder in the bin, which is the poster's own documented way to withdraw (it
+  cancels the post and emails everyone). Busy, decided or finished posts are refused; Drive not answering
+  changes nothing.
+- Stills (/api/dash/posts/<id>/thumb): an image post is its own still; a reel's is a frame 3 s in, taken
+  once with FFmpeg and kept next to the video.
+- Next: start.sh and the Dockerfile with Next.js on the public port and FastAPI on 127.0.0.1, like the
+  poster; CI for web/ (lint, typecheck, build). Phone widths (390) and light mode were checked with
+  headless Chrome (HyperFrames' chrome-headless-shell driven over the DevTools protocol).
 - Local run: FastAPI on 127.0.0.1:8000 with INTERNAL_API_TOKEN set, then in web/ `npm run build` and
   `ENGINE_URL=http://127.0.0.1:8000 INTERNAL_API_TOKEN=... npx next start -p 3000`. With
   MAIL_BACKEND=file the sign-in link lands in OUTBOX_DIR.

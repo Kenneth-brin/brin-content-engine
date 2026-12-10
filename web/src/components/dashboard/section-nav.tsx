@@ -1,0 +1,55 @@
+"use client";
+
+import { MotionConfig, motion } from "motion/react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+import { SECTIONS } from "@/lib/sections";
+
+function sectionOf(pathname: string): number {
+  if (pathname.startsWith("/posts")) return 1;
+  if (pathname.startsWith("/weekly")) return 2;
+  if (pathname.startsWith("/spend")) return 3;
+  return 0;
+}
+
+/** The section links. One highlight slides to the current section (and simply appears when motion is reduced). */
+export function SectionNav() {
+  const active = sectionOf(usePathname());
+  return (
+    <MotionConfig reducedMotion="user">
+      <SectionList active={active} animated />
+    </MotionConfig>
+  );
+}
+
+export function SectionList({ active, animated = false }: { active: number | null; animated?: boolean }) {
+  return (
+    <ul className="flex rounded-full bg-foreground/[0.06] p-1">
+      {SECTIONS.map((section, i) => (
+        <li key={section.href} className="relative">
+          {i === active &&
+            (animated ? (
+              <motion.span
+                layoutId="section-highlight"
+                className="absolute inset-0 rounded-full bg-primary"
+                transition={{ type: "spring", bounce: 0.18, duration: 0.4 }}
+                aria-hidden="true"
+              />
+            ) : (
+              <span className="absolute inset-0 rounded-full bg-primary" aria-hidden="true" />
+            ))}
+          <Link
+            href={section.href}
+            aria-current={i === active ? "page" : undefined}
+            className={`relative block rounded-full px-4 py-1.5 text-sm font-medium no-underline transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+              i === active ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {section.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}

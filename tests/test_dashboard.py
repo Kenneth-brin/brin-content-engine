@@ -228,3 +228,58 @@ def test_pause_and_resume_from_the_dashboard(api, services, session):
     api.post("/api/dash/resume", headers=headers)
     session.expire_all()
     assert not state.is_paused(session)
+
+
+def test_a_reel_thumbnail_is_made_once_and_remade_when_the_reel_changes(api, services, session, monkeypatch):
+    piece = _seed(session, services.settings.renders_dir)
+    made = []
+
+    def fake_frame(video, out):
+        made.append(video.name)
+        out.write_bytes(b"jpg of " + video.read_bytes())
+
+    monkeypatch.setattr(views, "_frame", fake_frame)
+    headers = _signed_in(api, services)
+    first = api.get(f"/api/dash/posts/{piece.id}/thumb", headers=headers)
+    assert first.status_code == 200 and first.content == b"jpg of fake mp4" and first.headers["content-type"] == "image/jpeg"
+    api.get(f"/api/dash/posts/{piece.id}/thumb", headers=headers)
+    assert made == ["piece-1.mp4"]  # kept, not made again
+    video = services.settings.renders_dir / "piece-1.mp4"
+    import os
+    later = video.stat().st_mtime + 10
+    video.write_bytes(b"new mp4")
+    os.utime(video, (later, later))
+    assert api.get(f"/api/dash/posts/{piece.id}/thumb", headers=headers).content == b"jpg of new mp4"
+    assert api.get(f"/api/dash/posts/{piece.id}/thumb").status_code == 401
+
+
+def test_an_image_post_is_its_own_thumbnail_and_no_frame_means_404(api, services, session, monkeypatch):
+    piece = _seed(session, services.settings.renders_dir)
+    monkeypatch.setattr(views, "_frame", lambda video, out: None)  # ffmpeg could not take a frame
+    headers = _signed_in(api, services)
+    assert api.get(f"/api/dash/posts/{piece.id}/thumb", headers=headers).status_code == 404
+    image = services.settings.renders_dir / "piece-1.jpg"
+    image.write_bytes(b"an image post")
+    piece.video_path, piece.format = str(image), "image"
+    session.commit()
+    got = api.get(f"/api/dash/posts/{piece.id}/thumb", headers=headers)
+    assert got.status_code == 200 and got.content == b"an image post"
+
+
+def test_posts_come_newest_first_by_the_day_picked_and_page_in_that_order(api, services, session):
+    _seed(session, services.settings.renders_dir)
+    idea = session.scalars(select(Idea)).first()
+    days = [TODAY - timedelta(days=9), TODAY - timedelta(days=2), TODAY - timedelta(days=5)]  # made out of order
+    for n, day_ in enumerate(days):
+        other = Idea(batch_id=idea.batch_id, rank=n + 2, title=f"Older {n}", format="image", stream="PP-01", hook="h",
+                     angle="a", cta="c", label=FRESH, evidence_summary="", sources="[]", status="picked")
+        session.add(other)
+        session.flush()
+        session.add(Piece(idea_id=other.id, run_date=day_, format="image", status="posted"))
+    session.commit()
+    headers = _signed_in(api, services)
+    first = api.get("/api/dash/posts?limit=2", headers=headers).json()
+    assert [p["title"] for p in first["items"]] == ["Missed calls at night", "Older 1"]
+    rest = api.get(f"/api/dash/posts?limit=2&before={first['next_before']}", headers=headers).json()
+    assert [p["title"] for p in rest["items"]] == ["Older 2", "Older 0"] and rest["next_before"] is None
+    assert [p["title"] for p in views.overview(services, now=NOW)["pieces"]][:2] == ["Missed calls at night", "Older 1"]

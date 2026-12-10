@@ -15,6 +15,7 @@ export type PieceRow = {
   updated_at: string | null;
   handed_off_at: string | null;
   posted_at: string | null;
+  can_withdraw: boolean;
 };
 
 export type Overview = {
@@ -89,4 +90,16 @@ export type PostDetail = PieceRow & {
   rendered_at: string | null;
   media: { type: string } | null;
   drive_folder_url: string | null;
+};
+
+export type WeekPost = PieceRow & { feedback: string | null; has_media: boolean };
+
+export type Weeks = {
+  weeks: {
+    start: string;
+    end: string;
+    this_week: boolean;
+    posts: WeekPost[];
+    counts: Record<Stage, number>;
+  }[];
 };

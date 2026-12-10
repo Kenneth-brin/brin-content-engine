@@ -7,11 +7,13 @@ can never disagree.
 from __future__ import annotations
 
 import json
+import logging
+import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import and_, func, not_, select
+from sqlalchemy import and_, func, not_, or_, select
 
 from .. import costs, state
 from ..models import (
@@ -19,8 +21,10 @@ from ..models import (
     SCRIPTED, SCRIPTING, WAITING, WITH_MARKETING, WITH_POSTER, WITHDRAWN, DayPick, EngineState, Idea, IdeaBatch,
     JobRun, Notice, Piece, UsageEntry,
 )
+from ..content.render import RenderError, _run, command_line
 from ..schedule import today as central_today
 from ..services import Services
+from .withdraw import can_withdraw
 
 STATUS_LABELS = {
     WAITING: "Waiting to start",
@@ -51,6 +55,7 @@ NEWS_KEYS = ("piece-sent:", "piece-remaking:", "piece-turned-down:", "weekly-sum
 ALERT_DAYS = 14  # one-off emails are never resolved, so only recent ones are shown
 
 RECENT_PIECES = 20
+NEWEST_FIRST = (Piece.run_date.desc(), Piece.id.desc())  # by the day picked, not the row number
 RECENT_RUNS = 15
 OPEN_ALERTS = 10
 MAX_DETAIL = 600
@@ -88,6 +93,7 @@ def _piece_row(piece: Piece, idea: Idea) -> dict:
         "stage": STAGES.get(piece.status, "making"), "revision": piece.revision,
         "picked_on": _when(piece.run_date), "updated_at": _when(piece.updated_at),
         "handed_off_at": _when(piece.handed_off_at), "posted_at": _when(piece.posted_at),
+        "can_withdraw": can_withdraw(piece.status),
     }
 
 
@@ -117,7 +123,7 @@ def overview(services: Services, now: datetime | None = None) -> dict:
         pick = session.get(DayPick, day)
         picked = session.get(Idea, pick.idea_id) if pick else None
         pieces = session.execute(
-            select(Piece, Idea).join(Idea, Piece.idea_id == Idea.id).order_by(Piece.id.desc()).limit(RECENT_PIECES)
+            select(Piece, Idea).join(Idea, Piece.idea_id == Idea.id).order_by(*NEWEST_FIRST).limit(RECENT_PIECES)
         ).all()
         alerts = session.scalars(
             select(Notice).where(and_(
@@ -172,9 +178,11 @@ def overview(services: Services, now: datetime | None = None) -> dict:
 def posts(services: Services, limit: int = 50, before: int | None = None) -> dict:
     limit = max(1, min(limit, 100))
     with services.sessions() as session:
-        query = select(Piece, Idea).join(Idea, Piece.idea_id == Idea.id).order_by(Piece.id.desc()).limit(limit + 1)
-        if before is not None:
-            query = query.where(Piece.id < before)
+        query = select(Piece, Idea).join(Idea, Piece.idea_id == Idea.id).order_by(*NEWEST_FIRST).limit(limit + 1)
+        pivot = session.get(Piece, before) if before is not None else None
+        if pivot is not None:  # the posts after this one in the same order
+            query = query.where(or_(Piece.run_date < pivot.run_date,
+                                    and_(Piece.run_date == pivot.run_date, Piece.id < pivot.id)))
         rows = session.execute(query).all()
         items = [_piece_row(p, i) for p, i in rows[:limit]]
         return {"items": items, "next_before": items[-1]["id"] if len(rows) > limit else None}
@@ -225,6 +233,73 @@ def media(services: Services, piece_id: int) -> tuple[Path, str] | None:
         if path is None:
             return None
         return path, ("video/mp4" if path.suffix == ".mp4" else "image/jpeg")
+
+
+MAX_WEEKS = 26
+
+
+def weeks(services: Services, count: int = 8, now: datetime | None = None) -> dict:
+    """The posts of the last `count` weeks (Monday to Sunday, US Central, by the day they were picked),
+    newest week first, with what the founder said about them."""
+    count = max(1, min(count, MAX_WEEKS))
+    day = central_today(now or datetime.now(timezone.utc))
+    this_monday = day - timedelta(days=day.weekday())
+    first = this_monday - timedelta(weeks=count - 1)
+    with services.sessions() as session:
+        rows = session.execute(
+            select(Piece, Idea).join(Idea, Piece.idea_id == Idea.id).where(Piece.run_date >= first)
+            .order_by(Piece.run_date, Piece.id)
+        ).all()
+        grouped: dict[date, list[dict]] = {first + timedelta(weeks=n): [] for n in range(count)}
+        for piece, idea in rows:
+            monday = piece.run_date - timedelta(days=piece.run_date.weekday())
+            if monday in grouped:
+                grouped[monday].append({**_piece_row(piece, idea), "feedback": piece.feedback,
+                                        "has_media": media_path(services, piece) is not None})
+    out = []
+    for monday in sorted(grouped, reverse=True):
+        posts = grouped[monday]
+        out.append({
+            "start": monday.isoformat(), "end": (monday + timedelta(days=6)).isoformat(),
+            "this_week": monday == this_monday, "posts": posts,
+            "counts": {stage: sum(1 for p in posts if p["stage"] == stage)
+                       for stage in ("making", "with_people", "done", "stopped")},
+        })
+    return {"weeks": out}
+
+
+log = logging.getLogger(__name__)
+THUMB_AT_S = "3"  # seconds into a reel: past the opening, on its first card
+THUMB_WIDTH = 540
+
+
+def _frame(video: Path, out: Path) -> None:
+    """One frame of the reel as a small JPG, written whole or not at all."""
+    part = out.with_name(f"{out.stem}.{uuid.uuid4().hex}.part.jpg")
+    try:
+        made = _run([*command_line("ffmpeg"), "-v", "error", "-y", "-ss", THUMB_AT_S, "-i", str(video), "-frames:v", "1",
+                     "-vf", f"scale={THUMB_WIDTH}:-2", "-q:v", "4", str(part)], video.parent, 60)
+        if made.returncode == 0 and part.is_file():
+            part.replace(out)
+    except RenderError:
+        log.warning("No thumbnail for %s", video.name)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def thumbnail(services: Services, piece_id: int) -> Path | None:
+    """A still of the post: the image itself, or a frame of the reel kept next to it (made again if
+    the reel changed). None when the file is not on this server or no frame could be taken."""
+    found = media(services, piece_id)
+    if found is None:
+        return None
+    path, media_type = found
+    if media_type == "image/jpeg":
+        return path
+    thumb = path.with_name(f"{path.stem}.thumb.jpg")
+    if not (thumb.is_file() and thumb.stat().st_mtime >= path.stat().st_mtime):
+        _frame(path, thumb)
+    return thumb if thumb.is_file() else None
 
 
 def set_paused(services: Services, paused: bool, email: str) -> dict:

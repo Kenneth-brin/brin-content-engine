@@ -1,0 +1,98 @@
+"use client";
+
+import { CircleAlert } from "lucide-react";
+import { useState } from "react";
+
+import Counter from "@/components/Counter";
+import RubberSegment from "@/components/RubberSegment";
+import { centralParts, money } from "@/lib/format";
+import { useDark } from "@/lib/use-dark";
+
+type Range = "day" | "week" | "month";
+const RANGES = [
+  { value: "day", label: "Today" },
+  { value: "week", label: "7 days" },
+  { value: "month", label: "Month" },
+];
+
+/** The spend odometer: today, the last 7 days or the month so far, against the monthly cap. */
+export function SpendFigure({
+  byDay,
+  spent,
+  cap,
+  today,
+  large = false,
+}: {
+  byDay: { day: string; spent: number }[];
+  spent: number;
+  cap: number | null;
+  today: string;
+  large?: boolean;
+}) {
+  const [range, setRange] = useState<Range>("month");
+  const dark = useDark();
+  const since = (days: number) => {
+    const [y, m, d] = today.split("-").map(Number);
+    return new Date(Date.UTC(y, m - 1, d - days + 1)).toISOString().slice(0, 10);
+  };
+  const value =
+    range === "month"
+      ? spent
+      : byDay.filter((e) => e.day >= (range === "day" ? today : since(7))).reduce((sum, e) => sum + e.spent, 0);
+  const share = cap ? Math.min(1, spent / cap) : 0;
+  return (
+    <div className="flex h-full flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-sm font-medium text-muted-foreground">Spend</h2>
+        <RubberSegment
+          items={RANGES}
+          value={range}
+          onChange={(v) => setRange(v as Range)}
+          size="md"
+          aria-label="Spend over"
+          trackColor={dark ? "rgba(255,255,255,0.06)" : "rgba(14,14,16,0.06)"}
+          thumbColor={dark ? "#F4F1EA" : "#0D1220"}
+          textColor={dark ? "#A8B0C2" : "#6B6B73"}
+          activeTextColor={dark ? "#0D1220" : "#F4F1EA"}
+        />
+      </div>
+      <div className="flex items-baseline gap-2">
+        <Counter value={value} decimals={2} prefix="$" fontSize={large ? 64 : 48} fontWeight={600} tabular />
+        {range === "month" && <span className="text-muted-foreground">of {money(cap)}</span>}
+      </div>
+      {range === "month" && cap !== null && (
+        <div className="mt-auto grid gap-1.5">
+          <div
+            className="h-2 overflow-hidden rounded-full bg-muted"
+            role="meter"
+            aria-label="Share of the monthly cap spent"
+            aria-valuemin={0}
+            aria-valuemax={cap}
+            aria-valuenow={spent}
+          >
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${Math.max(share * 100, spent > 0 ? 1.5 : 0)}%`,
+                background: share >= 0.8 ? "var(--warn)" : "linear-gradient(90deg, #17ead9, #6078ea)",
+              }}
+            />
+          </div>
+          {share >= 0.8 && (
+            <p className="flex items-center gap-1.5 text-sm text-warn">
+              <CircleAlert className="size-4" aria-hidden="true" />
+              {share >= 1 ? "Cap reached: paid work stopped until next month" : `${Math.round(share * 100)}% of the cap used`}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Time left until the 3 PM Central pick, or null once it has passed. */
+export function minutesToCutoff(now: Date): number | null {
+  const c = centralParts(now);
+  const left = 15 * 60 - (c.hour * 60 + c.minute);
+  return left > 0 ? left : null;
+}

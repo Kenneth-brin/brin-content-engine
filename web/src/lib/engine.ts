@@ -3,7 +3,7 @@
 // about who may sign in, what is shown and the pause switch; this file only carries calls.
 import "server-only";
 
-import type { Overview, PostDetail, PostList } from "./engine-types";
+import type { Overview, PostDetail, PostList, Weeks } from "./engine-types";
 
 const ENGINE_URL = process.env.ENGINE_URL ?? "http://127.0.0.1:8000";
 
@@ -60,6 +60,14 @@ export const api = {
     return (await response.json()) as PostDetail;
   },
   media: (session: string, id: number) => engine(`/api/dash/posts/${id}/media`, { session }),
+  thumb: (session: string, id: number) => engine(`/api/dash/posts/${id}/thumb`, { session }),
+  weeks: (session: string, count = 8) => json<Weeks>(`/api/dash/weeks?count=${count}`, { session }),
+  withdraw: async (session: string, id: number): Promise<{ ok: boolean; message: string }> => {
+    const response = await engine(`/api/dash/posts/${id}/withdraw`, { method: "POST", session });
+    if (response.status === 200 || response.status === 409) return (await response.json()) as { ok: boolean; message: string };
+    if (response.status === 404) return { ok: false, message: "That post no longer exists." };
+    throw new Unreachable(`The engine answered ${response.status}`);
+  },
   pause: (session: string) => json<{ paused: boolean }>("/api/dash/pause", { method: "POST", session }),
   resume: (session: string) => json<{ paused: boolean }>("/api/dash/resume", { method: "POST", session }),
 };
@@ -80,9 +88,16 @@ export async function passThrough(request: Request, path: string): Promise<Respo
     }
     return new Response(upstream.body, { status: upstream.status, headers });
   } catch {
-    return new Response("The service could not be reached just now. Nothing was changed. Try again in a few minutes.", {
+    const page =
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<meta name="robots" content="noindex"><title>Please try again shortly</title></head>' +
+      '<body style="margin:0;background:#faf7f1;color:#1e1810;font:16px/1.5 Geist,Helvetica,Arial,sans-serif">' +
+      '<main style="max-width:620px;margin:0 auto;padding:40px 20px"><h1 style="font:600 26px Fraunces,Georgia,serif;margin:0 0 16px">' +
+      "Please try again shortly</h1><p>The content engine could not be reached just now. Nothing was changed. " +
+      "Open the link from the email again in a few minutes.</p></main></body></html>";
+    return new Response(page, {
       status: 503,
-      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "60" },
     });
   }
 }
