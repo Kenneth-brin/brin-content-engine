@@ -80,7 +80,7 @@ export function OverviewBento({ data }: { data: Overview }) {
         {
           id: "spend",
           colSpan: 2,
-          content: <SpendFigure byDay={data.spend.by_day} spent={data.spend.spent} cap={data.spend.cap} today={data.today} />,
+          content: <SpendFigure byDay={data.spend.by_day} spent={data.spend.spent} cap={data.spend.cap} today={data.today} trend />,
         },
         { id: "today", content: <TodayTile ideas={data.ideas} serverNow={data.now} /> },
         { id: "posts", colSpan: 2, content: posts },

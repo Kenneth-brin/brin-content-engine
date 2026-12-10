@@ -333,8 +333,13 @@ migration (the first migration installs its schema at the pinned version).
   changes nothing.
 - Stills (/api/dash/posts/<id>/thumb): an image post is its own still; a reel's is a frame 3 s in, taken
   once with FFmpeg and kept next to the video.
-- Next: start.sh and the Dockerfile with Next.js on the public port and FastAPI on 127.0.0.1, like the
-  poster; CI for web/ (lint, typecheck, build). Phone widths (390) and light mode were checked with
+- Packaging (2026-12-10): the Dockerfile builds web/ in its own stage into Next.js's standalone
+  server; start.sh runs the engine on 127.0.0.1:8000, Next.js on $PORT and the worker (RUN_JOBS=1),
+  with a fresh INTERNAL_API_TOKEN each boot for the first two only. Railway's start command,
+  /health and domain are unchanged. CI: a web job (lint, types, build); the image job also checks
+  the dashboard answers, /api/dash has no public address, and port 8000 is closed on the
+  container's own address. Checked locally in Docker: sign-in by email link, HttpOnly session,
+  empty states on an empty database. Phone widths (390) and light mode were checked with
   headless Chrome (HyperFrames' chrome-headless-shell driven over the DevTools protocol).
 - Local run: FastAPI on 127.0.0.1:8000 with INTERNAL_API_TOKEN set, then in web/ `npm run build` and
   `ENGINE_URL=http://127.0.0.1:8000 INTERNAL_API_TOKEN=... npx next start -p 3000`. With

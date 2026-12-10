@@ -22,12 +22,14 @@ export function SpendFigure({
   cap,
   today,
   large = false,
+  trend = false,
 }: {
   byDay: { day: string; spent: number }[];
   spent: number;
   cap: number | null;
   today: string;
   large?: boolean;
+  trend?: boolean;
 }) {
   const [range, setRange] = useState<Range>("month");
   const dark = useDark();
@@ -60,8 +62,9 @@ export function SpendFigure({
         <Counter value={value} decimals={2} prefix="$" fontSize={large ? 64 : 48} fontWeight={600} tabular />
         {range === "month" && <span className="text-muted-foreground">of {money(cap)}</span>}
       </div>
+      {trend && spent > 0 && <Trend byDay={byDay} today={today} />}
       {range === "month" && cap !== null && (
-        <div className="mt-auto grid gap-1.5">
+        <div className={`${trend && spent > 0 ? "" : "mt-auto "}grid gap-1.5`}>
           <div
             className="h-2 overflow-hidden rounded-full bg-muted"
             role="meter"
@@ -86,6 +89,32 @@ export function SpendFigure({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** This month as a strip of thin bars, one per day; days still to come are faint stubs. The shape of the
+ *  spending and how far into the month it is, no numbers (the Spend page has those). */
+function Trend({ byDay, today }: { byDay: { day: string; spent: number }[]; today: string }) {
+  const [y, m, d] = today.split("-").map(Number);
+  const inMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const spentOn = new Map(byDay.map((e) => [e.day, e.spent]));
+  const days = Array.from({ length: inMonth }, (_, i) => {
+    const key = `${today.slice(0, 8)}${String(i + 1).padStart(2, "0")}`;
+    return { value: spentOn.get(key) ?? 0, future: i + 1 > d };
+  });
+  const top = Math.max(...days.map((x) => x.value));
+  return (
+    <div className="mt-auto flex h-9 items-end gap-[2px]" role="img" aria-label={`Spend per day this month, highest ${money(top)}`}>
+      {days.map((x, i) => (
+        <span
+          key={i}
+          className={`flex-1 rounded-t-[2px] ${
+            x.future ? "bg-foreground/[0.06]" : x.value ? "bg-[#4356c9]/45 dark:bg-[#6078ea]/55" : "bg-foreground/15"
+          }`}
+          style={{ height: !x.future && x.value ? `max(3px, ${(x.value / top) * 100}%)` : "2px" }}
+        />
+      ))}
     </div>
   );
 }

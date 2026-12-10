@@ -16,6 +16,9 @@ export function DailyBars({ month, byDay }: { month: string; byDay: { day: strin
   const top = Math.max(...rows.map((r) => r.spent), 0.01);
   const [active, setActive] = useState<string | null>(null);
   const shown = rows.find((r) => r.key === active);
+  if (!rows.some((r) => r.spent > 0)) {
+    return <p className="text-muted-foreground">Nothing spent yet this month.</p>;
+  }
   return (
     <figure className="grid gap-3">
       <figcaption className="flex items-baseline justify-between gap-4">
