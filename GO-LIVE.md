@@ -15,7 +15,7 @@ unsetting its setting. Nothing is paid, emailed or posted until the step that sa
 | Database | Supabase, the unused project, session pooler address | `DATABASE_URL` |
 | Public address | the Railway domain, https | `PUBLIC_BASE_URL` |
 | Google service account for the engine (its own, not the poster's) | Google Cloud: a project, the Drive API on, a service account, a JSON key | `GOOGLE_SERVICE_ACCOUNT_JSON` (the whole key file as one value) |
-| Its access to the poster's Drive | share **the poster's workflow folder only** (the folder holding Inbox and the other stages, the same folder as `DRIVE_ROOT_FOLDER_ID`) with the service account's email as **Content manager**; not the whole shared drive (agreed 2026-12-10). It builds posts in its own working folder inside it, moves them into Inbox, follows them through the other stages, and remakes them in Rejected | |
+| Its access to the poster's Drive | add the service account's email to the **"Brin social posts" shared drive** as **Content manager** (Manage members). That drive is the poster's workflow and holds nothing else: the seven stage folders sit at its top level, so `DRIVE_ROOT_FOLDER_ID` is the shared drive's own ID (agreed 2026-12-10). The engine builds posts in its own working folder there, moves them into Inbox, follows them through the other stages, and remakes them in Rejected | |
 | The poster's root folder | the same value as the poster's own `DRIVE_ROOT_FOLDER_ID` (the folder holding Inbox) | `DRIVE_ROOT_FOLDER_ID` |
 
 The rest have safe defaults: `RUN_DAYS` (Monday to Friday), `RESEARCH_PAIN_POINTS_PER_DAY` (2),

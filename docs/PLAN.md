@@ -251,7 +251,7 @@ Idea picked → **structured script** (one API call: template choice, scenes, on
 - One image or video per post (no carousels yet).
 
 ### The contract: the engine acts like a marketing teammate (no poster changes in v1)
-1. **Handoff:** the engine creates a folder in **Inbox** named like `2026-12-08 The 9 PM call`, containing the rendered file and a `post.txt`. It uses **its own Google service account**, a Content manager on the poster's workflow folder only (not the whole "Brin social posts" shared drive; agreed 2026-12-10), so the record shows which posts came from the engine. The engine stores the Drive folder id in its database; no marker file in the folder.
+1. **Handoff:** the engine creates a folder in **Inbox** named like `2026-12-08 The 9 PM call`, containing the rendered file and a `post.txt`. It uses **its own Google service account**, a Content manager on the "Brin social posts" shared drive, which holds only the poster's seven stage folders (agreed 2026-12-10), so the record shows which posts came from the engine. The engine stores the Drive folder id in its database; no marker file in the folder.
 2. **Straight to the founder.** The piece goes into Inbox with no marketing preview step, so the founder sees it first and keeps final ownership. Marketing gets an email copy ("sent to the founder") with the preview, and can still withdraw it by deleting the folder.
 3. **Same checks before upload:** the engine runs the poster's rules (file type, size, ratio, video length, caption limits, hashtags) before uploading. An engine post landing in Needs fixing is an engine bug: it alerts Kenneth, not marketing.
 4. **Time:** omitted, so an approved post goes out the next weekday at 9:00 AM Central (the poster's default).
@@ -377,7 +377,7 @@ Built one at a time: build, verify, report, wait for Kenneth's go. Cost logging 
 
 ### Setup (Kenneth, before or during the build)
 - Anthropic API key; Higgsfield API key and prepaid credit (separate from any website plan).
-- Google service account for the engine, Content manager on the poster's workflow folder only (agreed 2026-12-10).
+- Google service account for the engine, Content manager on the "Brin social posts" shared drive, which is the poster's workflow and nothing else (agreed 2026-12-10).
 - Resend sending address; addresses for marketing, the founder and Kenneth.
 - **Baselines before launch** (Topic 1): reach per platform, hours per post, demo tries and signups by source.
 - Approved photo library; demo-line audio and product screen recordings.
