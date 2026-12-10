@@ -363,6 +363,13 @@ migration (the first migration installs its schema at the pinned version).
   24 px tap targets; chart bars are exempt because their table is beside them). Sabotage-checked:
   8 breaks, each failed its journey. CI runs them in an e2e job on Playwright's Chromium.
   E2E_SHOTS=<folder> saves a full-page screenshot of each phone page.
+- Signed-out guard (2026-12-10, found on Railway: a signed-out visitor saw the empty dashboard frame while
+  the page redirected): web/src/proxy.ts sends any request without a well-formed session cookie to /sign-in
+  (307) before anything is drawn, except /sign-in, /health, /pick/* and /suggest/* (and /api/, which stays
+  404); the (dash) layout draws the frame only after the engine's /api/dash/me accepts the session (an
+  engine that is down still gets the frame, each page showing Try again). No data was ever exposed: the
+  engine checks the session on every data call. Journey: test_a_signed_out_visitor_never_sees_the_dashboard;
+  3 breaks, each caught.
 - Chart tables (components/dashboard/table-reveal.tsx): each chart's "Show as a table" opens with a
   turning chevron, a sliding panel and rows rising in one by one; hovering a row lights its bar in the
   chart above. Spend: a bar behind each amount, the top day marked, a total. Weekly: legend-coloured

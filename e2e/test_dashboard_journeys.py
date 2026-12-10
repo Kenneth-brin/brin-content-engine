@@ -95,6 +95,25 @@ def test_only_the_two_of_them_get_in_and_a_link_works_once(page: Page, dash):
     expect(page).to_have_url(f"{dash.url}/sign-in")
 
 
+def test_a_signed_out_visitor_never_sees_the_dashboard(page: Page, dash):
+    # No session: sent to sign in before anything is drawn, for every dashboard address and its media.
+    for path in ("/", "/posts", "/weekly", "/insights", "/spend", "/posts/1", "/posts/1/media", "/posts/1/thumb"):
+        response = page.request.get(f"{dash.url}{path}", max_redirects=0)
+        assert response.status == 307 and response.headers["location"].endswith("/sign-in"), path
+    # A cookie that looks right but the engine never issued: still sent to sign in, the frame never drawn.
+    page.context.add_cookies([{"name": "engine_session", "value": "x" * 40, "url": dash.url}])
+    body = page.request.get(f"{dash.url}/", max_redirects=0).text()
+    assert "Sign out" not in body and 'aria-label="Sections"' not in body
+    page.goto(f"{dash.url}/posts")
+    expect(page).to_have_url(f"{dash.url}/sign-in")
+    expect(page.get_by_role("navigation", name="Sections")).to_have_count(0)
+    # The public addresses stay open: signing in, the health check, and marketing's links.
+    page.context.clear_cookies()
+    assert page.request.get(f"{dash.url}/sign-in", max_redirects=0).status == 200
+    assert page.request.get(f"{dash.url}/health", max_redirects=0).status == 200
+    assert page.request.get(f"{dash.url}/pick/not-a-real-link", max_redirects=0).status == 404
+
+
 # ---------------------------------------------------------------- pausing
 
 
