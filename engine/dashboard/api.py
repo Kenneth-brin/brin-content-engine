@@ -118,6 +118,10 @@ def make_router(svc: Callable[[], Services]) -> APIRouter:
             return _json({"error": "No such post"}, 404)
         return _json({"ok": result.ok, "message": result.message}, 200 if result.ok else 409)
 
+    @router.get("/insights")
+    def insights(user: User):
+        return _json(views.insights(user[0]))
+
     @router.get("/weeks")
     def weeks(user: User, count: int = 8):
         return _json(views.weeks(user[0], count))

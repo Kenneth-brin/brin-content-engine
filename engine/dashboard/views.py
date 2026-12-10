@@ -302,6 +302,120 @@ def thumbnail(services: Services, piece_id: int) -> Path | None:
     return thumb if thumb.is_file() else None
 
 
+INSIGHT_WEEKS = 12
+DECIDED = {POSTED: "posted", NOT_POSTED: "turned_down", WITH_MARKETING: "left"}  # the founder's final word
+OTHER_STREAMS = {"industry-news": "Industry news", "competitor": "Competitors", "evergreen": "Evergreen"}
+
+
+def _median(values: list[float]) -> float | None:
+    if not values:
+        return None
+    values = sorted(values)
+    mid = len(values) // 2
+    return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
+
+
+def _aware_dt(moment: datetime | None) -> datetime | None:
+    return None if moment is None else (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc))
+
+
+def _rates(rows: list[tuple[Piece, Idea]], key) -> list[dict]:
+    """Per group: how many were made, how many the founder decided, and how many of those went out."""
+    groups: dict[str, dict] = {}
+    for piece, idea in rows:
+        name = key(piece, idea)
+        if not name:
+            continue
+        g = groups.setdefault(name, {"key": name, "made": 0, "decided": 0, "posted": 0})
+        g["made"] += 1
+        if piece.status in DECIDED:
+            g["decided"] += 1
+            g["posted"] += piece.status == POSTED
+    out = [{**g, "rate": round(g["posted"] / g["decided"], 4) if g["decided"] else None} for g in groups.values()]
+    return sorted(out, key=lambda g: (-g["decided"], -g["made"], g["key"]))
+
+
+def insights(services: Services, now: datetime | None = None) -> dict:
+    """How the engine's posts get through: what the founder approves, how fast, at what cost. Not audience
+    results (reach, sign-ups): the engine has no source for those yet (PLAN.md, Phase 5)."""
+    from ..knowledge import load_knowledge_base
+
+    now = now or datetime.now(timezone.utc)
+    day = central_today(now)
+    this_monday = day - timedelta(days=day.weekday())
+    first = this_monday - timedelta(weeks=INSIGHT_WEEKS - 1)
+    try:
+        names = {pp.id: pp.title for pp in load_knowledge_base(services.settings.knowledge_base_path).pain_points}
+    except Exception:  # the page still works without the knowledge base's titles
+        names = {}
+    with services.sessions() as session:
+        rows = session.execute(
+            select(Piece, Idea).join(Idea, Piece.idea_id == Idea.id).where(Piece.run_date >= first)
+            .order_by(Piece.run_date, Piece.id)
+        ).all()
+        picks = session.scalars(select(DayPick).where(DayPick.run_date >= first)).all()
+        month = costs.month_key(now)
+        spent = costs.month_to_date(session, month)
+        posted_this_month = sum(
+            1 for piece, _ in rows if piece.status == POSTED and piece.posted_at
+            and costs.month_key(_aware_dt(piece.posted_at)) == month
+        )
+
+    decided = [(p, i) for p, i in rows if p.status in DECIDED]
+    posted = [(p, i) for p, i in decided if p.status == POSTED]
+    pick_to_post = [
+        (_aware_dt(p.posted_at) - _aware_dt(p.created_at)).total_seconds() / 3600
+        for p, _ in posted if p.posted_at and p.created_at
+    ]
+    pick_to_founder = [
+        (_aware_dt(p.handed_off_at) - _aware_dt(p.created_at)).total_seconds() / 3600
+        for p, _ in rows if p.handed_off_at and p.created_at
+    ]
+
+    weeks = []
+    for n in range(INSIGHT_WEEKS):
+        monday = first + timedelta(weeks=n)
+        inside = [p for p, _ in rows if monday <= p.run_date < monday + timedelta(days=7)]
+        weeks.append({
+            "start": monday.isoformat(),
+            "posted": sum(p.status == POSTED for p in inside),
+            "turned_down": sum(p.status in (NOT_POSTED, WITH_MARKETING) for p in inside),
+            # Still on its way: being made or with a person, and not yet decided (left with marketing is decided).
+            "open": sum(p.status not in DECIDED and STAGES.get(p.status) in ("making", "with_people") for p in inside),
+        })
+
+    def stream_name(_: Piece, idea: Idea) -> str:
+        return names.get(idea.stream) or OTHER_STREAMS.get(idea.stream) or idea.stream
+
+    reasons = [
+        {"id": p.id, "title": i.title, "said": p.feedback, "status": p.status, "status_label": STATUS_LABELS.get(p.status, p.status)}
+        for p, i in reversed(rows) if p.feedback
+    ][:6]
+
+    return {
+        "weeks_counted": INSIGHT_WEEKS,
+        "since": first.isoformat(),
+        "made": len(rows),
+        "decided": len(decided),
+        "posted": len(posted),
+        "approval": round(len(posted) / len(decided), 4) if decided else None,
+        "first_try": sum(p.revision == 0 for p, _ in posted),
+        "pick_to_post_hours": _median(pick_to_post),
+        "pick_to_founder_hours": _median(pick_to_founder),
+        "failed": sum(p.status in (FAILED, NO_TEMPLATE) for p, _ in rows),
+        "withdrawn": sum(p.status == WITHDRAWN for p, _ in rows),
+        "cost": {"month": month, "spent": _money(spent), "posted": posted_this_month,
+                 "per_post": _money(spent / posted_this_month) if posted_this_month else None},
+        "picks": {"marketing": sum(not k.automatic for k in picks), "automatic": sum(k.automatic for k in picks)},
+        "weeks": weeks,
+        "by_template": _rates(rows, lambda p, _: p.template),
+        "by_pain_point": [{**g, "id": next((k for k, v in names.items() if v == g["key"]), None)}
+                          for g in _rates(rows, stream_name)],
+        "by_format": _rates(rows, lambda p, _: "Reels" if p.format == "reel" else "Images"),
+        "reasons": reasons,
+    }
+
+
 def set_paused(services: Services, paused: bool, email: str) -> dict:
     with services.sessions() as session:
         state.set_paused(session, paused, by=f"dashboard:{email}")

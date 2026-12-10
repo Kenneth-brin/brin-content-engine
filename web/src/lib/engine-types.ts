@@ -103,3 +103,26 @@ export type Weeks = {
     counts: Record<Stage, number>;
   }[];
 };
+
+export type Rate = { key: string; made: number; decided: number; posted: number; rate: number | null };
+
+export type Insights = {
+  weeks_counted: number;
+  since: string;
+  made: number;
+  decided: number;
+  posted: number;
+  approval: number | null;
+  first_try: number;
+  pick_to_post_hours: number | null;
+  pick_to_founder_hours: number | null;
+  failed: number;
+  withdrawn: number;
+  cost: { month: string; spent: number; posted: number; per_post: number | null };
+  picks: { marketing: number; automatic: number };
+  weeks: { start: string; posted: number; turned_down: number; open: number }[];
+  by_template: Rate[];
+  by_pain_point: (Rate & { id: string | null })[];
+  by_format: Rate[];
+  reasons: { id: number; title: string; said: string; status: string; status_label: string }[];
+};

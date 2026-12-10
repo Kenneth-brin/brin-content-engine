@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleAlert, CirclePause, PowerOff, X } from "lucide-react";
+import { Check, CircleAlert, CirclePause, LoaderCircle, PowerOff, X } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 
@@ -89,10 +89,12 @@ export function EngineTile({ data, now }: { data: Overview; now: number }) {
           {status}
         </span>
       </div>
+      {/* The middle may shrink; the button below stays put at the bottom of the tile, whatever is listed. */}
+      <div className="grid min-h-0 flex-1 content-start gap-3 overflow-hidden">
       {engine.paused && (
-        <p className="text-sm text-muted-foreground">
-          {by ? `By ${by}, ` : ""}
-          {when(engine.paused_changed_at)}. Nothing runs until resumed.
+        <p className="truncate text-sm text-muted-foreground">
+          {by ? `By ${by} · ` : ""}
+          {when(engine.paused_changed_at)}
         </p>
       )}
       {issues.length > 0 && (
@@ -106,14 +108,22 @@ export function EngineTile({ data, now }: { data: Overview; now: number }) {
           {issues.length > MAX_ISSUES && <li className="text-muted-foreground">and {issues.length - MAX_ISSUES} more</li>}
         </ul>
       )}
+      </div>
       <MotionConfig reducedMotion="user">
-        <div className="mt-auto flex items-center gap-2">
+        <div className="flex h-10 shrink-0 items-center gap-2">
           <ClickSpark sparkColor={["#17ead9", "#6078ea"]} sparkCount={10} sparkRadius={22} className="w-fit! shrink-0">
-            <Button onClick={flip} disabled={pending} variant={engine.paused ? "default" : "outline"} className="h-10 px-4">
-              {pending ? "One moment…" : engine.paused ? "Resume" : "Pause"}
+            <Button
+              onClick={flip}
+              disabled={pending}
+              aria-busy={pending}
+              variant={engine.paused ? "default" : "outline"}
+              className="h-10 w-28 justify-center gap-2"
+            >
+              {pending && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+              {engine.paused ? "Resume" : "Pause"}
             </Button>
           </ClickSpark>
-          <span role="status" aria-live="polite" className="min-w-0">
+          <span role="status" aria-live="polite" className="grid h-10 min-w-0 items-center">
             <AnimatePresence>
               {said && (
                 <motion.span
@@ -122,7 +132,7 @@ export function EngineTile({ data, now }: { data: Overview; now: number }) {
                   animate={{ opacity: 1, x: 0, scale: 1 }}
                   exit={{ opacity: 0, x: -6, scale: 0.9 }}
                   transition={{ type: "spring", stiffness: 520, damping: 30 }}
-                  style={{ transformOrigin: "left center" }}
+                  style={{ transformOrigin: "left center", gridArea: "1 / 1" }}
                   className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ${
                     said.ok ? "bg-ok-bg text-ok" : "bg-danger-bg text-destructive"
                   }`}
