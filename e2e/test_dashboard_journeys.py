@@ -162,12 +162,13 @@ def test_pause_and_resume_and_the_button_stays_put(page: Page, dash):
         label = "Pause" if want_paused else "Resume"
         page.get_by_role("button", name=label, exact=True).click()
         expect(page.get_by_role("button", name="Resume" if want_paused else "Pause", exact=True)).to_be_enabled()
+        # The note shows for 1.8 s by design: check it before sampling, which can take longer on a busy machine.
+        expect(page.get_by_role("status").filter(has_text="Paused" if want_paused else "Resumed")).to_be_visible()
+        assert _paused(dash) is want_paused
         for _ in range(12):
             box = page.locator("button", has_text=re.compile(r"^(Pause|Resume)$")).bounding_box()
             seen.add((round(box["x"]), round(box["y"])))
             page.wait_for_timeout(50)
-        expect(page.get_by_role("status").filter(has_text="Paused" if want_paused else "Resumed")).to_be_visible()
-        assert _paused(dash) is want_paused
     page.mouse.move(5, 5)
     dash.settle(page)
     assert seen == {(round(where["x"]), round(where["y"]))}, f"the button moved: {sorted(seen)}"
@@ -319,6 +320,31 @@ def test_help_is_one_click_from_every_page(page: Page, dash):
     expect(page.get_by_role("navigation", name="Sections").locator("[aria-current=page]")).to_have_count(0)
     page.get_by_role("link", name="Overview").click()
     expect(page.get_by_role("link", name="Overview")).to_have_attribute("aria-current", "page")
+
+
+def test_the_help_and_theme_buttons_have_their_own_tooltips(page: Page, dash):
+    dash.sign_in(page)
+    help_link = page.get_by_role("link", name="Help")
+    theme = page.get_by_role("button", name="Switch to dark mode")
+    assert help_link.get_attribute("title") is None and theme.get_attribute("title") is None  # no browser tooltips
+    tips = page.locator("[data-hover-tip]")
+
+    def tip(text):  # one label can still be fading out while the next appears
+        return tips.filter(has_text=text)
+
+    help_link.hover()  # after a short pause
+    expect(tip("Help")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(tips).to_have_count(0)
+    theme.hover()
+    expect(tip("Switch to dark mode")).to_be_visible()
+    page.mouse.move(5, 300)  # leaving hides it
+    expect(tips).to_have_count(0)
+
+    page.get_by_role("link", name="Spend").focus()  # the theme switch follows the last section in the header
+    page.keyboard.press("Tab")  # keyboard focus shows it at once
+    expect(theme).to_be_focused()
+    expect(tip("Switch to dark mode")).to_be_visible()
 
 
 def test_the_session_survives_a_second_tab(page: Page, dash):

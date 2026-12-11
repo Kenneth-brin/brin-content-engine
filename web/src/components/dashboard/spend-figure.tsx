@@ -79,7 +79,7 @@ export function SpendFigure({
               className="h-full rounded-full"
               style={{
                 width: `${Math.max(share * 100, spent > 0 ? 1.5 : 0)}%`,
-                background: share >= 0.8 ? "var(--warn)" : "linear-gradient(90deg, #17ead9, #6078ea)",
+                background: share >= 0.8 ? "var(--warn)" : "var(--action)", // solid colours only: no gradients
               }}
             />
           </div>

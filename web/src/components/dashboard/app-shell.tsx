@@ -1,10 +1,10 @@
-import { CircleHelp } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
 import { signOut } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 
+import { HelpButton, HelpButtonStill } from "./help-button";
 import { RefreshOnReturn } from "./refresh-on-return";
 import { SectionList, SectionNav } from "./section-nav";
 import { ThemeToggle } from "./theme-toggle";
@@ -37,14 +37,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Suspense>
           </nav>
           <div className="flex items-center gap-1 justify-self-end">
-            <Link
-              href="/help"
-              aria-label="Help"
-              title="Help"
-              className="grid size-10 place-items-center rounded-full text-foreground transition-colors hover:bg-foreground/[0.07] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <CircleHelp className="size-[21px]" aria-hidden="true" />
-            </Link>
             <ThemeToggle />
             <form action={signOut}>
               <Button type="submit" variant="ghost" size="sm">
@@ -54,9 +46,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-5 pb-16 pt-8 outline-none">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-5 pb-28 pt-8 outline-none">
         {children}
       </main>
+      <Suspense fallback={<HelpButtonStill />}>
+        <HelpButton />
+      </Suspense>
     </div>
   );
 }
