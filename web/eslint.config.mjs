@@ -11,7 +11,7 @@ const eslintConfig = defineConfig([
   // keeps every rule.
   {
     files: [
-      "src/components/{BranchedMenu,ClickSpark,Counter,DotGrid,FuseButton,MagicBento,RubberSegment}.tsx",
+      "src/components/{BranchedMenu,ClickSpark,Magnet,Counter,DotGrid,FuseButton,MagicBento,RubberSegment}.tsx",
     ],
     rules: {
       "react-hooks/refs": "off",

@@ -365,7 +365,9 @@ migration (the first migration installs its schema at the pinned version).
   E2E_SHOTS=<folder> saves a full-page screenshot of each phone page.
 - Documentation (2026-12-10): README is the front door; docs/RUNBOOK.md for whoever looks after it (accounts,
   each email and what to do, pausing, changing keys and people, deploys, known situations); docs/ARCHITECTURE.md
-  (processes, how a post travels, the tick, code map). The dashboard's Help page (/help, a button in the header)
+  (processes, how a post travels, the tick, code map). The dashboard's Help page (/help, a round button floating in the bottom-right corner of
+  every page, which leans toward a nearby cursor: React Bits Magnet; its label and the theme switch's are our
+  own animated tooltips, components/dashboard/hover-tip.tsx, never the browser's title)
   is the founder's plain version: topics in a branched menu (React Bits BranchedMenu, with local changes kept on
   update: a controlled `active`, a group opening when its topic is chosen elsewhere, visible keyboard focus, and
   an aria-label), one topic shown at a time, each at its own address (/help#statuses); tests/test_dashboard.py fails if a status the engine shows is not explained

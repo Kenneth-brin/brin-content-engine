@@ -4,6 +4,8 @@ import { motion, MotionConfig } from "motion/react";
 import { useTheme } from "next-themes";
 import { useId, useRef, useSyncExternalStore } from "react";
 
+import { HoverTip } from "./hover-tip";
+
 const noop = () => () => {};
 const SPRING = { type: "spring", stiffness: 260, damping: 22 } as const;
 const RAYS = Array.from({ length: 8 }, (_, i) => i * 45);
@@ -47,12 +49,12 @@ export function ThemeToggle() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <HoverTip label={mounted ? `Switch to ${next} mode` : "Switch light or dark mode"}>
       <button
         ref={button}
         type="button"
         onClick={flip}
         aria-label={mounted ? `Switch to ${next} mode` : "Switch light or dark mode"}
-        title={mounted ? `Switch to ${next} mode` : undefined}
         className="grid size-10 place-items-center rounded-full text-foreground transition-colors hover:bg-foreground/[0.07] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <motion.svg
@@ -93,6 +95,7 @@ export function ThemeToggle() {
           </motion.g>
         </motion.svg>
       </button>
+      </HoverTip>
     </MotionConfig>
   );
 }
