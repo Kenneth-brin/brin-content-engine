@@ -6,12 +6,14 @@ import { usePathname } from "next/navigation";
 
 import { SECTIONS } from "@/lib/sections";
 
-function sectionOf(pathname: string): number {
+/** The highlighted section, or null on a page that is none of them (Help). */
+function sectionOf(pathname: string): number | null {
+  if (pathname === "/") return 0;
   if (pathname.startsWith("/posts")) return 1;
   if (pathname.startsWith("/weekly")) return 2;
   if (pathname.startsWith("/insights")) return 3;
   if (pathname.startsWith("/spend")) return 4;
-  return 0;
+  return null;
 }
 
 /** The section links. One highlight slides to the current section (and simply appears when motion is reduced). */

@@ -363,6 +363,13 @@ migration (the first migration installs its schema at the pinned version).
   24 px tap targets; chart bars are exempt because their table is beside them). Sabotage-checked:
   8 breaks, each failed its journey. CI runs them in an e2e job on Playwright's Chromium.
   E2E_SHOTS=<folder> saves a full-page screenshot of each phone page.
+- Documentation (2026-12-10): README is the front door; docs/RUNBOOK.md for whoever looks after it (accounts,
+  each email and what to do, pausing, changing keys and people, deploys, known situations); docs/ARCHITECTURE.md
+  (processes, how a post travels, the tick, code map). The dashboard's Help page (/help, a button in the header)
+  is the founder's plain version: topics in a branched menu (React Bits BranchedMenu, with local changes kept on
+  update: a controlled `active`, a group opening when its topic is chosen elsewhere, visible keyboard focus, and
+  an aria-label), one topic shown at a time, each at its own address (/help#statuses); tests/test_dashboard.py fails if a status the engine shows is not explained
+  there. Keep the runbook's email table in step with the subjects in the code.
 - Signed-out guard (2026-12-10, found on Railway: a signed-out visitor saw the empty dashboard frame while
   the page redirected): web/src/proxy.ts sends any request without a well-formed session cookie to /sign-in
   (307) before anything is drawn, except /sign-in, /health, /pick/* and /suggest/* (and /api/, which stays

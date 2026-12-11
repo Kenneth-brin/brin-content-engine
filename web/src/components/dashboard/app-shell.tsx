@@ -1,3 +1,4 @@
+import { CircleHelp } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
@@ -36,6 +37,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Suspense>
           </nav>
           <div className="flex items-center gap-1 justify-self-end">
+            <Link
+              href="/help"
+              aria-label="Help"
+              title="Help"
+              className="grid size-10 place-items-center rounded-full text-foreground transition-colors hover:bg-foreground/[0.07] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <CircleHelp className="size-[21px]" aria-hidden="true" />
+            </Link>
             <ThemeToggle />
             <form action={signOut}>
               <Button type="submit" variant="ghost" size="sm">

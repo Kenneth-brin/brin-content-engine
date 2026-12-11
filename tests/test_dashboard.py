@@ -356,3 +356,13 @@ def test_cost_per_post_counts_only_this_months_posts(services, session):
                            month="2026-12", created_at=NOW))
     session.commit()
     assert views.insights(services, now=NOW)["cost"] == {"month": "2026-12", "spent": 6.0, "posted": 1, "per_post": 6.0}
+
+
+def test_the_help_page_explains_every_status_the_dashboard_shows():
+    """The dashboard's Help page lists what each status means: a status added later must be explained there too."""
+    from pathlib import Path
+
+    help_page = Path(__file__).resolve().parents[1] / "web" / "src" / "app" / "(dash)" / "help" / "page.tsx"
+    text = help_page.read_text(encoding="utf-8")
+    missing = [label for label in views.STATUS_LABELS.values() if f'["{label}",' not in text]
+    assert missing == []

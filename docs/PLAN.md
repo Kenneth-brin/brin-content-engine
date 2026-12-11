@@ -267,6 +267,23 @@ Idea picked → **structured script** (one API call: template choice, scenes, on
 - **AI-generated footage label** for Higgsfield reels: needs a new `post.txt` field, and a check of whether the Meta and LinkedIn APIs let it be set. Higgsfield is off until its API is confirmed anyway.
 - Optionally, a read-only way for the engine to get each post's platform links, for performance tracking.
 
+### Merging the engine and the poster (decision to revisit after the first month live)
+
+Raised 2026-12-10 to save hosting and database costs. **Decided for now: keep them separate through launch, and decide with
+the first month's real bills.** Railway bills by usage, not per service, and the engine's database is already free (the
+reused Supabase project), so a full merge would save roughly $5 to $15 a month, against weeks of rework and lasting risks:
+the engine's code would sit next to the poster's publishing keys (today it cannot publish anything), a heavy render running
+out of memory would also stop approvals and posting, and every change would redeploy both.
+
+When revisiting, in order of savings for the least risk:
+1. **Both services in one Railway project:** one bill, private networking, no code changes.
+2. **The poster's database in the same free Supabase project** (a separate schema), if it is a paid database today: a
+   one-off migration of the poster's live data; the apps stay separate.
+3. **One place to work:** a link from the engine's dashboard to the poster's review page, or one repository with two
+   services (a monorepo).
+A full merge only for a reason beyond cost (for example the founder wanting one combined screen), and even then a monorepo
+covers most of it.
+
 ## 7. Running costs, monitoring, failures
 
 **Status:** monitoring and failure handling decided 2026-12-07. Budget estimated; one exact figure goes to the founder once the plan is finished.
