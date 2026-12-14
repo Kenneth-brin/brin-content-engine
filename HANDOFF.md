@@ -274,6 +274,10 @@ migration (the first migration installs its schema at the pinned version).
     which skipped the list before. Also fixed: a banked idea the gate dropped stayed in the bank
     and was offered, and paid for, every day for two weeks; a dropped copy now uses up its original.
   - Next: more templates once marketing has judged reel v4 and the three image samples.
+- Research tool list (fixed 14 Dec 2026, first live run): every request of one gather
+  conversation sends the same tools, with max_uses fixed at 4 searches and 3 fetches per
+  request; the 8-search limit is checked between requests. Counting max_uses down made the
+  API refuse every second turn, because Claude's earlier thinking is bound to the tool list.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and
