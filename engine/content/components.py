@@ -33,6 +33,7 @@ COMPONENTS_DIR = Path(__file__).resolve().parents[2] / "reels" / "components"
 FPS = 30
 MIN_SECONDS, MAX_SECONDS = 15, 30
 MIN_SCENES, MAX_SCENES = 3, 6
+DATE_WINDOW_DAYS = 60  # a storyboard written for today shows dates in the coming weeks, never a past one
 _TIME = re.compile(r"^(?:1[0-2]|[1-9]):[0-5]\d (?:AM|PM)$")
 _DATE = re.compile(r"^([1-9]|[12]\d|3[01]) (January|February|March|April|May|June|July|August|September|October|"
                    r"November|December)$")
@@ -336,13 +337,27 @@ def resolve(component: Component, written: dict[str, str]) -> dict[str, str]:
     return values
 
 
-def _date_problem(value: str, weekday: str | None) -> str | None:
+def _date_problem(value: str, weekday: str | None, today: date | None = None) -> str | None:
+    """With today (a storyboard written for a post), the date must fall in the coming DATE_WINDOW_DAYS and on its
+    weekday. Without it (a sample storyboard, a template's own text), any year in the next ten counts, so it never goes
+    stale."""
     match = _DATE.match(value)
     if match is None:
         return f'must look like "19 December" (it is "{value}")'
+    day, month = int(match.group(1)), _MONTHS.index(match.group(2)) + 1
+    if today is not None:
+        for year in (today.year, today.year + 1):
+            try:
+                when = date(year, month, day)
+            except ValueError:
+                continue
+            if 0 <= (when - today).days <= DATE_WINDOW_DAYS:
+                if weekday is not None and _DAYS[when.weekday()] != weekday:
+                    return f"{value} {when.year} is a {_DAYS[when.weekday()]}, not a {weekday}"
+                return None
+        return f"{value} is not in the coming {DATE_WINDOW_DAYS} days (today is {today.day} {_MONTHS[today.month - 1]})"
     if weekday is None:
         return None
-    day, month = int(match.group(1)), _MONTHS.index(match.group(2)) + 1
     for year in range(date.today().year, date.today().year + 11):
         try:
             if _DAYS[date(year, month, day).weekday()] == weekday:
@@ -352,7 +367,7 @@ def _date_problem(value: str, weekday: str | None) -> str | None:
     return f"{weekday} {value} is not a real day"
 
 
-def scene_problems(n: int, scene: Scene) -> list[str]:
+def scene_problems(n: int, scene: Scene, today: date | None = None) -> list[str]:
     """What code can check for certain in one scene."""
     where = f"Scene {n} ({scene.component})"
     component = BY_COMPONENT.get(scene.component)
@@ -376,7 +391,7 @@ def scene_problems(n: int, scene: Scene) -> list[str]:
             problems.append(f'{where}: {s.id} must look like "9:12 PM" (it is "{value}").')
         if s.form == "date":
             weekday = values.get("offer_day") if s.id == "offer_date" else values.get("day")
-            if problem := _date_problem(value, weekday if weekday in _DAYS else None):
+            if problem := _date_problem(value, weekday if weekday in _DAYS else None, today):
                 problems.append(f"{where}: {s.id} {problem}.")
         if s.ungated and (gate := gate_of(value)):
             problems.append(f"{where}: {s.id} trips the product's {gate} refusal: reword it ({value!r}).")
@@ -395,8 +410,8 @@ def scene_problems(n: int, scene: Scene) -> list[str]:
     return problems
 
 
-def storyboard_problems(scenes: list[Scene]) -> list[str]:
-    """The storyboard's rules (docs/PLAN.md Topic 9), then every scene's own checks."""
+def storyboard_problems(scenes: list[Scene], today: date | None = None) -> list[str]:
+    """The storyboard's rules (docs/PLAN.md Topic 9), then every scene's own checks. today: dates must be upcoming."""
     problems = []
     kinds = [BY_COMPONENT[s.component].kind if s.component in BY_COMPONENT else "?" for s in scenes]
     if not MIN_SCENES <= len(scenes) <= MAX_SCENES:
@@ -408,7 +423,7 @@ def storyboard_problems(scenes: list[Scene]) -> list[str]:
     if not any(s.component in PROOF for s in scenes):
         problems.append(f"At least one scene must show the real product: {', '.join(PROOF)}.")
     for n, scene in enumerate(scenes, start=1):
-        problems += scene_problems(n, scene)
+        problems += scene_problems(n, scene, today)
     if not problems:
         seconds = timing(scenes)[-1][0] + timing(scenes)[-1][1]
         seconds /= FPS

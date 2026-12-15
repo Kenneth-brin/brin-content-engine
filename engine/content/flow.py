@@ -145,7 +145,8 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
                                     and services.settings.storyboards_enabled):
                 story = write_storyboard(claude, kb, idea, storyboard_links(piece.run_date, idea.stream, piece.id), alive,
                                          feedback=piece.feedback if storyboard_again else None,
-                                         rejected=json.loads(piece.script) if storyboard_again and piece.script else None)
+                                         rejected=json.loads(piece.script) if storyboard_again and piece.script else None,
+                                         today=central_today(utcnow()))
         except SpendCapReached:
             _back_to_waiting(session, piece, "Waiting: the monthly spend cap is reached.", count_attempt=False)
             raise

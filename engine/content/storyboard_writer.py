@@ -15,14 +15,15 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 
 from ..knowledge import KnowledgeBase
 from ..llm import OPUS, Claude
 from ..models import Idea
 from . import captions as cap
 from .components import (
-    CATALOG, MAX_SCENES, MAX_SECONDS, MIN_SCENES, MIN_SECONDS, OPENERS, PROOF, STORYBOARD, Scene, layout, scenes_to_json,
-    storyboard_problems,
+    CATALOG, DATE_WINDOW_DAYS, MAX_SCENES, MAX_SECONDS, MIN_SCENES, MIN_SECONDS, OPENERS, PROOF, STORYBOARD, Scene, layout,
+    scenes_to_json, storyboard_problems,
 )
 from .lines import BY_ID
 from .script import (
@@ -54,14 +55,20 @@ How to build the storyboard (docs/REEL-BLUEPRINT.md):
   one of that line's trigger phrases and none of an earlier gate's.
 - Names are made up (a first name, and a last initial where the slot says so). Never quote a real person.
 - Every claim about the product uses only facts from the Features and approved Proof Points. No result, number or
-  promise that is not there.
+  promise that is not there. No claim about what callers, patients or practices usually do, unless the knowledge base
+  says it.
+- Never use the words "booked" or "confirmed" for an appointment, not even to say what the line does not do ("it does
+  not tell the caller it is booked" is refused too). Say the time is held, and the practice approves it.
+- A date is in the coming weeks from today (given below), and its weekday must match it.
 - Write one caption per platform. Each caption must repeat, word for word, every text the reel shows, in order: every
   slot you write that is shown and every product sentence code puts in (the catalog lists them), then the call to
   action and the link text. LinkedIn may be longer; Instagram ends with a few relevant hashtags and says "link in bio";
   Facebook is plain and short.
 - In a caption, quote only texts shown on screen, word for word. Never put other words in the line's mouth.
-- In the Facebook and LinkedIn captions, write {{link}} exactly once where the demo link goes; write no other web
-  address there. Instagram has no {{link}} and no web address other than the on-screen link text.
+- In the Facebook and LinkedIn captions, write {{link}} exactly once where the demo link goes; code replaces it with the
+  post's own tracked link, which also carries the end card's on-screen link text, so do not write
+  "brinfrontdesk.com" or any other web address there. Instagram has no {{link}}: write the on-screen link text
+  (brinfrontdesk.com/demo) and "link in bio", and no other web address.
 - No caption line may start with a single word followed by a colon (the posting tool reads such lines as settings).
 - Set fits to false, with the reason, only when the idea cannot honestly be told with these components.
 - Follow the brand voice and every rule below. Breaking one sends the storyboard back."""
@@ -96,8 +103,11 @@ def _catalog_block() -> str:
 
 
 def write_prompt(kb: KnowledgeBase, idea: Idea, earlier: dict | None = None, problems: list[str] | None = None,
-                 feedback: str | None = None, rejected: dict | None = None) -> str:
+                 feedback: str | None = None, rejected: dict | None = None, today: date | None = None) -> str:
+    today = today or date.today()
     parts = [
+        f"Today is {today:%A} {today.day} {today:%B %Y} (US Central). Any date you write is in the next "
+        f"{DATE_WINDOW_DAYS} days.",
         f"Brand:\n{_section(kb, 'Brand')}",
         f"Do not say:\n{_section(kb, 'Do Not Say')}",
         f"The idea marketing picked:\n{_idea_block(idea)}",
@@ -197,8 +207,10 @@ def links_for(run_date, stream: str, piece_id: int) -> dict[str, str]:
 
 def write_storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, links: dict[str, str],
                      alive: Callable[[], None] = lambda: None, feedback: str | None = None,
-                     rejected: dict | None = None) -> StoryboardOutcome:
-    """alive() is called before every paid call, so a long run is never taken for a stuck one."""
+                     rejected: dict | None = None, today: date | None = None) -> StoryboardOutcome:
+    """alive() is called before every paid call, so a long run is never taken for a stuck one. today (US Central)
+    bounds the dates a storyboard may show: the coming DATE_WINDOW_DAYS."""
+    today = today or date.today()
     notes: list[str] = []
     earlier: dict | None = None
     problems: list[str] = []
@@ -208,7 +220,7 @@ def write_storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, links: dict[
         alive()
         answer = claude.structured(
             step="content.storyboard", model=OPUS, system=WRITE_SYSTEM,
-            prompt=write_prompt(kb, idea, earlier, problems, feedback, rejected), schema=WRITE_SCHEMA,
+            prompt=write_prompt(kb, idea, earlier, problems, feedback, rejected, today), schema=WRITE_SCHEMA,
             effort=WRITE_EFFORT if earlier is None else REWRITE_EFFORT,
         )
         if answer.get("fits") is False:
@@ -222,7 +234,7 @@ def write_storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, links: dict[
         caps = answer.get("captions") or {}
         captions = {p: _tidy(str(caps.get(p, ""))) for p in cap.PLATFORMS}
         earlier = as_json(scenes, captions)
-        problems = storyboard_problems(scenes) + cap.draft_problems(captions)
+        problems = storyboard_problems(scenes, today=today) + cap.draft_problems(captions)
         if not problems:
             values, shown, seconds = layout(scenes)
             final = cap.fill_links(captions, links)
