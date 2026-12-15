@@ -335,6 +335,14 @@ migration (the first migration installs its schema at the pinned version).
       product's progress lines, then the review screen's intro (SAID scan_intro), one found answer, Accept and the
       product's "... is now used on calls." (lines.ACCEPTED_SHAPE, checked against onboarding.py), and the closing line
       (the approved "Setting it up takes about five minutes."). 28 s.
+  - Components and the composer (docs/PLAN.md Topic 9, step 1; branch components-composer): 14 scene components in
+    reels/components/ (each file: scoped styles, markup and timeline, with __P__ prefix, __S__ start, __E__ exit and
+    __C_name__ cue placeholders) on a shared page (base.html: tokens, the demo card and bubbles, the motion helpers).
+    engine/content/components.py holds the catalog (slots, the product words code fills, reading floors per element,
+    sound), the storyboard rules (opener first, end card last, a product-proof scene, 3 to 6 scenes, 15 to 30 s) and
+    compose(), which writes an ordinary Template for the one piece. engine/content/storyboards.py has two rebuilds
+    (call-you-couldnt-take, first-thing-callers-hear) and a catalog using every component; render-test renders them
+    all. Nothing uses components for posts yet (step 2: the storyboard writer).
   - Local note: in a folder whose path has spaces, the render tests fail (the fake CLI's path is split at spaces); run
     them from a substituted drive (subst R: "<repo>"). Three idea-bank tests fail on main as well, unrelated.
 - Commands: python -m engine research-now [--again], research-report --days 7,

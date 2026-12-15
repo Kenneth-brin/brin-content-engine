@@ -20,7 +20,7 @@ _Living document, updated as decisions are made. Started 2026-12-03._
 | 6 | Social poster contract | Decided |
 | 7 | Running costs, monitoring, failures | Decided (Claude: $100 key limit, engine cap $95, 2026-12-10) |
 | 8 | Roadmap and task split | Decided |
-| 9 | Components and the video editor agent | Proposed 2026-12-15, waiting on Kenneth |
+| 9 | Components and the video editor agent | Agreed 2026-12-15; step 1 (components and composer) built |
 
 ---
 
@@ -406,8 +406,14 @@ Built one at a time: build, verify, report, wait for Kenneth's go. Cost logging 
 
 ## 9. Components and the video editor agent
 
-**Status:** proposed 2026-12-15, waiting on Kenneth. Changes one decision in Topic 4 ("templates, not an agent") for a
-minority of posts only: templates stay the default.
+**Status:** agreed 2026-12-15 (ceiling $1.50 a video). Step 1 built the same day: 14 components, the composer, two
+rebuilt reels and a catalog that render-test renders. Changes one decision in Topic 4 ("templates, not an agent") for
+a minority of posts only: templates stay the default.
+
+Step 1 notes: each scene holds every element for its own reading floor (as the check measures it), not the sum of a
+scene's lines; "Fair question" cannot be rebuilt exactly, because a storyboard must show the product, so the catalog has
+a "doubts" storyboard instead; "call-you-couldnt-take" rebuilt comes out at 25.2 s (26.6 s by hand) and
+"first-thing-callers-hear" at 19.8 s (22 s).
 
 ### Why
 Eleven templates (eight reels, three images as of 2026-12-15) cover the ideas research has found so far, but a fixed

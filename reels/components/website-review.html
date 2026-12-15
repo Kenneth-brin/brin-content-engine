@@ -1,0 +1,43 @@
+<style>
+      /* website-review: the review screen after the product reads a practice's website: its intro, one found answer,
+         Accept pressed, then "Accepted" and the product's line that the answer is now used on calls. */
+      .c-website-review .wrap { position: absolute; left: 120px; top: 300px; width: 768px; height: 940px; display: flex; flex-direction: column; gap: 22px; }
+      .c-website-review .intro { font-size: 30px; line-height: 1.38; color: var(--ink-2); text-wrap: pretty; }
+      .c-website-review .row { width: 660px; display: flex; flex-direction: column; gap: 12px; padding: 28px 30px; background: var(--card); border: 2px solid var(--line); border-radius: 28px; box-shadow: 0 18px 40px -24px rgba(30, 24, 16, 0.2); }
+      .c-website-review .q { font-size: 36px; font-weight: 600; line-height: 1.2; }
+      .c-website-review .field-label { font-size: 28px; font-weight: 600; color: var(--ink-3); }
+      .c-website-review .a { padding: 16px 20px; background: #ffffff; border: 2px solid var(--line); border-radius: 14px; font-size: 30px; line-height: 1.36; }
+      .c-website-review .quote { font-size: 28px; line-height: 1.34; color: var(--ink-3); }
+      .c-website-review .decide { position: relative; display: flex; align-items: flex-start; gap: 14px; min-height: 140px; }
+      .c-website-review .decided { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 10px; }
+      .c-website-review .decided .pill { align-self: flex-start; }
+      .c-website-review .accepted { font-size: 30px; font-weight: 600; line-height: 1.3; color: var(--good); }
+</style>
+<template data-part="body">
+        <div class="wrap">
+          <h2 class="title found-title">What we found on your website</h2>
+          <p class="intro" data-var-text="__P__intro">Nothing here is used until you accept it. Accept takes it as it is, or as you edit it; Skip leaves it out.</p>
+          <div class="row">
+            <span class="q" data-var-text="__P__price_q">How much is a HydraFacial?</span>
+            <span class="field-label">What your line will say</span>
+            <span class="a" data-var-text="__P__price_a">A HydraFacial is one hundred and ninety five dollars for the signature treatment and two hundred and fifty for the deluxe.</span>
+            <span class="quote">From your website: &ldquo;HydraFacial $195 signature, $250 deluxe&rdquo;</span>
+            <div class="decide">
+              <span class="accept btn primary">Accept</span>
+              <span class="skip btn ghost">Skip</span>
+              <div class="decided"><span class="pill good">Accepted</span><span class="accepted" data-var-text="__P__accepted">&ldquo;How much is a HydraFacial?&rdquo; is now used on calls.</span></div>
+            </div>
+          </div>
+        </div>
+</template>
+<script data-part="timeline">
+      hide("#__P__root .decided");
+      write("#__P__root .found-title", (__S__ + 16) * F);
+      write("#__P__root .intro", (__S__ + 22) * F);
+      write("#__P__root .row", (__S__ + 34) * F);
+      press("#__P__root .accept", (__S__ + __C_press__) * F);
+      unwrite("#__P__root .accept", (__S__ + __C_press__ + 8) * F);
+      unwrite("#__P__root .skip", (__S__ + __C_press__ + 8) * F);
+      write("#__P__root .decided", (__S__ + __C_press__ + 16) * F);
+      unwrite("#__P__root .wrap > *", __E__ * F);
+</script>
