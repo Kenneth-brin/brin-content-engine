@@ -21,6 +21,23 @@ it disagree: the look, the tone, the rules and what you hand back are set here.
    piece you need is in it, named and commented. Your project starts as a copy of the kit in `reel/` (assets
    included): reuse its CSS, its moves (`lineIn`, `headline`, `rise`, `recede`, `pop`, `gone`, `check`, `typeOut`) and
    its components, and change the story, the words and the timing to tell this idea.
+3. Read `patterns/index.html`: more pieces in the same style, each checked: a missed-call notification opener, the
+   clinical refusal on the demo card, the Calls list with its next step, the opening words typed over a voice wave, the
+   website review with Accept, a second end card, and three more transitions (zoom-through, card flip, a cream panel
+   sliding up).
+4. Read `CLEAN.md` and keep every rule in it. Each one is a glitch that already happened once.
+
+## Be creative (the kit is a vocabulary, not a script)
+
+The reels go out daily: they must not look like copies of each other. For every reel:
+- **Its own thread**: a device carried through the film that belongs to this idea (the reference uses the owner's
+  session; a holiday reel used a "Closed · Back Jan 4" card). Never reuse the kit's thread as is.
+- **Its own signature moment**: at least one piece the kit and the patterns do not have, invented for this idea in the
+  same visual language (white cards, mono eyebrows, the two grounds, the brand gradient as accent). Build it to the
+  same rules and look at it twice.
+- **Its own headlines**: never the kit's lines. Two lines, short, specific to the idea, in the owner's world.
+- **A turn that fits**: the circle wipe, the panel slide or a zoom-through; pick for the story, not by habit.
+- Keep what makes the style: one continuous shot, depth, the product big and real, a change every 1 to 3 s.
 
 ## The grammar (measured from the reference)
 

@@ -6,6 +6,8 @@ Each reel gets a workspace of its own:
     workspace/.claude/skills/   brag, brin-reel-style and the HyperFrames skills brag reads
     workspace/reference/        frames of the reference reel
     workspace/kit/              the kit (read-only reference)
+    workspace/patterns/         more pieces in the same style (read-only reference)
+    workspace/CLEAN.md          the rules that prevent glitches
     workspace/reel/             the agent's project, started as a copy of the kit
     workspace/BRIEF.md          the idea, today, the product facts and the product's exact words
 
@@ -53,6 +55,7 @@ KIT_PALETTE = {"#09111f", "#1a2448", "#111a35", "#f3efe8", "#8e9bf6", "#f9f4ef",
 class AgentLimits:
     budget_usd: float = 8.0
     max_turns: int = 150
+    fix_rounds: int = 2  # times the gate's findings go back to the same session
 
 
 # ---------------------------------------------------------------- the workspace
@@ -118,6 +121,8 @@ def prepare(workspace: Path, kb: KnowledgeBase, idea: Idea, today: date) -> dict
         shutil.copytree(source, skills_dir / name, ignore=shutil.ignore_patterns(".hyperframes", "node_modules"))
     shutil.copytree(STYLE_SKILL / "reference", workspace / "reference")
     shutil.copytree(STYLE_SKILL / "kit", workspace / "kit", ignore=shutil.ignore_patterns(".hyperframes"))
+    shutil.copytree(STYLE_SKILL / "patterns", workspace / "patterns", ignore=shutil.ignore_patterns(".hyperframes"))
+    shutil.copy2(STYLE_SKILL / "CLEAN.md", workspace / "CLEAN.md")
     shutil.copytree(STYLE_SKILL / "kit", workspace / "reel", ignore=shutil.ignore_patterns(".hyperframes"))
     (workspace / "BRIEF.md").write_text(brief(kb, idea, today), encoding="utf-8")
     return sources
@@ -175,9 +180,19 @@ PROMPT = """Make the Brin Front Desk reel described in BRIEF.md.
 
 Use the brag skill with its full workflow (/brag --full), together with the brin-reel-style skill, which wins wherever
 they disagree: its look (Kenneth's reference reel in reference/, rebuilt as the kit in kit/), its rules and its hand-back.
+Read the kit (kit/), the pattern reel (patterns/) and CLEAN.md before you plan, and be creative inside the style.
 Your project is reel/ (a copy of the kit to start from). Format: vertical 1080x1920, 30 fps, 25 to 32 s, no voiceover.
 Work in this folder only. When reel/ passes `npx --yes hyperframes@0.10.22 check` with 0 errors and no layout warnings,
 and reel/captions.json and reel/NOTES.md are written, stop."""
+
+
+FIX_PROMPT = """Code checked reel/ after you stopped, with the same gate every post goes through, and it found these
+problems:
+
+{problems}
+
+Fix every one of them in reel/ (and reel/captions.json where a caption is named), keeping everything else that works.
+Then run the check again, look at the frames you changed, and stop."""
 
 
 @dataclass
@@ -186,11 +201,14 @@ class SessionResult:
     turns: int = 0
     is_error: bool = False
     subtype: str = ""
+    passed: bool = False  # the gate passed (always False without a gate)
+    gate_problems: list[str] = field(default_factory=list)  # what the last gate round found
+    rounds: int = 0  # fix rounds used
     log: list[str] = field(default_factory=list)
 
 
 async def _run_session(workspace: Path, limits: AgentLimits, env: dict[str, str], model: str,
-                       on_log: Callable[[str], None]) -> SessionResult:
+                       on_log: Callable[[str], None], gate: Callable[[Path], list[str]] | None) -> SessionResult:
     from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, ResultMessage, TextBlock, ToolUseBlock
 
     options = ClaudeAgentOptions(
@@ -200,31 +218,49 @@ async def _run_session(workspace: Path, limits: AgentLimits, env: dict[str, str]
         max_turns=limits.max_turns, effort="high", env=env,
     )
     result = SessionResult()
-    async with ClaudeSDKClient(options=options) as client:
-        await client.query(PROMPT)
+
+    def note(line: str) -> None:
+        result.log.append(line)
+        on_log(line)
+
+    async def listen(client) -> None:
         async for message in client.receive_response():
             if isinstance(message, AssistantMessage):
                 for block in message.content:
-                    line = ""
                     if isinstance(block, TextBlock) and block.text.strip():
-                        line = block.text.strip()
+                        note(block.text.strip())
                     elif isinstance(block, ToolUseBlock):
                         detail = block.input.get("command") or block.input.get("file_path") or block.input.get("skill") or ""
-                        line = f"[{block.name}] {str(detail)[:200]}"
-                    if line:
-                        result.log.append(line)
-                        on_log(line)
+                        note(f"[{block.name}] {str(detail)[:200]}")
             elif isinstance(message, ResultMessage):
-                result.cost_usd = float(message.total_cost_usd or 0)
-                result.turns = int(message.num_turns or 0)
+                # Each query reports its own cost; the session's is their sum.
+                result.cost_usd += float(message.total_cost_usd or 0)
+                result.turns += int(message.num_turns or 0)
                 result.is_error = bool(message.is_error)
                 result.subtype = str(message.subtype or "")
+
+    async with ClaudeSDKClient(options=options) as client:
+        await client.query(PROMPT)
+        await listen(client)
+        while gate is not None and not result.is_error:
+            problems = await asyncio.to_thread(gate, workspace / "reel")
+            result.gate_problems = problems
+            note(f"[gate after round {result.rounds}] " + ("passed" if not problems else "; ".join(problems)))
+            if not problems:
+                result.passed = True
+                break
+            if result.rounds >= limits.fix_rounds or result.cost_usd >= limits.budget_usd:
+                break
+            result.rounds += 1
+            await client.query(FIX_PROMPT.format(problems="\n".join(f"- {p}" for p in problems)))
+            await listen(client)
     return result
 
 
 def run_session(workspace: Path, limits: AgentLimits | None = None, env: dict[str, str] | None = None,
-                model: str = OPUS, on_log: Callable[[str], None] = lambda line: None) -> SessionResult:
-    return asyncio.run(_run_session(workspace, limits or AgentLimits(), env or {}, model, on_log))
+                model: str = OPUS, on_log: Callable[[str], None] = lambda line: None,
+                gate: Callable[[Path], list[str]] | None = None) -> SessionResult:
+    return asyncio.run(_run_session(workspace, limits or AgentLimits(), env or {}, model, on_log, gate))
 
 
 # ---------------------------------------------------------------- what code checks after
@@ -374,3 +410,35 @@ def read_captions(reel: Path) -> dict[str, str]:
     except (OSError, ValueError):
         return {}
     return {p: str(data.get(p, "")).strip() for p in cap.PLATFORMS}
+
+
+def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI) -> Callable[[Path], list[str]]:
+    """The gate every post goes through, for a reel the agent made: code's locks on the page, the captions' rules, the
+    HyperFrames check, then the Opus review. Returns the problems (empty: it passes)."""
+    from .editor import Studio
+    from .script import REVIEW_EFFORT, REVIEW_SCHEMA, REVIEW_SYSTEM, review_prompt
+
+    studio = Studio(cli)
+
+    def gate(reel: Path) -> list[str]:
+        problems, marks = check_page(reel / "index.html")
+        written = read_captions(reel)
+        final: dict[str, str] = {}
+        if not any(written.values()):
+            problems.append("reel/captions.json is missing, empty or not valid JSON.")
+        else:
+            found, final = caption_problems(written, links, marks)
+            problems += [f"captions: {p}" for p in found]
+        if not problems:
+            check, _ = studio.check(template_for(reel, "gate"))
+            problems += [f"check: {p}" for p in check]
+        if not problems:
+            verdict = claude.structured(step="content.review", model=OPUS, system=REVIEW_SYSTEM,
+                                        prompt=review_prompt(kb, [m.text for m in marks], final),
+                                        schema=REVIEW_SCHEMA, effort=REVIEW_EFFORT)
+            listed = [str(x) for x in verdict.get("problems") or [] if str(x).strip()]
+            if verdict.get("passes") is not True or listed:
+                problems += [f"review: {x}" for x in listed] or ["review: failed without a reason"]
+        return problems
+
+    return gate
