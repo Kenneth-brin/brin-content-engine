@@ -344,8 +344,8 @@ migration (the first migration installs its schema at the pinned version).
     (call-you-couldnt-take, first-thing-callers-hear) and a catalog using every component; render-test renders them
     all.
   - The storyboard writer (Topic 9, step 2; branch storyboard-writer, on top of components-composer): with
-    STORYBOARDS_ENABLED=1 (needs CONTENT_ENABLED=1), a reel idea that no template fits is not left unmade: one Sonnet
-    call (engine/content/storyboard_writer.py, step content.storyboard) writes a storyboard from the component catalog
+    STORYBOARDS_ENABLED=1 (needs CONTENT_ENABLED=1), a reel idea that no template fits is not left unmade: one Opus
+    call (engine/content/storyboard_writer.py, step content.storyboard; Opus, not Sonnet, Kenneth's choice 2026-12-15) writes a storyboard from the component catalog
     and the captions; storyboard_problems() and the caption checks run, then the same Opus review as templates; up to
     3 rounds. A passed piece has template "storyboard", its scenes and draft captions in Piece.script, its slot values
     in Piece.variables; the render step composes it again from the scenes inside the work folder (the same page the

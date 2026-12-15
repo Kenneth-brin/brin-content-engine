@@ -416,7 +416,8 @@ a "doubts" storyboard instead; "call-you-couldnt-take" rebuilt comes out at 25.2
 "first-thing-callers-hear" at 19.8 s (22 s).
 
 Step 2 built the same day: with STORYBOARDS_ENABLED=1, a reel idea no template fits is written as a storyboard by one
-Sonnet call and goes through the same gate (code checks, then the Opus review), render, QA and hand-off; a rejected one
+Opus call (Kenneth chose Opus over Sonnet for it, 2026-12-15; storyboards are rare, so the cost difference is small) and
+goes through the same gate (code checks, then the Opus review), render, QA and hand-off; a rejected one
 is rewritten as a storyboard from the founder's feedback. Off by default. Next: step 3, the editor agent's look-and-revise
 loop, after a few storyboard pieces have been judged.
 
@@ -431,7 +432,8 @@ components as a supplement, with an editor that makes the videos "clean and love
 - **Reels only.** Images are single stills and gain little from this.
 - **The agent follows `docs/REEL-BLUEPRINT.md`**, the blueprint written from the /brag workflow. The brag skill
   itself is not copied into the repo (its licence was not checked, and it does not need to be).
-- **Model: Sonnet 5.5**, with the real cost per video measured in dry runs before it is switched on.
+- **Model: Opus 5.5** for the storyboard writer (changed from Sonnet 5.5 at Kenneth's request, 2026-12-15), with the
+  real cost per video measured before it is switched on. The agent's model is decided at step 3.
 
 ### What a component is
 A scene of a reel, full-screen and on its own, built once and checked once: its HTML, its slots with their lengths, the
@@ -489,7 +491,7 @@ every paid call, inside the monthly cap ($95 today). Over any limit, or after 3 
 ### Build order (each step usable on its own)
 1. **Components and the composer.** Cut the library from the reels; rebuild two existing reels as storyboards and
    check the composed versions match the hand-made ones closely. Nothing changes for posts yet.
-2. **A one-call storyboard writer.** For an idea no template fits, one Sonnet call writes the storyboard; the
+2. **A one-call storyboard writer.** For an idea no template fits, one Opus call writes the storyboard; the
    composer, gate, render and hand-off do the rest. Cheap, and may already be good enough.
 3. **The editor agent.** Adds the look-and-revise loop with snapshots, for the polish /brag gave the hand-made reels.
 4. **Cost test, then switch on.** Dry runs on ten or so past `no_template` ideas: cost per video, time per video, and

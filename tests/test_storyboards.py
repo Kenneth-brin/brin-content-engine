@@ -12,7 +12,7 @@ from engine.content.components import STORYBOARD, shown_of
 from engine.content.flow import process_picks, process_renders
 from engine.content.lines import BY_ID, SAID_BY_ID
 from engine.content.render import Rendered
-from engine.llm import OPUS, SONNET
+from engine.llm import OPUS
 from engine.models import NO_TEMPLATE, RENDERED, SCRIPTED, WAITING
 from tests import fake_claude as fc
 from tests.test_content import NOW, calls, piece, seed_pick
@@ -25,6 +25,15 @@ def story_services(services):
     services.settings.storyboards_enabled = True
     services.settings.marketing_emails = ["maria@x.test"]
     return services
+
+
+def story_calls(fake):
+    """The storyboard writer's calls (its schema's scenes carry a component)."""
+    def is_storyboard(call):
+        scenes = call["output_config"]["format"]["schema"]["properties"].get("scenes", {})
+        return "component" in scenes.get("items", {}).get("properties", {})
+
+    return [c for c in fake.calls if is_storyboard(c)]
 
 
 def _no_template_fits():
@@ -47,7 +56,7 @@ def test_with_storyboards_off_an_idea_no_template_fits_is_left_unmade(story_serv
     fake = _client(fc.script_writes(fc.storyboard_answer()))
     process_picks(story_services, client=fake, now=NOW)
     assert piece(session).status == NO_TEMPLATE
-    assert not [c for c in fake.calls if c["model"] == SONNET]  # the storyboard writer was never asked
+    assert not story_calls(fake)  # the storyboard writer was never asked
 
 
 def test_an_idea_no_template_fits_becomes_a_storyboard_piece(story_services, session):
@@ -62,8 +71,9 @@ def test_an_idea_no_template_fits_becomes_a_storyboard_piece(story_services, ses
     assert variables["s2_a"] == BY_ID["clinical"].text and variables["s3_next"] == SAID_BY_ID["routed"].text
     link = parse_qs(urlparse(json.loads(p.captions)["facebook"].split("Try it: ")[1]).query)
     assert link["utm_content"] == [f"{STORYBOARD}-{p.id}"]
-    written = [c for c in fake.calls if c["model"] == SONNET]
+    written = story_calls(fake)
     assert len(written) == 1 and "The components:" in written[0]["messages"][0]["content"]
+    assert written[0]["model"] == OPUS  # Opus writes storyboards, as it writes template scripts
     reviews = calls(fake, "problems")
     assert reviews and all(r["model"] == OPUS for r in reviews)  # the same Opus review as a template's
     assert "Storyboard round 1: passed" in p.gate_notes and "does not fit the template" in p.gate_notes
@@ -78,7 +88,7 @@ def test_a_storyboard_that_breaks_a_rule_goes_back_and_is_fixed(story_services, 
     p = piece(session)
     assert (p.status, p.template) == (SCRIPTED, STORYBOARD)
     assert "show the real product" in p.gate_notes and "Storyboard round 2: passed" in p.gate_notes
-    second = [c for c in fake.calls if c["model"] == SONNET][1]["messages"][0]["content"]
+    second = story_calls(fake)[1]["messages"][0]["content"]
     assert "Your last storyboard failed these checks" in second
 
 
@@ -141,6 +151,6 @@ def test_a_rejected_storyboard_is_written_again_as_a_storyboard_with_the_feedbac
     p = piece(session)
     assert (p.status, p.template) == (SCRIPTED, STORYBOARD)
     assert not calls(fake, "template")  # the template writer was not asked again
-    prompt = [c for c in fake.calls if c["model"] == SONNET][0]["messages"][0]["content"]
+    prompt = story_calls(fake)[0]["messages"][0]["content"]
     assert "Make the opening calmer." in prompt and "The version they did not approve" in prompt
     assert json.loads(p.script)["storyboard"][0]["slots"]["situation"] == "The practice is closed for the evening."

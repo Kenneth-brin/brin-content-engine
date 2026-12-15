@@ -1,7 +1,8 @@
-"""The storyboard writer (PLAN.md Topic 9, step 2): for a reel idea no template fits, one Sonnet call writes a storyboard
-of components and the captions; the same gate as a template's script checks it.
+"""The storyboard writer (PLAN.md Topic 9, step 2): for a reel idea no template fits, one Opus call writes a storyboard
+of components and the captions; the same gate as a template's script checks it. (Opus, like the template writer and the
+review: Kenneth chose it over Sonnet on 2026-12-15; storyboards are rare, so the difference in cost is small.)
 
-Each round: Sonnet writes (or rewrites) the storyboard; code checks it (the storyboard's rules and every scene's own:
+Each round: Opus writes (or rewrites) the storyboard; code checks it (the storyboard's rules and every scene's own:
 lengths, choices, forms, refusal gates, the compliance rules on every word shown) and the captions (the poster's rules,
 every text shown repeated, nothing quoted that is not shown); only then the Opus review, as for templates. After
 MAX_ROUNDS failed rounds the piece fails and nothing is made.
@@ -16,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ..knowledge import KnowledgeBase
-from ..llm import OPUS, SONNET, Claude
+from ..llm import OPUS, Claude
 from ..models import Idea
 from . import captions as cap
 from .components import (
@@ -206,7 +207,7 @@ def write_storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, links: dict[
     for round_no in range(1, MAX_ROUNDS + 1):
         alive()
         answer = claude.structured(
-            step="content.storyboard", model=SONNET, system=WRITE_SYSTEM,
+            step="content.storyboard", model=OPUS, system=WRITE_SYSTEM,
             prompt=write_prompt(kb, idea, earlier, problems, feedback, rejected), schema=WRITE_SCHEMA,
             effort=WRITE_EFFORT if earlier is None else REWRITE_EFFORT,
         )
