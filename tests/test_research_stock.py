@@ -23,6 +23,13 @@ ALL = ["PP-01", "PP-02", "PP-03", "PP-04", "PP-05", "industry-news", "competitor
 PAIN_POINTS = load_knowledge_base(DEFAULT_KNOWLEDGE_BASE).pain_points
 
 
+@pytest.fixture(autouse=True)
+def pinned_clock(monkeypatch):
+    """The ideas flow asks the real clock whether 3 PM has passed for the day it emails: pinned before every day used
+    here (see tests/test_ideas.py CLOCK)."""
+    monkeypatch.setattr(flow, "utcnow", lambda: datetime(2026, 12, 1, 14, 0, tzinfo=timezone.utc))
+
+
 @pytest.fixture
 def as_needed(services):
     services.settings.research_options = ("A",)
