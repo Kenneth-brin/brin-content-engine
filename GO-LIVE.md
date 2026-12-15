@@ -77,6 +77,10 @@ The rest have safe defaults: `RUN_DAYS` (Monday to Friday), `RESEARCH_PAIN_POINT
 
 - Marketing: judge reel v4 and the three image samples (`reels/three-things/renders/three-things-v4.mp4`,
   `images/*/renders/*-v1.jpg`) before more templates are built; set a tracked link in the Instagram bio.
+- Marketing: judge the seven newer samples (branch more-templates): `reels/{fair-question,call-you-couldnt-take,
+  first-thing-callers-hear,held-for-approval}/renders/*-v1.mp4` and `images/{monday-morning,
+  questions-nobody-answered,coverage-week}/renders/*-v1.jpg` (renders are not in git: they are on the machine that
+  made them, or run `python -m engine dry-run --template <id>` to make them again).
 - The founder or Ramoel: confirm the two Zenoti figures in the knowledge base (needed for the
   sourced-stat card); answer the knowledge base's open questions.
 - You: confirm the music bed's licence allows commercial posting; demo-line audio and screen

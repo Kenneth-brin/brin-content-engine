@@ -260,6 +260,165 @@ def pain_script(pain=PAIN, detail=DETAIL, fix=FIX, cta="Hear it answer before yo
             "pain": pain, "detail": detail, "fix": fix, "cta": cta, "captions": captions}
 
 
+DOUBTS = (
+    ("What if a caller asks about a reaction?", "Clinical questions are always refused and passed to your team."),
+    ("What if it quotes the wrong price?", "It cannot quote a price you have not published."),
+    ("Will callers feel tricked?", "Every call opens by telling the caller it is a virtual assistant."),
+)
+
+
+def fair_question_script(doubts=DOUBTS, closing="Fair questions. Plain answers.", cta="Hear it answer before you decide.",
+                         **caption_overrides):
+    """A "Fair question" reel script that passes every check: each caption repeats every doubt and answer, in order."""
+    told = " ".join(f"{d} {a}" for d, a in doubts) + f" {closing} {cta}"
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    fields = {}
+    for n, (doubt, reply) in enumerate(doubts, start=1):
+        fields[f"objection{n}"], fields[f"answer{n}"] = doubt, reply
+    return {"template": "fair-question", "fits": True, "why_not": "", "time": "", "scenes": [], "closing": closing,
+            "pain": "", "detail": "", "fix": "", **fields, "cta": cta, "captions": captions}
+
+
+def missed_call_script(time="2:40 PM", situation="Your desk is checking out two clients.",
+                       question="Is it normal to have swelling two days after filler?", line_id="clinical",
+                       beat="Answered while you were busy.", caller_name="Dana W.", day="Thu",
+                       closing="Leaves your team a message, not a voicemail.", cta="Hear it answer before you decide.",
+                       **caption_overrides):
+    """A "The call you couldn't take" script that passes every check: each caption tells the call and the Calls row."""
+    from engine.content.lines import BY_ID, SAID_BY_ID
+
+    line = BY_ID[line_id]
+    told = " ".join(part for part in (
+        f"{time}. {situation}", f'The caller asks, "{question}" The line answers, "{line.text}"', line.tag and f"{line.tag}.",
+        beat, f"In the Calls list: {caller_name}, {line.kind}, {line.outcome}.",
+        f"Recommended next step: {SAID_BY_ID['routed'].text}", f"{closing} {cta}") if part)
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "call-you-couldnt-take", "fits": True, "why_not": "", "time": time,
+            "scenes": [{"question": question, "line_id": line_id, "rule": ""}], "closing": closing, "pain": "",
+            "detail": "", "fix": "", "situation": situation, "beat": beat, "caller_name": caller_name, "day": day,
+            "cta": cta, "captions": captions}
+
+
+def first_words_script(hook="The first thing every caller hears.", beat="Every caller is told.",
+                       fact1="Clinical questions are always passed to your team.",
+                       fact2="It only says answers you approved.", cta="Hear it answer before you decide.",
+                       **caption_overrides):
+    """A "The first thing every caller hears" script that passes every check: each caption repeats the hook, the two
+    fixed sentences the line opens with, the line under the card, both facts and the call to action."""
+    from engine.content.lines import SAID_BY_ID
+
+    said = f"{SAID_BY_ID['identity'].text} {SAID_BY_ID['transcribed'].text}"
+    told = f"{hook} The line opens every call with: {said} {beat} {fact1} {fact2} {cta}"
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "first-thing-callers-hear", "fits": True, "why_not": "", "time": "", "scenes": [],
+            "closing": "", "pain": "", "detail": "", "fix": "", "hook": hook, "beat": beat, "fact1": fact1,
+            "fact2": fact2, "cta": cta, "captions": captions}
+
+
+WEEKEND = (  # time, day, name, what they asked, outcome
+    ("7:40 PM", "Fri", "Alicia M.", "Do you have Saturday openings?", "Appointment requested"),
+    ("9:12 PM", "Sat", "Marco L.", "Is swelling normal after filler?", "Passed to your team"),
+    ("1:30 PM", "Sun", "Jen T.", "How much is a HydraFacial?", "Question answered"),
+)
+
+
+def monday_script(headline="Same three calls. Two Monday mornings.", calls=WEEKEND,
+                  cta="Hear it answer before you decide.", **caption_overrides):
+    """A "Monday morning" image script that passes every check: each caption tells the three calls."""
+    told = f"{headline} " + " ".join(f"{name} asked, {ask} {outcome}." for _, _, name, ask, outcome in calls) + f" {cta}"
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    fields = {}
+    for n, (time, day, name, ask, outcome) in enumerate(calls, start=1):
+        fields.update({f"r{n}_time": time, f"r{n}_day": day, f"r{n}_name": name, f"r{n}_ask": ask,
+                       f"r{n}_outcome": outcome})
+    return {"template": "monday-morning", "fits": True, "why_not": "", "time": "", "scenes": [], "closing": "",
+            "pain": "", "detail": "", "fix": "", "headline": headline, **fields, "cta": cta, "captions": captions}
+
+
+def held_script(hook="Callers pick a time. You approve it.", ask="Do you have anything Saturday morning?",
+                times=("10:30 AM", "11:00 AM", "11:30 AM"), offer_day="Saturday", offer_date="19 December",
+                beat="Held, not booked.", caller_name="Dana", service="HydraFacial",
+                closing="Nothing is booked until you approve it.", cta="Hear it answer before you decide.",
+                **caption_overrides):
+    """A "Held for your approval" script that passes every check: each caption tells the call, the request and the
+    approval, repeating every text shown (the sentences code builds and the product's own words included)."""
+    from engine.content.lines import OFFER_SHAPE, SAID_BY_ID
+
+    t1, t2, t3 = times
+    offer = OFFER_SHAPE.format(t1=t1, t2=t2, t3=t3, offer_day=offer_day, offer_date=offer_date)
+    told = (f'{hook} The caller asks, "{ask}" The line answers, "{offer}" The caller says, "{t1} works for me." '
+            f'The line says, "{SAID_BY_ID["held"].text}" {beat} On the Calendar page: {caller_name} · {service}. '
+            f"Asked for: {offer_day} {offer_date} at {t1}. {SAID_BY_ID['held_note'].text} The owner presses Approve: "
+            f"{SAID_BY_ID['approved'].text} {closing} {cta}")
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "held-for-approval", "fits": True, "why_not": "", "time": "", "scenes": [], "closing": closing,
+            "pain": "", "detail": "", "fix": "", "hook": hook, "ask": ask, "t1": t1, "t2": t2, "t3": t3,
+            "offer_day": offer_day, "offer_date": offer_date, "beat": beat, "caller_name": caller_name,
+            "service": service, "cta": cta, "captions": captions}
+
+
+def gaps_script(headline="Your callers asked. Your website didn't say.",
+                questions=("Do you do lip flips?", "Is there parking near you?",
+                           "Are you open the Saturday after Christmas?"),
+                cta="Hear it answer before you decide.", **caption_overrides):
+    """A "Questions nobody answered" script that passes every check: each caption repeats the headline, the product's
+    own paragraph and the three questions."""
+    from engine.content.lines import SAID_BY_ID
+
+    told = f"{headline} {SAID_BY_ID['gaps_lead'].text} " + " ".join(questions) + f" {cta}"
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "questions-nobody-answered", "fits": True, "why_not": "", "time": "", "scenes": [],
+            "closing": "", "pain": "", "detail": "", "fix": "", "headline": headline,
+            **{f"q{n}": q for n, q in enumerate(questions, start=1)}, "cta": cta, "captions": captions}
+
+
+def coverage_script(headline="Closed Christmas Eve. Your phone still rings.",
+                    subhead="When the desk is closed or busy, calls are forwarded to your Brin line.",
+                    closure_day="Thu", closure_label="Christmas Eve", cta="Hear it answer before you decide.",
+                    **caption_overrides):
+    """A "Coverage week" image script that passes every check: each caption repeats every text the image shows."""
+    told = f"{headline} {subhead} {closure_label}. {cta}"
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "coverage-week", "fits": True, "why_not": "", "time": "", "scenes": [], "closing": "",
+            "pain": "", "detail": "", "fix": "", "headline": headline, "subhead": subhead, "closure_day": closure_day,
+            "closure_label": closure_label, "cta": cta, "captions": captions}
+
+
 def answer(value: dict):
     return message([text(json.dumps(value))], model="claude-opus-5-5")
 
