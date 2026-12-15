@@ -14,7 +14,7 @@ from engine import costs, state
 from engine.config import Settings, SettingsError
 from engine.content import captions as cap
 from engine.content.flow import STUCK_AFTER, process_picks
-from engine.content.lines import BY_ID, LINES, TRIGGERS, gate_of, question_problem
+from engine.content.lines import BY_ID, LINES, SAID, TRIGGERS, gate_of, question_problem
 from engine.content.script import ReelScript, script_problems
 from engine.content.templates import THREE_THINGS, read_slots
 from engine.compliance import EM_DASH, check_text
@@ -139,6 +139,13 @@ def test_every_line_is_the_products_own_words(line):
     spoken = [s for s in _strings(ast.parse((PRODUCT / file).read_text(encoding="utf-8")))
               if s == line.text or (s.startswith(line.text + " ") and line.text.endswith("."))]
     assert spoken, f"{line.id}: not found word for word in {file}"
+
+
+@needs_product
+@pytest.mark.parametrize("said", SAID, ids=[s.id for s in SAID])
+def test_every_fixed_sentence_is_the_products_own_words(said):
+    file, name = said.source.split()
+    assert said.text in _named(file, name), f"{said.id}: {name} in {file} is not word for word"
 
 
 @needs_product
@@ -507,6 +514,87 @@ def test_the_statements_are_only_asked_for_when_a_template_shows_them():
     assert not {"pain", "detail", "fix"} & set(reel["properties"]) and "closing" in reel["properties"]
     both = write_schema([CHAT_CARD, PAIN_POINT_CARD])
     assert {"pain", "detail", "fix"} <= set(both["required"]) and "closing" not in both["properties"]
+
+
+# ---------------------------------------------------------------- a template's own fields, choices, fixed and hidden slots
+
+
+def _own_fields_template(tmp_path):
+    """A template with its own fields: a hook, a choice of scene (steers a photo, never shown), and the product's own
+    opening line, filled by code."""
+    from engine.content.templates import Template
+
+    variables = [
+        {"id": "scene", "type": "string", "label": "Scene", "default": "closed-evening", "maxLength": 20},
+        {"id": "hook", "type": "string", "label": "Hook", "default": "Your desk is with a client.", "maxLength": 48},
+        {"id": "opening", "type": "string", "label": "The opening line", "default": "", "maxLength": 80},
+        {"id": "cta", "type": "string", "label": "Call to action", "default": "Hear it answer.", "maxLength": 40},
+        {"id": "url", "type": "string", "label": "Link", "default": "brinfrontdesk.com/demo", "maxLength": 32},
+    ]
+    folder = tmp_path / "own-fields"
+    folder.mkdir()
+    (folder / "index.html").write_text(
+        f"<html data-composition-variables='{json.dumps(variables)}'><body>"
+        '<div data-composition-id="main" data-duration="20"></div></body></html>', encoding="utf-8")
+    return Template(id="own-fields", format="reel", description="A test template.", folder=folder, scenes=0,
+                    choices=(("scene", ("treatment-room", "closed-evening")),),
+                    fixed=(("opening", "You are speaking with a virtual assistant."),), hidden=("scene",))
+
+
+def _own_fields_answer(**changes):
+    shown = "Your desk is with a client. You are speaking with a virtual assistant. Hear it answer."
+    answer = {"template": "own-fields", "fits": True, "why_not": "", "time": "", "scenes": [], "cta": "Hear it answer.",
+              "scene": "closed-evening", "hook": "Your desk is with a client.",
+              "captions": {"facebook": f"{shown} {{link}}", "instagram": f"{shown} brinfrontdesk.com/demo, link in bio.",
+                           "linkedin": f"{shown}\n\n{{link}}"}}
+    return {**answer, **changes}
+
+
+def test_a_templates_own_fields_are_written_checked_and_shown(tmp_path):
+    from engine.content.script import write_prompt, write_schema
+
+    template = _own_fields_template(tmp_path)
+    assert template.fields == ["scene", "hook"]  # not the fixed opening, the call to action or the link
+    schema = write_schema([template])
+    assert schema["properties"]["scene"]["enum"] == ["treatment-room", "closed-evening"]
+    assert {"scene", "hook"} <= set(schema["required"]) and "opening" not in schema["properties"]
+    script = ReelScript.from_answer(_own_fields_answer())
+    assert script_problems(script, template) == []
+    variables = script.variables(template)
+    assert variables["opening"] == "You are speaking with a virtual assistant."  # code's words, whatever was written
+    from engine.content.script import shown_in_order
+    assert shown_in_order(variables, template) == [  # the scene steers the photo: it is not text to repeat
+        "Your desk is with a client.", "You are speaking with a virtual assistant.", "Hear it answer.",
+        "brinfrontdesk.com/demo"]
+    prompt = write_prompt(KB_FOR_PROMPTS(), _idea(), template)
+    assert "exactly one of: treatment-room, closed-evening" in prompt and "filled by code with the product's own words" in prompt
+
+
+def test_a_field_outside_its_choices_or_trying_to_write_the_products_words_goes_back(tmp_path):
+    template = _own_fields_template(tmp_path)
+    off_list = ReelScript.from_answer(_own_fields_answer(scene="a beach"))
+    assert any("(scene) must be one of treatment-room, closed-evening" in p for p in script_problems(off_list, template))
+    forged = ReelScript.from_answer(_own_fields_answer(opening="I am a real person at the front desk."))
+    assert forged.variables(template)["opening"] == "You are speaking with a virtual assistant."
+    assert script_problems(forged, template) == []
+
+
+def test_own_fields_survive_being_stored_and_read_back(tmp_path):
+    script = ReelScript.from_answer(_own_fields_answer())
+    again = ReelScript.from_answer(json.loads(json.dumps(script.as_json())))
+    assert again.statements["hook"] == "Your desk is with a client." and again.statements["scene"] == "closed-evening"
+    template = _own_fields_template(tmp_path)
+    assert again.variables(template) == script.variables(template)
+
+
+def KB_FOR_PROMPTS():  # noqa: N802
+    from engine.knowledge import load_knowledge_base
+
+    return load_knowledge_base(ROOT / "docs" / "product-knowledge-base.md")
+
+
+def _idea():
+    return Idea(title="After hours", format="reel", stream="PP-04", hook="h", angle="a", cta="Try the live demo.")
 
 
 def test_once_chosen_the_template_is_kept_through_rewrites(content_services, session):

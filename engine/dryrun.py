@@ -108,7 +108,7 @@ def canned_answer(template: Template) -> dict:
         scenes.append({"question": question, "line_id": line.id, "rule": text[f"rule{n}"]})
     answer = {"template": template.id, "fits": True, "why_not": "", "time": text.get("time", "9:12 PM"),
               "scenes": scenes, "closing": text.get("closing", ""), "cta": text["cta"],
-              **{k: text.get(k, "") for k in ("pain", "detail", "fix")}}
+              **{k: text.get(k, "") for k in ("pain", "detail", "fix")}, **{k: text[k] for k in template.fields}}
     shown = shown_in_order(ReelScript.from_answer({**answer, "captions": {}}).variables(template), template)
     told = " ".join(s for s in shown if s != cap.SHOWN_URL)
     answer["captions"] = {"facebook": f"{told} Try it: {{link}}",

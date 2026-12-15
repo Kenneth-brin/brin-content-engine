@@ -274,6 +274,16 @@ migration (the first migration installs its schema at the pinned version).
     which skipped the list before. Also fixed: a banked idea the gate dropped stayed in the bank
     and was offered, and paid for, every day for two weeks; a dropped copy now uses up its original.
   - Next: more templates once marketing has judged reel v4 and the three image samples.
+- More templates (branch more-templates, 2026-12-15). Research: docs/research/template-market-research.md picks seven
+  template shapes; docs/research/product-material.md holds the product's exact words and screens each may show (from
+  brinfd origin/main a58152f), with what each cannot show yet (texting is off by default; no law pegs). The script model
+  now takes any template's own fields: Template.fields are the slots beyond calls, time, closing, cta and url, written
+  by the writer and asked for in the schema; Template.choices limits a field to fixed values; Template.fixed fills a
+  slot with the product's words (lines.SAID: the two opening sentences and the demo's held line, checked against the
+  product source); Template.hidden slots steer the composition and are never shown or repeated in captions. The
+  compositions themselves are designed next with the brag skill (/brag --full: brag-slim drops HyperFrames).
+  - Local note: in a folder whose path has spaces, the render tests fail (the fake CLI's path is split at spaces); run
+    them from a substituted drive (subst R: "<repo>"). Three idea-bank tests fail on main as well, unrelated.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and

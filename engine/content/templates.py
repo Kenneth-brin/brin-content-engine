@@ -33,6 +33,11 @@ class Slot:
     default: str
 
 
+CALL_SLOTS = ("q", "a", "tag", "rule")  # per scene: the caller's question, the line's answer and tag, the rule
+CORE_SLOTS = ("time", "closing", "cta")  # written by the writer in every template that shows them
+CODE_SLOTS = ("url",)  # always filled by code
+
+
 @dataclass(frozen=True)
 class Template:
     id: str
@@ -45,6 +50,12 @@ class Template:
     still_at: float | None = None  # an image: the moment its one picture is taken
     # Check warnings the template has with any text, reviewed and accepted: (code, selector), "*" for any selector.
     accepted_warnings: frozenset[tuple[str, str]] = frozenset()
+    # A field that takes one of a fixed list of values: (slot, (value, ...)).
+    choices: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    # A slot code fills with the product's own words, never the writer: (slot, text).
+    fixed: tuple[tuple[str, str], ...] = ()
+    # Slots that steer the composition (a photo, a layout) and are never shown as text.
+    hidden: tuple[str, ...] = ()
 
     @property
     def extension(self) -> str:
@@ -53,6 +64,20 @@ class Template:
     @property
     def slots(self) -> dict[str, Slot]:
         return read_slots(self.folder / "index.html")
+
+    @property
+    def call_slots(self) -> set[str]:
+        return {f"{kind}{n}" for kind in CALL_SLOTS for n in range(1, self.scenes + 1)}
+
+    @property
+    def fields(self) -> list[str]:
+        """The template's own slots the writer fills directly: everything but the calls, the time, closing and call
+        to action, the link and the product's fixed words (the pain-point card's pain, detail and fix, for one)."""
+        skip = self.call_slots | set(CORE_SLOTS) | set(CODE_SLOTS) | set(dict(self.fixed))
+        return [slot for slot in self.slots if slot not in skip]
+
+    def options(self, slot: str) -> tuple[str, ...]:
+        return dict(self.choices).get(slot, ())
 
     @property
     def duration(self) -> float:

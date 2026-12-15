@@ -30,6 +30,8 @@ from .templates import Template
 
 MAX_ROUNDS = 3
 STATEMENTS = ("pain", "detail", "fix")  # what a template without calls says (images/pain-point-card)
+# The answer's own keys; any other key is one of a template's fields (Template.fields), pain, detail and fix included.
+SCRIPT_KEYS = ("template", "fits", "why_not", "time", "scenes", "closing", "cta", "captions")
 WRITE_EFFORT = "high"
 REWRITE_EFFORT = "medium"
 REVIEW_EFFORT = "high"  # a miss here is a rule broken in public
@@ -57,18 +59,20 @@ class ReelScript:
     closing: str
     cta: str
     captions: dict[str, str]  # with {link} still in place on Facebook and LinkedIn
-    statements: dict[str, str] = field(default_factory=dict)  # pain, detail, fix: a template with no calls
+    statements: dict[str, str] = field(default_factory=dict)  # the template's own fields (pain, detail, fix, ...)
 
     @classmethod
     def from_answer(cls, answer: dict) -> "ReelScript":
         caps = answer.get("captions") or {}
+        fields = {k: str(v).strip() for k, v in answer.items()
+                  if k not in SCRIPT_KEYS and isinstance(v, (str, int, float)) and not isinstance(v, bool)}
         return cls(
             time=str(answer.get("time", "")).strip(),
             scenes=[{k: str(s.get(k, "")).strip() for k in ("question", "line_id", "rule")} for s in answer.get("scenes") or []],
             closing=str(answer.get("closing", "")).strip(),
             cta=str(answer.get("cta", "")).strip(),
             captions={p: _tidy(str(caps.get(p, ""))) for p in cap.PLATFORMS},
-            statements={k: str(answer.get(k, "")).strip() for k in STATEMENTS},
+            statements={**{k: "" for k in STATEMENTS}, **fields},
         )
 
     def as_json(self) -> dict:
@@ -86,13 +90,15 @@ class ReelScript:
             values[f"tag{n}"] = line.tag if line else ""
             values[f"rule{n}"] = scene["rule"]
         if template is not None:
+            values.update(dict(template.fixed))  # the product's own words, whatever the script says
             values = {k: v for k, v in values.items() if k in template.slots}
         return values
 
 
 def shown_in_order(variables: dict[str, str], template: Template) -> list[str]:
-    """Every text the viewer reads, in the template's order. Empty tags show nothing."""
-    return [variables.get(slot, "") for slot in template.slots if variables.get(slot, "").strip()]
+    """Every text the viewer reads, in the template's order. Empty tags show nothing; hidden slots are not text."""
+    return [variables.get(slot, "") for slot in template.slots
+            if slot not in template.hidden and variables.get(slot, "").strip()]
 
 
 def script_problems(script: ReelScript, template: Template) -> list[str]:
@@ -118,6 +124,8 @@ def script_problems(script: ReelScript, template: Template) -> list[str]:
             problems.append(f"{slot.label} ({slot_id}) is empty.")
         elif len(value) > slot.max_length:
             problems.append(f"{slot.label} ({slot_id}) is {len(value)} characters; the most is {slot.max_length}: {value!r}")
+        if (options := template.options(slot_id)) and value not in options:
+            problems.append(f"{slot.label} ({slot_id}) must be one of {', '.join(options)} (it is {value!r}).")
         for v in check_text(value):
             problems.append(f"{slot.label} ({slot_id}): {v.message} (in: {v.excerpt})")
     problems += cap.draft_problems(script.captions)
@@ -151,10 +159,14 @@ How to work:
   owner's words, paraphrased from the pain point (never a real person's quote); what it costs them; and what the
   product does, said only with facts from the Features and Proof Points below (approved ones only). No result,
   number or promise that is not there.
+- Any other field a template lists is written as its description says. Whatever a field says about the product uses
+  only facts from the Features and approved Proof Points below; a field given a list of values takes exactly one of
+  them; a slot filled by code with the product's own words is not yours to write.
 - Fill every field of the schema: the ones the chosen template does not show may be empty.
 - Write one caption per platform. Each caption must repeat, word for word, every text shown on screen: for a call,
   the time, each question, each answer, each tag, each rule, the closing line; for a pain, the pain, what it costs
-  and what the product does; then the call to action and the link text. A natural way is to tell it in order.
+  and what the product does; for any other template, every field it shows and the product's words code puts in;
+  then the call to action and the link text. A natural way is to tell it in order.
   LinkedIn may be longer and more reflective; Instagram ends with a few relevant hashtags and says "link in bio";
   Facebook is plain and short.
 - In a caption, quote only texts shown on screen, word for word, or the line's real answers for the scenes you
@@ -168,15 +180,31 @@ How to work:
 - Follow the brand voice and every rule below. Breaking one sends the script back."""
 
 
+def _slot_line(template: Template, slot) -> str:
+    fixed = dict(template.fixed)
+    if slot.id in fixed:
+        return f"- {slot.id}: {slot.label}, filled by code with the product's own words: \"{fixed[slot.id]}\""
+    line = f"- {slot.id}: {slot.label}, at most {slot.max_length} characters"
+    if options := template.options(slot.id):
+        line += f"; exactly one of: {', '.join(options)}"
+    if slot.id in template.hidden:
+        line += " (not shown as text: it chooses what the template shows)"
+    return line
+
+
 def _template_block(template: Template) -> str:
-    limits = "\n".join(f"- {s.id}: {s.label}, at most {s.max_length} characters" for s in template.slots.values())
+    limits = "\n".join(_slot_line(template, s) for s in template.slots.values())
+    by_code = ["the link", *(["the product's own words"] if template.fixed else [])]
     if template.scenes == 0:
         writes = ("It has no calls: leave scenes empty. You write "
-                  + ", ".join(s for s in template.slots if s != "url") + "; code fills the link.")
+                  + ", ".join(s for s in template.slots if s != "url" and s not in dict(template.fixed))
+                  + f"; code fills {' and '.join(by_code)}.")
     else:
+        own = "".join(f", {f}" for f in template.fields)
         writes = (f"It shows {template.scenes} scene(s): write exactly {template.scenes} in scenes. You write "
                   f"{'time, ' if 'time' in template.slots else ''}the scenes' questions and rules"
-                  f"{', closing' if 'closing' in template.slots else ''} and cta; code fills the answers, tags and the link.")
+                  f"{', closing' if 'closing' in template.slots else ''}{own} and cta; code fills the answers, tags "
+                  f"and {' and '.join(by_code)}.")
     return f"Template \"{template.id}\" ({template.format}). What it shows:\n{template.description}\n\n{writes} Its slots:\n{limits}"
 
 
@@ -267,7 +295,7 @@ def write_schema(templates: Template | list[Template]) -> dict:
                 },
             },
             "closing": text,
-            **{k: text for k in STATEMENTS},
+            **_field_properties(templates),
             "cta": text,
             "captions": {
                 "type": "object",
@@ -276,14 +304,27 @@ def write_schema(templates: Template | list[Template]) -> dict:
                 "additionalProperties": False,
             },
         },
-        "required": ["template", "fits", "why_not", "time", "scenes", "closing", *STATEMENTS, "cta", "captions"],
         "additionalProperties": False,
     }
-    for name in ("closing", *STATEMENTS):  # what no offered template shows is not asked for
-        if not any(name in t.slots for t in templates):
-            del schema["properties"][name]
-            schema["required"].remove(name)
+    if not any("closing" in t.slots for t in templates):  # what no offered template shows is not asked for
+        del schema["properties"]["closing"]
+    schema["required"] = list(schema["properties"])
     return schema
+
+
+def _field_properties(templates: list[Template]) -> dict[str, dict]:
+    """Every offered template's own fields, each once; a field with fixed values is an enum of all of them."""
+    properties: dict[str, dict] = {}
+    for template in templates:
+        for name in template.fields:
+            options = list(template.options(name))
+            known = properties.setdefault(name, {"type": "string", **({"enum": []} if options else {})})
+            if "enum" in known:
+                if options:
+                    known["enum"] += [o for o in options if o not in known["enum"]]
+                else:  # free text in one template, a list in another: free text, checked per template
+                    del known["enum"]
+    return properties
 
 
 REVIEW_SYSTEM = """You are the compliance reviewer for Brin Front Desk's marketing. Check one finished reel script

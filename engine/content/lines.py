@@ -76,6 +76,41 @@ LINES: tuple[Line, ...] = (
 
 BY_ID: dict[str, Line] = {line.id: line for line in LINES}
 
+
+@dataclass(frozen=True)
+class Said:
+    """A sentence the product always says word for word, outside the refusal gates: a template shows it in a slot code
+    fills (Template.fixed), never one the writer writes. docs/research/product-material.md has the context."""
+
+    id: str
+    text: str
+    source: str  # "<file> <name>", as Line.source
+    when: str
+
+
+SAID: tuple[Said, ...] = (
+    Said(
+        id="identity",
+        text="You are speaking with a virtual assistant.",
+        source="greeting.py IDENTITY_LINE",
+        when="Every call opens with it, unless the practice's own greeting already says what is answering.",
+    ),
+    Said(
+        id="transcribed",
+        text="This call is transcribed so we can take your message accurately.",
+        source="greeting.py DISCLOSURE_TRANSCRIBED",
+        when="Every call opens with it while recording is off (the default), unless the greeting already says so.",
+    ),
+    Said(
+        id="held",
+        text="That's held for you and sent to the team to confirm.",
+        source="demo_brain.py HELD_LINE",
+        when="The demo line, once the caller picks one of the times it offered. It never says booked or confirmed.",
+    ),
+)
+
+SAID_BY_ID: dict[str, Said] = {said.id: said for said in SAID}
+
 # Phrases from the product's own vocabulary that trip each gate (checked against the product by a test).
 # Matched where a word starts, with straight apostrophes, as the product's _phrase_hit does.
 TRIGGERS: dict[str, tuple[str, ...]] = {
