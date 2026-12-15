@@ -803,6 +803,25 @@ def test_questions_nobody_answered_shows_the_products_own_list():
     assert any("q3 trips the product's prohibited refusal" in p for p in found)
 
 
+# ---------------------------------------------------------------- "Coverage week" (images/coverage-week)
+
+
+def test_coverage_week_draws_the_demo_hours_and_one_named_closure():
+    from engine.content.script import shown_in_order
+    from engine.content.templates import COVERAGE_WEEK as T
+
+    assert T.fields == ["headline", "subhead", "closure_day", "closure_label"]
+    script = ReelScript.from_answer(fc.coverage_script())
+    assert script_problems(script, T) == []
+    assert "Thu" not in shown_in_order(script.variables(T), T)
+    assert any("(closure_day) must be one of" in p
+               for p in script_problems(ReelScript.from_answer(fc.coverage_script(closure_day="Xmas")), T))
+    assert any("24/7" in p for p in script_problems(
+        ReelScript.from_answer(fc.coverage_script(subhead="Your Brin line answers 24/7 booking calls.")), T))
+    page = (T.folder / "index.html").read_text(encoding="utf-8")  # the demo practice's hours, Monday first
+    assert "[[10, 18], [10, 18], [10, 18], [10, 20], [10, 18], [10, 16], null]" in page
+
+
 def KB_FOR_PROMPTS():  # noqa: N802
     from engine.knowledge import load_knowledge_base
 

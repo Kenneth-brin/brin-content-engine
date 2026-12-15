@@ -381,8 +381,35 @@ QUESTIONS_NOBODY_ANSWERED = Template(
     }),
 )
 
+COVERAGE_WEEK = Template(
+    id="coverage-week",
+    format="image",
+    folder=IMAGES_DIR / "coverage-week",
+    scenes=0,
+    height=1350,
+    still_at=0.5,
+    description=(
+        "A 4:5 feed image, a still: one week of a practice's phone, as a calendar. The headline and a sub line (subhead) "
+        "across the top. Then a Monday to Sunday grid from 7 AM to 10 PM (code draws it from the demo practice's real "
+        "opening hours): open hours shaded as \"Your desk\" with a busy band at midday, every other hour as \"Your Brin "
+        "line\". One day the practice closes (closure_day: the weekday; closure_label: why, in a few words, such as a "
+        "holiday, a training day or a summer Friday) is all Brin line, its label down the column. The sub line says "
+        "plainly what happens to calls, only from the Features (busy, unanswered and after-hours calls are forwarded). "
+        "At the bottom the brand, the call to action and the link. Never \"24/7\", never that every call is answered. "
+        "Best for an idea about holidays, closures, staff vacations, summer hours or evenings and weekends."
+    ),
+    choices=(("closure_day", WEEKDAYS),),
+    hidden=("closure_day",),
+    accepted_warnings=frozenset({
+        ("nested_structure_needs_subcomposition", "*"),  # one still, one block
+        ("timeline_track_too_dense", "*"),
+        ("line_unread", "*"),  # reading time is a video's measure: a still is read as long as it takes
+    }),
+)
+
 TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THREE_THINGS_CARD, PAIN_POINT_CARD,
                                                     FAIR_QUESTION, CALL_YOU_COULDNT_TAKE, FIRST_THING_CALLERS_HEAR,
-                                                    MONDAY_MORNING, HELD_FOR_APPROVAL, QUESTIONS_NOBODY_ANSWERED)}
+                                                    MONDAY_MORNING, HELD_FOR_APPROVAL, QUESTIONS_NOBODY_ANSWERED,
+                                                    COVERAGE_WEEK)}
 REEL_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "reel"]
 IMAGE_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "image"]

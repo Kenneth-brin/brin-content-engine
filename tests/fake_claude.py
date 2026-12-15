@@ -402,6 +402,23 @@ def gaps_script(headline="Your callers asked. Your website didn't say.",
             **{f"q{n}": q for n, q in enumerate(questions, start=1)}, "cta": cta, "captions": captions}
 
 
+def coverage_script(headline="Closed Christmas Eve. Your phone still rings.",
+                    subhead="When the desk is closed or busy, calls are forwarded to your Brin line.",
+                    closure_day="Thu", closure_label="Christmas Eve", cta="Hear it answer before you decide.",
+                    **caption_overrides):
+    """A "Coverage week" image script that passes every check: each caption repeats every text the image shows."""
+    told = f"{headline} {subhead} {closure_label}. {cta}"
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "coverage-week", "fits": True, "why_not": "", "time": "", "scenes": [], "closing": "",
+            "pain": "", "detail": "", "fix": "", "headline": headline, "subhead": subhead, "closure_day": closure_day,
+            "closure_label": closure_label, "cta": cta, "captions": captions}
+
+
 def answer(value: dict):
     return message([text(json.dumps(value))], model="claude-opus-5-5")
 

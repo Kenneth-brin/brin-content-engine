@@ -316,6 +316,15 @@ migration (the first migration installs its schema at the pinned version).
     with their line breaks folded) and three caller questions (ungated: a refused question is not a missed one), each
     with "Save as a draft answer". No "asked n times" lines. Sample: renders/questions-nobody-answered-v1.jpg (not in
     git).
+  - Image template "Coverage week" (images/coverage-week): a Monday to Sunday grid, 7 AM to 10 PM, drawn by the page
+    from the demo practice's hours (seed.py default_hours(spa=True)): open hours "Your desk" with a midday busy band,
+    every other hour "Your Brin line", and one closed day the writer picks (hidden choice) and names. Sample:
+    renders/coverage-week-v1.jpg (not in git).
+  - All seven templates from the research are built: 4 reels (fair-question, call-you-couldnt-take,
+    first-thing-callers-hear, held-for-approval) and 3 images (monday-morning, questions-nobody-answered,
+    coverage-week), each checked at its defaults and longest text and through the dry run. Next: marketing judges the
+    samples in each folder's renders/; carousels (a poster change) would most help fair-question, monday-morning and
+    questions-nobody-answered.
   - Local note: in a folder whose path has spaces, the render tests fail (the fake CLI's path is split at spaces); run
     them from a substituted drive (subst R: "<repo>"). Three idea-bank tests fail on main as well, unrelated.
 - Commands: python -m engine research-now [--again], research-report --days 7,
