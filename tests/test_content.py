@@ -417,7 +417,10 @@ def test_an_idea_the_template_cannot_tell_is_not_forced_into_it(content_services
     process_picks(content_services, client=fake, now=NOW)
     p = piece(session)
     assert p.status == NO_TEMPLATE and "pricing pages" in p.detail and len(fake.calls) == 1
-    assert p.detail.startswith("It does not fit the reel templates (three-things, fair-question, call-you-couldnt-take):")
+    from engine.content.templates import REEL_TEMPLATES
+
+    names = ", ".join(t.id for t in REEL_TEMPLATES)
+    assert names.startswith("three-things, ") and p.detail.startswith(f"It does not fit the reel templates ({names}):")
     assert "needs a template we do not have yet" in content_services.mailer.sent[-1].subject
 
 
@@ -684,6 +687,33 @@ def test_a_reel_idea_told_as_the_missed_call_is_scripted_with_it(content_service
     first = calls(fake, "scenes")[0]["messages"][0]["content"]
     assert "Its calls use only the lines clinical, emergency." in first
     assert "filled by code with the product's own words" in first
+
+
+# ---------------------------------------------------------------- "The first thing every caller hears"
+
+
+def test_the_first_words_reel_shows_the_products_two_opening_sentences_exactly():
+    from engine.content.lines import SAID_BY_ID
+    from engine.content.script import shown_in_order
+    from engine.content.templates import FIRST_THING_CALLERS_HEAR as T
+
+    assert T.scenes == 0 and T.duration == 22 and T.fields == ["hook", "beat", "fact1", "fact2"]
+    script = ReelScript.from_answer(fc.first_words_script())
+    assert script_problems(script, T) == []
+    shown = shown_in_order(script.variables(T), T)
+    assert SAID_BY_ID["identity"].text in shown and SAID_BY_ID["transcribed"].text in shown
+    forged = ReelScript.from_answer({**fc.first_words_script(), "identity": "You are speaking with Maria at the desk."})
+    assert forged.variables(T)["identity"] == SAID_BY_ID["identity"].text  # the writer cannot reword the product
+    missing = ReelScript.from_answer(fc.first_words_script(instagram="The first thing every caller hears. link in bio"))
+    final = cap.fill_links(missing.captions, {"facebook": "https://x", "linkedin": "https://x"})
+    assert any("This call is transcribed" in p for p in cap.final_problems(final, shown))  # captions must repeat them
+
+
+def test_the_first_words_reel_makes_no_compliance_claim():
+    from engine.content.templates import FIRST_THING_CALLERS_HEAR as T
+
+    claim = ReelScript.from_answer(fc.first_words_script(fact2="It makes your line HIPAA compliant."))
+    assert any("(fact2)" in p and "HIPAA" in p for p in script_problems(claim, T))
 
 
 def KB_FOR_PROMPTS():  # noqa: N802

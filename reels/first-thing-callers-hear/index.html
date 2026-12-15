@@ -1,0 +1,200 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"hook","type":"string","label":"Hook","default":"The first thing every caller hears.","maxLength":48},
+    {"id":"identity","type":"string","label":"The line says (the product&apos;s words)","default":"You are speaking with a virtual assistant.","maxLength":60},
+    {"id":"transcribed","type":"string","label":"Then (the product&apos;s words)","default":"This call is transcribed so we can take your message accurately.","maxLength":80},
+    {"id":"beat","type":"string","label":"Line under the card","default":"Every caller is told.","maxLength":32},
+    {"id":"fact1","type":"string","label":"Fact 1 (from the Features)","default":"Clinical questions are always passed to your team.","maxLength":80},
+    {"id":"fact2","type":"string","label":"Fact 2 (from the Features)","default":"It only says answers you approved.","maxLength":80},
+    {"id":"cta","type":"string","label":"Call to action","default":"Hear it answer before you decide.","maxLength":40},
+    {"id":"url","type":"string","label":"Link","default":"brinfrontdesk.com/demo","maxLength":32}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <!-- GSAP 3.15.0, local so a render never depends on a CDN (the copy HyperFrames 0.10.22 bundles). -->
+    <script src="assets/vendor/gsap-3.15.0.min.js"></script>
+    <style>
+      /* The brand's own faces (OFL, from brin-social-poster/poster/static/fonts). */
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; }
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-wght.ttf") format("truetype"); font-weight: 100 900; }
+
+      /* BRAG-PLAN.md: the three-things reel's look. Safe area: y 288 to 1248, x 120 to 888, and x up to 780 below y 840. */
+      :root {
+        --ground: #faf7f1;
+        --ink: #1e1810;
+        --ink-2: #4a4036;
+        --ink-3: #6b6257;
+        --line: #e6dfd3;
+        --card: #fffdf8;
+        --bubble: #f4efe6;
+        --accent: linear-gradient(135deg, #17ead9, #6078ea);
+        --link: #4356c9;
+        --lockup-text: #177087;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--ground); font-family: "Geist", sans-serif; color: var(--ink); }
+      #root { position: relative; width: 100%; height: 100%; background: var(--ground); }
+      .src { display: none; }
+
+      /* ------------------------------------------------------------- the hook */
+      #s1 { position: absolute; left: 120px; top: 300px; width: 768px; }
+      #hook { font-family: "Fraunces", serif; font-weight: 400; font-size: 96px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+
+      /* ------------------------------------------------- the line's first words */
+      #card { position: absolute; left: 120px; top: 288px; width: 768px; height: 552px; }
+      #card-face { position: absolute; inset: 0; background: var(--card); border: 2px solid var(--line); border-radius: 44px; box-shadow: 0 28px 60px -24px rgba(30, 24, 16, 0.22); }
+      .card-top { position: absolute; left: 36px; right: 36px; top: 26px; display: flex; align-items: center; padding-bottom: 20px; border-bottom: 2px solid var(--line); font-size: 28px; font-weight: 500; color: var(--ink-2); }
+      .live { display: flex; align-items: center; gap: 14px; }
+      .live i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+      #turn { position: absolute; left: 24px; top: 112px; max-width: 86%; padding: 18px 26px 22px; background: var(--bubble); border: 2px solid var(--line); border-radius: 28px; border-bottom-left-radius: 10px; transform-origin: 0% 100%; }
+      #turn .who { display: block; margin-bottom: 8px; font-size: 20px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+      #say { font-size: 34px; line-height: 1.4; }
+      #say .gap { display: block; height: 10px; }
+      /* The two phrases the reel is about: underlined in the brand gradient as they land. */
+      #say .u { background-image: linear-gradient(135deg, #17ead9, #6078ea); background-repeat: no-repeat; background-position: 0 92%; background-size: 0% 8px; }
+      #beat-wrap { position: absolute; left: 120px; top: 884px; width: 660px; }
+      #beat { font-family: "Fraunces", serif; font-weight: 400; font-size: 84px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+      #beat-bar { display: block; width: 140px; height: 10px; margin-top: 28px; border-radius: 5px; background: var(--accent); }
+
+      /* ------------------------------------------------------------ the facts */
+      #facts { position: absolute; left: 120px; top: 330px; width: 660px; display: flex; flex-direction: column; gap: 64px; }
+      .fact .bar { display: block; width: 140px; height: 10px; margin-bottom: 28px; border-radius: 5px; background: var(--accent); }
+      .fact p { font-size: 56px; font-weight: 500; line-height: 1.24; text-wrap: pretty; }
+
+      /* ------------------------------------------------------ the end card */
+      #end { position: absolute; inset: 0; background: var(--ground); }
+      #end-mark { position: absolute; left: 120px; top: 300px; width: 200px; transform-origin: 0% 50%; }
+      #end-name { position: absolute; left: 120px; top: 596px; font-family: "Fraunces", serif; font-size: 64px; line-height: 1.1; color: var(--lockup-text); }
+      #end-live { position: absolute; left: 120px; top: 716px; display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 500; color: var(--ink-2); }
+      #end-live i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+      #end-cta { position: absolute; left: 120px; top: 800px; width: 660px; font-family: "Fraunces", serif; font-weight: 400; font-size: 88px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+      #end-url { position: absolute; left: 120px; top: 1150px; font-size: 44px; font-weight: 500; color: var(--link); }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="22" data-width="1080" data-height="1920">
+      <!-- The product's own two sentences, as declared; the page types them into the bubble word by word. -->
+      <span id="src-identity" class="src" data-var-text="identity">You are speaking with a virtual assistant.</span>
+      <span id="src-transcribed" class="src" data-var-text="transcribed">This call is transcribed so we can take your message accurately.</span>
+
+      <!-- Scene 1: the hook, drawn at frame 0 -->
+      <div id="s1" class="clip" data-start="0" data-duration="2.933" data-track-index="2">
+        <h2 id="hook" data-var-text="hook">The first thing every caller hears.</h2>
+      </div>
+
+      <!-- Scene 2: the demo card; the line's first words are typed in; it lifts out at the start of scene 3 -->
+      <div id="card" class="clip" data-start="2.7" data-duration="9.633" data-track-index="1">
+        <div id="card-face">
+          <div class="card-top"><span class="live"><i></i>Demo line</span></div>
+          <div id="turn"><span class="who" data-layout-ignore>Brin</span><p id="say"></p></div>
+        </div>
+      </div>
+      <div id="beat-wrap" class="clip" data-start="6.833" data-duration="5.167" data-track-index="2" data-hold>
+        <h2 id="beat" data-var-text="beat">Every caller is told.</h2><i id="beat-bar"></i>
+      </div>
+
+      <!-- Scene 3: two facts from the Features -->
+      <div id="facts" class="clip" data-start="11.667" data-duration="7.2" data-track-index="3" data-hold>
+        <div class="fact"><i id="f1-bar" class="bar"></i><p id="fact1" data-var-text="fact1">Clinical questions are always passed to your team.</p></div>
+        <div class="fact"><i id="f2-bar" class="bar"></i><p id="fact2" data-var-text="fact2">It only says answers you approved.</p></div>
+      </div>
+
+      <!-- Scene 4: the end card -->
+      <div id="end" class="clip" data-start="18.867" data-duration="3.133" data-track-index="1">
+        <img id="end-mark" src="assets/brand/lockup-frontdesk.png" alt="Brin" />
+        <div id="end-name">Front Desk</div>
+        <div id="end-live"><i></i><span>Demo line</span></div>
+        <h1 id="end-cta" data-var-text="cta">Hear it answer before you decide.</h1>
+        <div id="end-url" data-var-text="url">brinfrontdesk.com/demo</div>
+      </div>
+
+      <!-- Sound (BRAG-PLAN.md): the series' piano bed; brag's CC0 key presses under the typing (four), soft drops. -->
+      <audio id="bgm" class="clip" src="assets/bgm/track.mp3" data-start="0" data-duration="22" data-track-index="5"
+             data-volume="0.7" data-fade-out="1.6"></audio>
+      <audio id="sfx-card" class="clip" src="assets/sfx/drop_001.ogg" data-start="2.7" data-duration="0.11" data-track-index="6" data-volume="0.55"></audio>
+      <audio id="sfx-k1" class="clip" src="assets/sfx/keypress-004.wav" data-start="3.267" data-duration="0.25" data-track-index="6" data-volume="0.45"></audio>
+      <audio id="sfx-k2" class="clip" src="assets/sfx/keypress-011.wav" data-start="4.067" data-duration="0.25" data-track-index="6" data-volume="0.45"></audio>
+      <audio id="sfx-k3" class="clip" src="assets/sfx/keypress-019.wav" data-start="4.867" data-duration="0.25" data-track-index="6" data-volume="0.45"></audio>
+      <audio id="sfx-k4" class="clip" src="assets/sfx/keypress-026.wav" data-start="5.533" data-duration="0.25" data-track-index="6" data-volume="0.45"></audio>
+      <audio id="sfx-end" class="clip" src="assets/sfx/drop_001.ogg" data-start="18.867" data-duration="0.11" data-track-index="7" data-volume="0.55"></audio>
+    </div>
+
+    <script>
+      // The bubble is built from the declared sentences, word by word, so what is typed is always exactly what was
+      // declared. "virtual assistant" and "transcribed" are wrapped to be underlined. Deterministic: no clock, no random.
+      const say = document.getElementById("say");
+      const words = [];
+      const MARKED = [["virtual", "assistant"], ["transcribed"]];
+      const bare = (w) => w.toLowerCase().replace(/[^a-z]/g, "");
+      ["identity", "transcribed"].forEach((id, s) => {
+        if (s > 0) say.appendChild(Object.assign(document.createElement("span"), { className: "gap" }));
+        const list = (document.getElementById("src-" + id).textContent || "").trim().split(/\s+/).filter(Boolean);
+        for (let i = 0; i < list.length; i++) {
+          const run = MARKED.find((m) => m.every((w, k) => bare(list[i + k] || "") === w));
+          const holder = run ? say.appendChild(Object.assign(document.createElement("span"), { className: "u" })) : say;
+          const take = run ? run.length : 1;
+          let tail = "";
+          for (let k = 0; k < take; k++) {
+            let text = list[i + k];
+            if (run && k === take - 1) {  // a full stop after an underlined phrase stays outside the underline
+              tail = text.match(/[.,!?;:]*$/)[0];
+              text = text.slice(0, text.length - tail.length);
+            }
+            const span = Object.assign(document.createElement("span"), { className: "w", textContent: text });
+            holder.appendChild(span);
+            words.push([span]);
+            if (k < take - 1) holder.appendChild(document.createTextNode(" "));
+          }
+          if (tail) words[words.length - 1].push(say.appendChild(Object.assign(document.createElement("span"), { className: "w", textContent: tail })));
+          say.appendChild(document.createTextNode(" "));
+          i += take - 1;
+        }
+      });
+
+      // BRAG-PLAN.md, in frames at 30 fps. Everything is a function of timeline time; landed things hold still.
+      const F = 1 / 30;
+      const tl = gsap.timeline({ paused: true });
+      const write = (sel, at) =>
+        tl.fromTo(sel, { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 14 * F, ease: "power2.inOut" }, at);
+      const unwrite = (sel, at) =>
+        tl.fromTo(sel, { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 100%)", duration: 10 * F, ease: "power2.in", immediateRender: false }, at);
+      const bar = (sel, at) =>
+        tl.fromTo(sel, { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 10 * F, ease: "power2.out" }, at);
+
+      // Scene 1 (f0 to f81): the hook, then it wipes out.
+      unwrite("#s1 > *", 78 * F);
+
+      // Scene 2 (f81 to f350): the card lands, the bubble opens, the words arrive one every 4 frames, then the underlines.
+      tl.fromTo("#card-face", { scale: 0.96, opacity: 0 }, { scale: 1, opacity: 1, duration: 12 * F, ease: "power3.out" }, 81 * F);
+      tl.fromTo("#turn", { scale: 0.9, opacity: 0 }, { scale: 1, opacity: 1, duration: 8 * F, ease: "back.out(1.6)" }, 92 * F);
+      words.forEach((w, n) => tl.fromTo(w, { opacity: 0 }, { opacity: 1, duration: 2 * F, ease: "none" }, (98 + 4 * n) * F));
+      const typed = 98 + 4 * words.length;
+      document.querySelectorAll("#say .u").forEach((u, n) =>
+        tl.fromTo(u, { backgroundSize: "0% 8px" }, { backgroundSize: "100% 8px", duration: 12 * F, ease: "power2.out" }, (typed + 6 + 14 * n) * F));
+      write("#beat", 211 * F);
+      bar("#beat-bar", 217 * F);
+
+      // Scene 3 (f350 to f566): the card lifts out of frame; the two facts are written under their bars.
+      unwrite("#beat-wrap > *", 350 * F);
+      tl.to("#card-face", { y: -900, duration: 20 * F, ease: "power3.inOut" }, 350 * F);
+      bar("#f1-bar", 366 * F);
+      write("#fact1", 372 * F);
+      bar("#f2-bar", 402 * F);
+      write("#fact2", 408 * F);
+
+      // Scene 4 (f566 to f660): the end card.
+      tl.fromTo("#end-mark", { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 16 * F, ease: "power3.out" }, 566 * F);
+      write("#end-name", 572 * F);
+      write("#end-live", 576 * F);
+      write("#end-cta", 580 * F);
+      write("#end-url", 584 * F);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

@@ -309,6 +309,27 @@ def missed_call_script(time="2:40 PM", situation="Your desk is checking out two 
             "cta": cta, "captions": captions}
 
 
+def first_words_script(hook="The first thing every caller hears.", beat="Every caller is told.",
+                       fact1="Clinical questions are always passed to your team.",
+                       fact2="It only says answers you approved.", cta="Hear it answer before you decide.",
+                       **caption_overrides):
+    """A "The first thing every caller hears" script that passes every check: each caption repeats the hook, the two
+    fixed sentences the line opens with, the line under the card, both facts and the call to action."""
+    from engine.content.lines import SAID_BY_ID
+
+    said = f"{SAID_BY_ID['identity'].text} {SAID_BY_ID['transcribed'].text}"
+    told = f"{hook} The line opens every call with: {said} {beat} {fact1} {fact2} {cta}"
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "first-thing-callers-hear", "fits": True, "why_not": "", "time": "", "scenes": [],
+            "closing": "", "pain": "", "detail": "", "fix": "", "hook": hook, "beat": beat, "fact1": fact1,
+            "fact2": fact2, "cta": cta, "captions": captions}
+
+
 def answer(value: dict):
     return message([text(json.dumps(value))], model="claude-opus-5-5")
 

@@ -294,6 +294,11 @@ migration (the first migration installs its schema at the pinned version).
     against models.py) and the product's recommended next step (lines.SAID "routed", fixed). 26.6 s: over brag's 25 s
     so the emergency script and the closing line can be read. Ruled-out topics are kept out because the product gives
     them the same "clinical or emergency" next step. Sample: renders/call-you-couldnt-take-v1.mp4 (not in git).
+  - Reel template "The first thing every caller hears" (reels/first-thing-callers-hear, /brag --full): the demo line
+    types the product's two fixed opening sentences word by word (Template.fixed from lines.SAID identity and
+    transcribed; the page builds the words from the declared text, so nothing else can be typed), underlining
+    "virtual assistant" and "transcribed"; then two facts from the Features. 22 s. No law, no news peg, no compliance
+    claim (the research's peg waits for legal review). Sample: renders/first-thing-callers-hear-v1.mp4 (not in git).
   - Local note: in a folder whose path has spaces, the render tests fail (the fake CLI's path is split at spaces); run
     them from a substituted drive (subst R: "<repo>"). Three idea-bank tests fail on main as well, unrelated.
 - Commands: python -m engine research-now [--again], research-report --days 7,

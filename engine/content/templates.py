@@ -252,7 +252,29 @@ CALL_YOU_COULDNT_TAKE = Template(
     }),
 )
 
+FIRST_THING_CALLERS_HEAR = Template(
+    id="first-thing-callers-hear",
+    format="reel",
+    folder=REELS_DIR / "first-thing-callers-hear",
+    scenes=0,
+    description=(
+        "\"The first thing every caller hears\": 22 seconds, no voiceover, watched muted, no caller questions. The hook "
+        "in big type. Then the product's demo line opens a call: its bubble types the product's two fixed opening "
+        "sentences word by word (code puts them in: that the caller is speaking with a virtual assistant, and that the "
+        "call is transcribed), with a short line written under the card (beat). Then two facts (fact1, fact2), each "
+        "under a bar, said plainly and only from the Features and approved Proof Points. Then an end card with the call "
+        "to action and the link. Never say it makes a practice compliant with any law, never name a law, never claim "
+        "HIPAA. Best for an idea about callers' trust, being told the truth, or not being tricked by an automated line."
+    ),
+    fixed=(("identity", SAID_BY_ID["identity"].text), ("transcribed", SAID_BY_ID["transcribed"].text)),
+    accepted_warnings=frozenset({
+        ("timeline_track_too_dense", "*"),  # one file on purpose: the variables live in one place
+        ("nested_structure_needs_subcomposition", "*"),
+        ("outside_safe_zone", "span.live"),  # the card's header, caught mid-lift as it leaves the frame
+    }),
+)
+
 TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THREE_THINGS_CARD, PAIN_POINT_CARD,
-                                                    FAIR_QUESTION, CALL_YOU_COULDNT_TAKE)}
+                                                    FAIR_QUESTION, CALL_YOU_COULDNT_TAKE, FIRST_THING_CALLERS_HEAR)}
 REEL_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "reel"]
 IMAGE_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "image"]
