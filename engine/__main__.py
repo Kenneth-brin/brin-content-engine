@@ -125,19 +125,26 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _render_test(settings: Settings, out: str | None) -> int:
-    """Render every template, reels and images, with its declared text, through the same check, render and probe
+    """Render every template, reels and images, with its declared text, and every sample storyboard composed from
+    components (engine/content/storyboards.py: each component at least once), through the same check, render and probe
     as a piece."""
     import tempfile
     from pathlib import Path
 
+    from .content.components import compose
     from .content.render import HyperframesRenderer, RenderError
+    from .content.storyboards import CATALOG
     from .content.templates import TEMPLATES
 
     renderer = HyperframesRenderer(settings.hyperframes_cmd, settings.render_workers)
     failed = 0
-    for template in TEMPLATES.values():
-        values = {slot.id: slot.default for slot in template.slots.values()}
-        with tempfile.TemporaryDirectory(prefix=f"render-test-{template.id}-", ignore_cleanup_errors=True) as work:
+    jobs = [(template, {slot.id: slot.default for slot in template.slots.values()}, None) for template in TEMPLATES.values()]
+    jobs += [(None, None, name) for name in CATALOG]  # every component, in the sample storyboards
+    for template, values, storyboard in jobs:
+        with tempfile.TemporaryDirectory(prefix=f"render-test-{storyboard or template.id}-", ignore_cleanup_errors=True) as work:
+            if storyboard is not None:
+                made = compose(CATALOG[storyboard], Path(work) / "composed", piece_id=f"storyboard-{storyboard}")
+                template, values = made.template, made.values
             target = Path(out).with_suffix(template.extension).with_stem(f"{Path(out).stem}-{template.id}") if out \
                 else Path(work) / f"{template.id}{template.extension}"
             try:

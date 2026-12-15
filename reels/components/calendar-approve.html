@@ -1,0 +1,38 @@
+<style>
+      /* calendar-approve: the Calendar page's request card as the portal draws it; Approve is pressed and becomes the
+         product's "Approved and on your calendar." */
+      .c-calendar-approve .wrap { position: absolute; left: 120px; top: 300px; width: 660px; height: 940px; display: flex; flex-direction: column; gap: 26px; }
+      .c-calendar-approve .request { display: flex; flex-direction: column; gap: 12px; padding: 28px 30px 30px; background: rgba(96, 120, 234, 0.08); border: 2px solid var(--link); border-radius: 20px; }
+      .c-calendar-approve .req-top { display: flex; align-items: center; gap: 14px; }
+      .c-calendar-approve .req-top img { width: 48px; height: 48px; }
+      .c-calendar-approve .eyebrow { flex: 1; }
+      .c-calendar-approve .pill { display: flex; align-items: center; gap: 10px; background: rgba(96, 120, 234, 0.14); }
+      .c-calendar-approve .pill::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+      .c-calendar-approve .card-title { font-size: 40px; font-weight: 600; line-height: 1.2; }
+      .c-calendar-approve .asked { font-size: 30px; font-weight: 500; color: var(--ink-2); text-wrap: balance; }
+      .c-calendar-approve .held-note { font-size: 30px; line-height: 1.34; color: var(--ink-3); }
+      .c-calendar-approve .decide { position: relative; height: 72px; margin-top: 10px; }
+      .c-calendar-approve .approve { position: absolute; left: 0; top: 0; padding: 14px 40px; }
+      .c-calendar-approve .approved { position: absolute; left: 0; top: 14px; white-space: nowrap; font-size: 32px; font-weight: 600; color: var(--good); }
+</style>
+<template data-part="body">
+        <div class="wrap">
+          <h2 class="title cal-title">Calendar</h2>
+          <div class="request">
+            <div class="req-top"><img src="assets/brand/mark.png" alt="" /><span class="eyebrow">Waiting for you</span><span class="pill accent">Request</span></div>
+            <span class="card-title" data-var-text="__P__card_title">Dana · HydraFacial</span>
+            <span class="asked" data-var-text="__P__asked">Asked for: Saturday 19 December at 10:30 AM</span>
+            <span class="held-note" data-var-text="__P__held_note">They chose this time from what your line offered, and it is held for them until you decide.</span>
+            <div class="decide"><span class="approve btn primary">Approve</span><span class="approved" data-var-text="__P__approved">Approved and on your calendar.</span></div>
+          </div>
+        </div>
+</template>
+<script data-part="timeline">
+      hide("#__P__root .approved");
+      write("#__P__root .cal-title", (__S__ + 16) * F);
+      write("#__P__root .request", (__S__ + 22) * F);
+      press("#__P__root .approve", (__S__ + __C_press__) * F);
+      unwrite("#__P__root .approve", (__S__ + __C_press__ + 8) * F);
+      write("#__P__root .approved", (__S__ + __C_press__ + 14) * F);
+      unwrite("#__P__root .wrap > *", __E__ * F);
+</script>

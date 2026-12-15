@@ -1,0 +1,29 @@
+<style>
+      /* busy-desk: the time, why nobody can pick up, and a call ringing that nobody answers (an opener). */
+      .c-busy-desk .wrap { position: absolute; left: 120px; top: 300px; width: 768px; height: 600px; }
+      .c-busy-desk .time { display: block; font-size: 34px; font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+      .c-busy-desk .situation { margin-top: 26px; font-size: 88px; line-height: 1.04; }
+      .c-busy-desk .chip { position: absolute; left: 0; top: 500px; display: flex; align-items: center; gap: 22px; }
+      .c-busy-desk .phone { position: relative; width: 64px; height: 64px; border-radius: 50%; background: var(--ink); }
+      .c-busy-desk .phone b { position: absolute; inset: 22px; border-radius: 50%; background: var(--ground); }
+      .c-busy-desk .ring { position: absolute; inset: -2px; border-radius: 50%; border: 3px solid var(--ink); }
+      .c-busy-desk .chip-text { display: flex; flex-direction: column; gap: 2px; }
+      .c-busy-desk .number { font-size: 36px; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .c-busy-desk .state { font-size: 28px; font-weight: 500; color: var(--ink-3); }
+</style>
+<template data-part="body">
+        <div class="wrap">
+          <span class="time" data-var-text="__P__time">2:40 PM</span>
+          <h2 class="situation big" data-var-text="__P__situation">Your desk is checking out two clients.</h2>
+          <div class="chip">
+            <div class="phone"><b></b><i id="__P__ring" class="ring" data-layout-ignore></i></div>
+            <div class="chip-text"><span class="number">(713) 555-0142</span><span class="state">calling</span></div>
+          </div>
+        </div>
+</template>
+<script data-part="timeline">
+      if (__S__ > 0) write("#__P__root .wrap", __S__ * F);
+      [8, 36, 64].forEach((f, n) =>
+        tl.fromTo("#__P__ring", { scale: 1, opacity: 0.7 }, { scale: 1.7, opacity: 0, duration: 24 * F, ease: "power1.out", immediateRender: n === 0 }, (__S__ + f) * F));
+      unwrite("#__P__root > *", __E__ * F);
+</script>

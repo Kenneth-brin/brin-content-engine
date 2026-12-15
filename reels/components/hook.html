@@ -1,0 +1,11 @@
+<style>
+      /* hook: the opener in big serif type, drawn at frame 0. */
+      .c-hook .h { position: absolute; left: 120px; top: 300px; width: 768px; font-size: 96px; line-height: 1.02; }
+</style>
+<template data-part="body">
+        <h2 class="h big" data-var-text="__P__hook">The first thing every caller hears.</h2>
+</template>
+<script data-part="timeline">
+      if (__S__ > 0) write("#__P__root .h", __S__ * F);
+      unwrite("#__P__root > *", __E__ * F);
+</script>
