@@ -260,6 +260,30 @@ def pain_script(pain=PAIN, detail=DETAIL, fix=FIX, cta="Hear it answer before yo
             "pain": pain, "detail": detail, "fix": fix, "cta": cta, "captions": captions}
 
 
+DOUBTS = (
+    ("What if a caller asks about a reaction?", "Clinical questions are always refused and passed to your team."),
+    ("What if it quotes the wrong price?", "It cannot quote a price you have not published."),
+    ("Will callers feel tricked?", "Every call opens by telling the caller it is a virtual assistant."),
+)
+
+
+def fair_question_script(doubts=DOUBTS, closing="Fair questions. Plain answers.", cta="Hear it answer before you decide.",
+                         **caption_overrides):
+    """A "Fair question" reel script that passes every check: each caption repeats every doubt and answer, in order."""
+    told = " ".join(f"{d} {a}" for d, a in doubts) + f" {closing} {cta}"
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    fields = {}
+    for n, (doubt, reply) in enumerate(doubts, start=1):
+        fields[f"objection{n}"], fields[f"answer{n}"] = doubt, reply
+    return {"template": "fair-question", "fits": True, "why_not": "", "time": "", "scenes": [], "closing": closing,
+            "pain": "", "detail": "", "fix": "", **fields, "cta": cta, "captions": captions}
+
+
 def answer(value: dict):
     return message([text(json.dumps(value))], model="claude-opus-5-5")
 

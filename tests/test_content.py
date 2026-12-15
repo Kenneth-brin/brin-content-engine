@@ -409,7 +409,7 @@ def test_an_idea_the_template_cannot_tell_is_not_forced_into_it(content_services
     process_picks(content_services, client=fake, now=NOW)
     p = piece(session)
     assert p.status == NO_TEMPLATE and "pricing pages" in p.detail and len(fake.calls) == 1
-    assert p.detail.startswith("It does not fit the reel template (three-things):")
+    assert p.detail.startswith("It does not fit the reel templates (three-things, fair-question):")
     assert "needs a template we do not have yet" in content_services.mailer.sent[-1].subject
 
 
@@ -585,6 +585,48 @@ def test_own_fields_survive_being_stored_and_read_back(tmp_path):
     assert again.statements["hook"] == "Your desk is with a client." and again.statements["scene"] == "closed-evening"
     template = _own_fields_template(tmp_path)
     assert again.variables(template) == script.variables(template)
+
+
+# ---------------------------------------------------------------- "Fair question" (reels/fair-question)
+
+
+def test_fair_question_asks_for_three_doubts_and_answers_and_no_calls():
+    from engine.content.script import write_schema
+    from engine.content.templates import FAIR_QUESTION, REEL_TEMPLATES
+
+    assert FAIR_QUESTION in REEL_TEMPLATES and FAIR_QUESTION.scenes == 0 and FAIR_QUESTION.duration == 24.8
+    assert FAIR_QUESTION.fields == ["objection1", "answer1", "objection2", "answer2", "objection3", "answer3"]
+    assert {s.id: s.max_length for s in FAIR_QUESTION.slots.values()} == {
+        "objection1": 56, "answer1": 90, "objection2": 56, "answer2": 90, "objection3": 56, "answer3": 90,
+        "closing": 48, "cta": 40, "url": 32}
+    schema = write_schema(REEL_TEMPLATES)  # a reel idea is offered both reels; each asks only for what it shows
+    assert {"objection1", "answer3", "closing"} <= set(schema["required"])
+    assert script_problems(ReelScript.from_answer(fc.fair_question_script()), FAIR_QUESTION) == []
+
+
+def test_a_reel_idea_told_as_fair_question_is_scripted_with_it(content_services, session):
+    seed_pick(session)
+    fake = client(script=fc.script_writes(fc.fair_question_script()))
+    process_picks(content_services, client=fake, now=NOW)
+    p = piece(session)
+    assert p.status == SCRIPTED and p.template == "fair-question"
+    variables = json.loads(p.variables)
+    assert variables["objection1"] == fc.DOUBTS[0][0] and variables["answer3"] == fc.DOUBTS[2][1]
+    assert "a1" not in variables and variables["url"] == "brinfrontdesk.com/demo"
+    first = calls(fake, "scenes")[0]["messages"][0]["content"]
+    assert "Choose the template below" in first and 'Template "fair-question" (reel)' in first
+    assert "never by saying how good it sounds" in first and "there is no live transfer" in first
+
+
+def test_a_fair_question_answer_that_claims_too_much_goes_back():
+    from engine.content.templates import FAIR_QUESTION
+
+    doubts = (fc.DOUBTS[0], ("Will it double-book?", "It books every appointment for you."), fc.DOUBTS[2])
+    problems = script_problems(ReelScript.from_answer(fc.fair_question_script(doubts=doubts)), FAIR_QUESTION)
+    assert any("(answer2)" in p and "book or confirm appointments" in p for p in problems)
+    long = (("x " * 40, "y"), fc.DOUBTS[1], fc.DOUBTS[2])
+    assert any("(objection1) is" in p and "the most is 56" in p
+               for p in script_problems(ReelScript.from_answer(fc.fair_question_script(doubts=long)), FAIR_QUESTION))
 
 
 def KB_FOR_PROMPTS():  # noqa: N802

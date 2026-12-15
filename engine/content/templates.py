@@ -196,6 +196,29 @@ PAIN_POINT_CARD = Template(
     }),
 )
 
-TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THREE_THINGS_CARD, PAIN_POINT_CARD)}
+FAIR_QUESTION = Template(
+    id="fair-question",
+    format="reel",
+    folder=REELS_DIR / "fair-question",
+    scenes=0,
+    description=(
+        "\"Fair question\": 25 seconds, no voiceover, watched muted, no calls. Three doubts a med spa owner has about a "
+        "virtual assistant answering their phone, each in big type in quotation marks (the page adds the marks), each "
+        "followed by a plain answer written in under it. Then the closing line, and an end card with the call to "
+        "action and the link. The first doubt is the hook: it fills the screen alone for the first 1.5 seconds. "
+        "Each doubt (objection1 to objection3) is how an owner would put it, in plain words, never a real person's "
+        "quote. Each answer (answer1 to answer3) answers that doubt with facts from the Features and approved Proof "
+        "Points only, said plainly. A doubt about how the voice sounds is answered only by inviting them to hear the "
+        "demo, never by saying how good it sounds. A wish to reach a person is answered with the team calling back: "
+        "there is no live transfer. Best for an idea about owners' doubts, fears or objections."
+    ),
+    accepted_warnings=frozenset({
+        ("timeline_track_too_dense", "*"),  # one file on purpose: the variables live in one place
+        ("nested_structure_needs_subcomposition", "*"),
+    }),
+)
+
+TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THREE_THINGS_CARD, PAIN_POINT_CARD,
+                                                    FAIR_QUESTION)}
 REEL_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "reel"]
 IMAGE_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "image"]

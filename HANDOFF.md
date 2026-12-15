@@ -282,6 +282,11 @@ migration (the first migration installs its schema at the pinned version).
   slot with the product's words (lines.SAID: the two opening sentences and the demo's held line, checked against the
   product source); Template.hidden slots steer the composition and are never shown or repeated in captions. The
   compositions themselves are designed next with the brag skill (/brag --full: brag-slim drops HyperFrames).
+  - Reel template "Fair question" (reels/fair-question, made with /brag --full; BRAG-PLAN.md and COMPOSITION-BRIEF.md
+    beside it): three owner doubts, each answered with Features facts, a closing line and an end card with the
+    landing page's "Demo line" header. 24.8 s, scenes=0, fields objection1..3 (56) and answer1..3 (90). Checked at the
+    defaults and at every slot's longest text (no layout warning); the dry run reached the stand-in Inbox. Reel ideas
+    now offer the writer both reels. Sample: reels/fair-question/renders/fair-question-v1.mp4 (not in git).
   - Local note: in a folder whose path has spaces, the render tests fail (the fake CLI's path is split at spaces); run
     them from a substituted drive (subst R: "<repo>"). Three idea-bank tests fail on main as well, unrelated.
 - Commands: python -m engine research-now [--again], research-report --days 7,
