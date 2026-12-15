@@ -382,6 +382,26 @@ def held_script(hook="Callers pick a time. You approve it.", ask="Do you have an
             "service": service, "cta": cta, "captions": captions}
 
 
+def gaps_script(headline="Your callers asked. Your website didn't say.",
+                questions=("Do you do lip flips?", "Is there parking near you?",
+                           "Are you open the Saturday after Christmas?"),
+                cta="Hear it answer before you decide.", **caption_overrides):
+    """A "Questions nobody answered" script that passes every check: each caption repeats the headline, the product's
+    own paragraph and the three questions."""
+    from engine.content.lines import SAID_BY_ID
+
+    told = f"{headline} {SAID_BY_ID['gaps_lead'].text} " + " ".join(questions) + f" {cta}"
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "questions-nobody-answered", "fits": True, "why_not": "", "time": "", "scenes": [],
+            "closing": "", "pain": "", "detail": "", "fix": "", "headline": headline,
+            **{f"q{n}": q for n, q in enumerate(questions, start=1)}, "cta": cta, "captions": captions}
+
+
 def answer(value: dict):
     return message([text(json.dumps(value))], model="claude-opus-5-5")
 

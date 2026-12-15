@@ -131,6 +131,14 @@ SAID: tuple[Said, ...] = (
         when="The Calendar page, on a request whose time the caller chose from the times the line offered.",
     ),
     Said(
+        id="gaps_lead",
+        text="Your line said it did not have these and took a message, which is the safe answer and not a useful one. "
+             "Writing an answer here puts it in your library switched off, so nothing a caller said changes what your "
+             "line says until you approve it.",
+        source="../../Frontend/templates/portal/assistant.html gaps",
+        when="The Assistant page's \"From your callers\" list: questions the line had no answer for.",
+    ),
+    Said(
         id="approved",
         text="Approved and on your calendar.",
         source="routes/calendar_page.py approve",

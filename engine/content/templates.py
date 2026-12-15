@@ -354,8 +354,35 @@ HELD_FOR_APPROVAL = Template(
     }),
 )
 
+QUESTIONS_NOBODY_ANSWERED = Template(
+    id="questions-nobody-answered",
+    format="image",
+    folder=IMAGES_DIR / "questions-nobody-answered",
+    scenes=0,
+    height=1350,
+    still_at=0.5,
+    description=(
+        "A 4:5 feed image, a still: the product's own list of questions callers asked that the line had no answer for. "
+        "The headline across the top. Then the product's panel as the Assistant page draws it: \"From your callers\", "
+        "\"3 things nobody had an answer for\", the product's own paragraph (code puts it in: an answer written there "
+        "goes in switched off until the owner approves it), and three rows, each a caller's question (q1, q2, q3) with "
+        "the \"Save as a draft answer\" button. The questions are things a practice's approved answers might not have "
+        "covered yet (parking, holiday hours, whether it offers a service), in a caller's plain words, never clinical, "
+        "never about a discount or insurance, never a real person's quote. At the bottom the brand, the call to action "
+        "and the link. No counts or results. Best for an idea about wrong or made-up answers, answering services that "
+        "do not know the practice, or the owner staying in control of what the line says."
+    ),
+    fixed=(("lead", SAID_BY_ID["gaps_lead"].text),),
+    ungated=("q1", "q2", "q3"),
+    accepted_warnings=frozenset({
+        ("nested_structure_needs_subcomposition", "*"),  # one still, one block
+        ("timeline_track_too_dense", "*"),
+        ("line_unread", "*"),  # reading time is a video's measure: a still is read as long as it takes
+    }),
+)
+
 TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THREE_THINGS_CARD, PAIN_POINT_CARD,
                                                     FAIR_QUESTION, CALL_YOU_COULDNT_TAKE, FIRST_THING_CALLERS_HEAR,
-                                                    MONDAY_MORNING, HELD_FOR_APPROVAL)}
+                                                    MONDAY_MORNING, HELD_FOR_APPROVAL, QUESTIONS_NOBODY_ANSWERED)}
 REEL_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "reel"]
 IMAGE_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "image"]

@@ -311,6 +311,11 @@ migration (the first migration installs its schema at the pinned version).
     demo's services, a "19 December" date that must be a real day for the weekday (any year in the next ten). The times
     must be distinct and in order. No text step: texting is off by default. 27.6 s. Sample:
     renders/held-for-approval-v1.mp4 (not in git).
+  - Image template "Questions nobody answered" (images/questions-nobody-answered): the Assistant page's "From your
+    callers" panel with its own lead paragraph (SAID gaps_lead, from assistant.html; the source check compares pages
+    with their line breaks folded) and three caller questions (ungated: a refused question is not a missed one), each
+    with "Save as a draft answer". No "asked n times" lines. Sample: renders/questions-nobody-answered-v1.jpg (not in
+    git).
   - Local note: in a folder whose path has spaces, the render tests fail (the fake CLI's path is split at spaces); run
     them from a substituted drive (subst R: "<repo>"). Three idea-bank tests fail on main as well, unrelated.
 - Commands: python -m engine research-now [--again], research-report --days 7,

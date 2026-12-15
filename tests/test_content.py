@@ -145,8 +145,9 @@ def test_every_line_is_the_products_own_words(line):
 @pytest.mark.parametrize("said", SAID, ids=[s.id for s in SAID])
 def test_every_fixed_sentence_is_the_products_own_words(said):
     file, name = said.source.split()
-    if not file.endswith(".py"):  # a page: the words as the page has them
-        assert said.text in (PRODUCT / file).read_text(encoding="utf-8"), f"{said.id}: not word for word in {file}"
+    if not file.endswith(".py"):  # a page: the words as the page has them, however its lines are broken
+        page = " ".join((PRODUCT / file).read_text(encoding="utf-8").split())
+        assert said.text in page, f"{said.id}: not word for word in {file}"
         return
     found = _named(file, name) or _strings(ast.parse((PRODUCT / file).read_text(encoding="utf-8")))  # a constant, or
     assert any(s == said.text or s.startswith(said.text + " ") for s in found), \
@@ -783,6 +784,23 @@ def test_held_for_approval_holds_the_times_days_and_request_to_the_rules():
     assert any("ask trips the product's clinical refusal" in p
                for p in problems(ask="Can I come in Saturday? Is it safe while pregnant?"))
     assert any("(service) must be one of" in p for p in problems(service="Tattoo removal"))
+
+
+# ---------------------------------------------------------------- "Questions nobody answered" (images/...)
+
+
+def test_questions_nobody_answered_shows_the_products_own_list():
+    from engine.content.lines import SAID_BY_ID
+    from engine.content.templates import IMAGE_TEMPLATES, QUESTIONS_NOBODY_ANSWERED as T
+
+    assert T in IMAGE_TEMPLATES and T.fields == ["headline", "q1", "q2", "q3"]
+    script = ReelScript.from_answer(fc.gaps_script())
+    assert script_problems(script, T) == [] and script.variables(T)["lead"] == SAID_BY_ID["gaps_lead"].text
+    refused = ReelScript.from_answer(fc.gaps_script(questions=("Is Botox safe while pregnant?", "Is there parking?",
+                                                               "Do you take my insurance?")))
+    found = script_problems(refused, T)  # those are refused by the line, not missed
+    assert any("q1 trips the product's clinical refusal" in p for p in found)
+    assert any("q3 trips the product's prohibited refusal" in p for p in found)
 
 
 def KB_FOR_PROMPTS():  # noqa: N802
