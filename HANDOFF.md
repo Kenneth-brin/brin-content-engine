@@ -299,6 +299,10 @@ migration (the first migration installs its schema at the pinned version).
     transcribed; the page builds the words from the declared text, so nothing else can be typed), underlining
     "virtual assistant" and "transcribed"; then two facts from the Features. 22 s. No law, no news peg, no compliance
     claim (the research's peg waits for legal review). Sample: renders/first-thing-callers-hear-v1.mp4 (not in git).
+  - Image template "Monday morning" (images/monday-morning): the same three weekend calls as a phone's bare recents
+    list and as the owner's Calls rows (made-up name, what they asked, the product's outcome label: one of
+    templates.OUTCOMES). Each call's time and weekday are hidden choices that set the 24-hour stamps in both panels; any
+    slot named *_time is now held to the "9:12 PM" form. Sample: renders/monday-morning-v1.jpg (not in git).
   - Local note: in a folder whose path has spaces, the render tests fail (the fake CLI's path is split at spaces); run
     them from a substituted drive (subst R: "<repo>"). Three idea-bank tests fail on main as well, unrelated.
 - Commands: python -m engine research-now [--again], research-report --days 7,

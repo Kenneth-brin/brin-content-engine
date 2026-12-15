@@ -122,6 +122,9 @@ def script_problems(script: ReelScript, template: Template) -> list[str]:
     if "time" in template.slots and not _TIME.match(script.time):
         problems.append(f'The time must look like "9:12 PM" (it is "{script.time}").')
     variables = script.variables(template)
+    for slot_id in template.slots:  # a template's own times (r1_time, ...) are held to the same form
+        if slot_id.endswith("_time") and not _TIME.match(variables.get(slot_id, "")):
+            problems.append(f'{slot_id} must look like "9:12 PM" (it is "{variables.get(slot_id, "")}").')
     for slot_id, slot in template.slots.items():
         value = variables.get(slot_id, "")
         if not value.strip() and not slot_id.startswith("tag"):

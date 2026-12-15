@@ -274,7 +274,42 @@ FIRST_THING_CALLERS_HEAR = Template(
     }),
 )
 
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+# The Calls list's outcome labels for a call the line handled (models.py OUTCOMES, less "Call did not connect" and
+# "No details left").
+OUTCOMES = ("Appointment requested", "Message taken", "Passed to your team", "Lead captured", "Question answered")
+
+MONDAY_MORNING = Template(
+    id="monday-morning",
+    format="image",
+    folder=IMAGES_DIR / "monday-morning",
+    scenes=0,
+    height=1350,
+    still_at=0.5,
+    description=(
+        "A 4:5 feed image, a still: the same three calls from a weekend or an evening, seen two ways on Monday morning. "
+        "The headline across the top. Then a phone's plain recents list (code draws it: the weekday, the time and a "
+        "number, \"Missed call\"). Then the product's card \"With Brin Front Desk\", holding the same three calls as "
+        "the owner's Calls list shows them: each with the caller's name (rn_name: a made-up first name and last "
+        "initial, never a real person), what they asked (rn_ask: the caller's question in plain words, never a real "
+        "person's quote) and the outcome (rn_outcome: one of the product's labels, and it must fit the question: a "
+        "clinical question is \"Passed to your team\", asking for a time is \"Appointment requested\"). Each call's "
+        "time (rn_time, like \"7:40 PM\") and weekday (rn_day) set the stamps in both lists. At the bottom the brand, "
+        "the call to action and the link. No counts, totals or results. Best for an idea about weekend, evening or "
+        "after-hours calls, or messages left with no name or reason."
+    ),
+    choices=tuple((f"r{n}_{part}", values) for n in (1, 2, 3)
+                  for part, values in (("day", WEEKDAYS), ("outcome", OUTCOMES))),
+    hidden=tuple(f"r{n}_{part}" for n in (1, 2, 3) for part in ("time", "day")),
+    accepted_warnings=frozenset({
+        ("nested_structure_needs_subcomposition", "*"),  # one still, one block
+        ("timeline_track_too_dense", "*"),
+        ("line_unread", "*"),  # reading time is a video's measure: a still is read as long as it takes
+    }),
+)
+
 TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THREE_THINGS_CARD, PAIN_POINT_CARD,
-                                                    FAIR_QUESTION, CALL_YOU_COULDNT_TAKE, FIRST_THING_CALLERS_HEAR)}
+                                                    FAIR_QUESTION, CALL_YOU_COULDNT_TAKE, FIRST_THING_CALLERS_HEAR,
+                                                    MONDAY_MORNING)}
 REEL_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "reel"]
 IMAGE_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "image"]

@@ -330,6 +330,31 @@ def first_words_script(hook="The first thing every caller hears.", beat="Every c
             "fact2": fact2, "cta": cta, "captions": captions}
 
 
+WEEKEND = (  # time, day, name, what they asked, outcome
+    ("7:40 PM", "Fri", "Alicia M.", "Do you have Saturday openings?", "Appointment requested"),
+    ("9:12 PM", "Sat", "Marco L.", "Is swelling normal after filler?", "Passed to your team"),
+    ("1:30 PM", "Sun", "Jen T.", "How much is a HydraFacial?", "Question answered"),
+)
+
+
+def monday_script(headline="Same three calls. Two Monday mornings.", calls=WEEKEND,
+                  cta="Hear it answer before you decide.", **caption_overrides):
+    """A "Monday morning" image script that passes every check: each caption tells the three calls."""
+    told = f"{headline} " + " ".join(f"{name} asked, {ask} {outcome}." for _, _, name, ask, outcome in calls) + f" {cta}"
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    fields = {}
+    for n, (time, day, name, ask, outcome) in enumerate(calls, start=1):
+        fields.update({f"r{n}_time": time, f"r{n}_day": day, f"r{n}_name": name, f"r{n}_ask": ask,
+                       f"r{n}_outcome": outcome})
+    return {"template": "monday-morning", "fits": True, "why_not": "", "time": "", "scenes": [], "closing": "",
+            "pain": "", "detail": "", "fix": "", "headline": headline, **fields, "cta": cta, "captions": captions}
+
+
 def answer(value: dict):
     return message([text(json.dumps(value))], model="claude-opus-5-5")
 

@@ -443,11 +443,14 @@ def test_an_image_idea_is_made_as_the_image_the_writer_chooses(content_services,
     assert (p.status, p.template, p.format) == (SCRIPTED, "chat-card", "image")
     assert set(json.loads(p.variables)) == {"time", "q1", "a1", "tag1", "rule1", "cta", "url"}  # only its own slots
     first = calls(fake, "scenes")[0]
-    assert first["output_config"]["format"]["schema"]["properties"]["template"]["enum"] == [
-        "chat-card", "three-things-card", "pain-point-card"]
+    from engine.content.templates import IMAGE_TEMPLATES
+
+    offered = first["output_config"]["format"]["schema"]["properties"]["template"]["enum"]
+    assert offered == [t.id for t in IMAGE_TEMPLATES] and offered[:4] == [
+        "chat-card", "three-things-card", "pain-point-card", "monday-morning"]
     prompt = first["messages"][0]["content"]
     assert "Choose the template below that tells this idea best" in prompt
-    for name in ("chat-card", "three-things-card", "pain-point-card"):
+    for name in offered:
         assert f'Template "{name}" (image)' in prompt
 
 
@@ -714,6 +717,31 @@ def test_the_first_words_reel_makes_no_compliance_claim():
 
     claim = ReelScript.from_answer(fc.first_words_script(fact2="It makes your line HIPAA compliant."))
     assert any("(fact2)" in p and "HIPAA" in p for p in script_problems(claim, T))
+
+
+# ---------------------------------------------------------------- "Monday morning" (images/monday-morning)
+
+
+def test_monday_morning_holds_three_calls_with_the_products_outcome_labels():
+    from engine.content.script import shown_in_order
+    from engine.content.templates import IMAGE_TEMPLATES, MONDAY_MORNING as T
+
+    assert T in IMAGE_TEMPLATES and (T.width, T.height, T.still_at, T.scenes) == (1080, 1350, 0.5, 0)
+    script = ReelScript.from_answer(fc.monday_script())
+    assert script_problems(script, T) == []
+    shown = shown_in_order(script.variables(T), T)
+    assert "Alicia M." in shown and "Passed to your team" in shown
+    assert not {"7:40 PM", "Fri"} & set(shown)  # times and weekdays only steer the stamps
+
+
+def test_monday_morning_takes_only_the_products_outcomes_and_real_times():
+    from engine.content.templates import MONDAY_MORNING as T
+
+    calls = list(fc.WEEKEND)
+    calls[0] = ("7:40 PM", "Fri", "Alicia M.", "Do you have Saturday openings?", "Booked")
+    assert any("(r1_outcome) must be one of" in p for p in script_problems(ReelScript.from_answer(fc.monday_script(calls=calls)), T))
+    calls[0] = ("evening", "Fri", "Alicia M.", "Do you have Saturday openings?", "Appointment requested")
+    assert any('r1_time must look like "9:12 PM"' in p for p in script_problems(ReelScript.from_answer(fc.monday_script(calls=calls)), T))
 
 
 def KB_FOR_PROMPTS():  # noqa: N802
