@@ -139,6 +139,47 @@ SAID: tuple[Said, ...] = (
         when="The Assistant page's \"From your callers\" list: questions the line had no answer for.",
     ),
     Said(
+        id="price_question",
+        text="How much is a HydraFacial?",
+        source="seed.py seed_demo_tenant",
+        when="The demo practice's approved answers (category Pricing): the question.",
+    ),
+    Said(
+        id="price_answer",
+        text="A HydraFacial is one hundred and ninety five dollars for the signature treatment and two hundred and "
+             "fifty for the deluxe.",
+        source="seed.py seed_demo_tenant",
+        when="The demo practice's approved answer to that question. The line puts answers in its own words, so this "
+             "is shown as the owner's approved answer, never as what the line said.",
+    ),
+    Said(
+        id="answers_rule",
+        text="It may put an answer in its own words, and it is never allowed to change a price or a time in it.",
+        source="../../Frontend/templates/portal/setup.html answers",
+        when="The setup screen's Answers step, about the owner's approved answers.",
+    ),
+    Said(
+        id="unverified_price",
+        text="I do not want to give you the wrong figure, so I would rather not quote that. Let me take your details "
+             "and someone from the team will confirm the price with you directly.",
+        source="realtime/grounding.py UNVERIFIED_PRICE",
+        when="Said word for word in place of a reply that named a figure the practice never approved (the reply is "
+             "cut off first).",
+    ),
+    Said(
+        id="scan_intro",
+        text="Nothing here is used until you accept it. Accept takes it as it is, or as you edit it; Skip leaves it "
+             "out.",
+        source="../../Frontend/templates/portal/scan_review.html header",
+        when="The review screen after the product reads a practice's website or price list.",
+    ),
+    Said(
+        id="setup_minutes",
+        text="Setting it up takes about five minutes.",
+        source="../../Frontend/templates/public/demo.html faq",
+        when="The public demo page (the knowledge base's approved proof point).",
+    ),
+    Said(
         id="approved",
         text="Approved and on your calendar.",
         source="routes/calendar_page.py approve",
@@ -148,6 +189,8 @@ SAID: tuple[Said, ...] = (
 
 # The shape the demo line offers free times in (scheduling.py asked_details), and the Calendar page's own labels.
 OFFER_SHAPE = "I have {t1}, {t2} or {t3} on {offer_day} {offer_date}. Which would you like?"
+# What the review screen says when an answer read from a website is accepted (routes/onboarding.py scan_decide).
+ACCEPTED_SHAPE = "“{question}” is now used on calls."
 
 SAID_BY_ID: dict[str, Said] = {said.id: said for said in SAID}
 

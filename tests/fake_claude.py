@@ -419,6 +419,42 @@ def coverage_script(headline="Closed Christmas Eve. Your phone still rings.",
             "closure_label": closure_label, "cta": cta, "captions": captions}
 
 
+def prices_script(hook="It never makes up a price.", cta="Hear it answer before you decide.", **caption_overrides):
+    """An "Only the prices you approved" script that passes every check: each caption repeats every text shown, the
+    product's words included."""
+    from engine.content.lines import SAID_BY_ID
+    from engine.content.templates import GUARD_LINE
+
+    told = (f"{hook} {SAID_BY_ID['price_question'].text} {SAID_BY_ID['price_answer'].text} "
+            f"{SAID_BY_ID['answers_rule'].text} {GUARD_LINE} {SAID_BY_ID['unverified_price'].text} {cta}")
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "prices-you-approved", "fits": True, "why_not": "", "time": "", "scenes": [], "closing": "",
+            "pain": "", "detail": "", "fix": "", "hook": hook, "cta": cta, "captions": captions}
+
+
+def setup_script(hook="Your website already has the answers.", closing="Setting it up takes about five minutes.",
+                 cta="Hear it answer before you decide.", **caption_overrides):
+    """A "Set up from your website" script that passes every check."""
+    from engine.content.lines import ACCEPTED_SHAPE, SAID_BY_ID
+
+    question = SAID_BY_ID["price_question"].text
+    told = (f"{hook} {SAID_BY_ID['scan_intro'].text} {question} {SAID_BY_ID['price_answer'].text} "
+            f"{ACCEPTED_SHAPE.format(question=question)} {closing} {cta}")
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "setup-from-website", "fits": True, "why_not": "", "time": "", "scenes": [],
+            "closing": closing, "pain": "", "detail": "", "fix": "", "hook": hook, "cta": cta, "captions": captions}
+
+
 def answer(value: dict):
     return message([text(json.dumps(value))], model="claude-opus-5-5")
 

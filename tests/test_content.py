@@ -822,6 +822,43 @@ def test_coverage_week_draws_the_demo_hours_and_one_named_closure():
     assert "[[10, 18], [10, 18], [10, 18], [10, 20], [10, 18], [10, 16], null]" in page
 
 
+# ---------------------------------------------------------------- "Only the prices you approved", "Set up from your website"
+
+
+def test_the_prices_reel_shows_the_owners_answer_and_the_products_cut_off_line_exactly():
+    from engine.content.lines import SAID_BY_ID
+    from engine.content.script import shown_in_order
+    from engine.content.templates import PRICES_YOU_APPROVED as T
+
+    assert T.fields == ["hook"] and T.duration == 26
+    script = ReelScript.from_answer(fc.prices_script())
+    assert script_problems(script, T) == []
+    shown = shown_in_order(script.variables(T), T)
+    assert SAID_BY_ID["unverified_price"].text in shown and SAID_BY_ID["answers_rule"].text in shown
+    short = cap.fill_links(ReelScript.from_answer(fc.prices_script(linkedin="It never makes up a price. {link}")).captions,
+                           {"facebook": "https://x", "linkedin": "https://x"})
+    assert any("someone from the team will confirm the price" in p for p in cap.final_problems(short, shown))
+
+
+def test_the_setup_reel_shows_the_review_screen_in_the_products_words():
+    from engine.content.lines import ACCEPTED_SHAPE, SAID_BY_ID
+    from engine.content.templates import SETUP_FROM_WEBSITE as T
+
+    assert T.fields == ["hook"] and T.duration == 28
+    script = ReelScript.from_answer(fc.setup_script())
+    assert script_problems(script, T) == []
+    variables = script.variables(T)
+    assert variables["accepted"] == ACCEPTED_SHAPE.format(question=SAID_BY_ID["price_question"].text)
+    assert variables["intro"] == SAID_BY_ID["scan_intro"].text
+    claim = ReelScript.from_answer(fc.setup_script(closing="Guaranteed revenue from day one."))
+    assert any("(closing)" in p for p in script_problems(claim, T))
+
+
+@needs_product
+def test_the_accepted_answer_line_is_the_products_own_shape():
+    assert 'f"\\u201c{question}\\u201d is now used on calls."' in (PRODUCT / "routes" / "onboarding.py").read_text(encoding="utf-8")
+
+
 def KB_FOR_PROMPTS():  # noqa: N802
     from engine.knowledge import load_knowledge_base
 
