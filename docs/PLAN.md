@@ -20,6 +20,7 @@ _Living document, updated as decisions are made. Started 2026-12-03._
 | 6 | Social poster contract | Decided |
 | 7 | Running costs, monitoring, failures | Decided (Claude: $100 key limit, engine cap $95, 2026-12-10) |
 | 8 | Roadmap and task split | Decided |
+| 9 | Components and the video editor agent | Proposed 2026-12-15, waiting on Kenneth |
 
 ---
 
@@ -403,6 +404,96 @@ Built one at a time: build, verify, report, wait for Kenneth's go. Cost logging 
 
 ---
 
+## 9. Components and the video editor agent
+
+**Status:** proposed 2026-12-15, waiting on Kenneth. Changes one decision in Topic 4 ("templates, not an agent") for a
+minority of posts only: templates stay the default.
+
+### Why
+Eleven templates (eight reels, three images as of 2026-12-15) cover the ideas research has found so far, but a fixed
+template repeats, and an idea that fits none of them is not made today (status `no_template`). Kenneth asked for
+components as a supplement, with an editor that makes the videos "clean and lovely" the way /brag did.
+
+### Decided so far (2026-12-15)
+- **Templates stay, and stay the default.** The writer still picks a template whenever one fits.
+- **The agent makes a video only when no template fits** (where today the piece ends as `no_template`).
+- **Reels only.** Images are single stills and gain little from this.
+- **The agent follows `docs/REEL-BLUEPRINT.md`**, the blueprint written from the /brag workflow. The brag skill
+  itself is not copied into the repo (its licence was not checked, and it does not need to be).
+- **Model: Sonnet 5.5**, with the real cost per video measured in dry runs before it is switched on.
+
+### What a component is
+A scene of a reel, full-screen and on its own, built once and checked once: its HTML, its slots with their lengths, the
+product words code puts in, and the reading time each slot needs. Scenes never share the screen, so any order of them
+is safe for layout. The first library is cut from the reels already made:
+
+| Component | From | Slots (writer) | Product words (code) |
+|---|---|---|---|
+| hook | every reel | hook | |
+| busy-desk | call-you-couldnt-take | time, situation | |
+| demo-call (1 to 3 exchanges) | three-things, call-you-couldnt-take | time, questions | the refusal lines and tags |
+| booking-offer | held-for-approval | ask, times, day, date | the offer shape, the held line |
+| opening-words | first-thing-callers-hear | | the two opening sentences |
+| calls-row | call-you-couldnt-take | caller name, weekday | kind, outcome, next step |
+| calendar-approve | held-for-approval | caller name, service | held note, approved |
+| answers-row | prices-you-approved | | the approved price answer, the rule |
+| price-cut-off | prices-you-approved | | the cut-off sentence |
+| website-review | setup-from-website | | the review intro, accepted line |
+| doubt-answer | fair-question | doubt, answer | |
+| facts | first-thing-callers-hear | two facts | |
+| rule | every reel | a short rule or closing line | |
+| end-card | every reel | cta | |
+
+Each component keeps the rules of its source reel: allowed lines, ungated fields, choices, fixed words.
+
+### How a component reel is made
+1. **Storyboard.** The editor writes a storyboard: an ordered list of components with their slot text, and why this
+   order tells the idea. Rules code enforces: the hook first, the end card last, at least one product-proof component
+   (demo-call, booking-offer, opening-words, calls-row, calendar-approve, answers-row, price-cut-off, website-review),
+   three to six scenes, 15 to 30 seconds.
+2. **Composer (plain code).** Builds one `index.html` from the chosen components: ids and slot names prefixed per scene
+   (`s2_q1`), each scene's length worked out from its longest text and the blueprint's reading floors, the series'
+   music bed trimmed to the length with its fade, the accents placed on each scene's entrances, the end card's link held
+   2 s. The result is an ordinary engine template for that one piece, so the existing renderer, QA and hand-off are
+   reused unchanged.
+3. **Editor agent (Sonnet 5.5, Claude Agent SDK, in the worker).** Given the idea, the knowledge base, the blueprint
+   and the component catalog, it plans the storyboard, asks the composer to build it, runs `hyperframes check`, takes
+   snapshots of each scene's settled frame and looks at them, and revises the storyboard (order, which components,
+   slot text) until it is clean. It never writes HTML or CSS: only storyboards and slot text.
+4. **Gate.** The same as for templates, and one more: after the composer builds the page, code extracts every piece of
+   text the viewer will see and runs it, with the captions, through the compliance checks and the LLM review. A word on
+   screen that is not in every caption, or breaks a rule, sends the piece back.
+
+### Limits per video
+At most 12 agent turns, 4 composer builds and 6 snapshots; a per-video spend ceiling (proposed $1.50) checked before
+every paid call, inside the monthly cap ($95 today). Over any limit, or after 3 failed gate rounds, the piece ends as
+`no_template` exactly as today, and marketing is told.
+
+### Testing
+- Each component checked at its longest text (CI renders a catalog storyboard that uses every component).
+- The composer: unit tests for ids, timing, lanes, reading floors and the 30 s limit.
+- The agent: a scripted stand-in client, as `tests/fake_claude.py` does today; no paid call in tests.
+- The dry run gains an agent mode that walks one component reel through the composer, render, QA and hand-off.
+
+### Build order (each step usable on its own)
+1. **Components and the composer.** Cut the library from the reels; rebuild two existing reels as storyboards and
+   check the composed versions match the hand-made ones closely. Nothing changes for posts yet.
+2. **A one-call storyboard writer.** For an idea no template fits, one Sonnet call writes the storyboard; the
+   composer, gate, render and hand-off do the rest. Cheap, and may already be good enough.
+3. **The editor agent.** Adds the look-and-revise loop with snapshots, for the polish /brag gave the hand-made reels.
+4. **Cost test, then switch on.** Dry runs on ten or so past `no_template` ideas: cost per video, time per video, and
+   marketing judges the results. On with a setting (`EDITOR_ENABLED=1`), off by unsetting it.
+
+### Cost
+Sonnet 5.5 at an estimated $0.50 to $1.50 per agent video (to be measured in step 4). If no template fits on, say, 3 to
+6 days a month, about $2 to $9 a month on top of today's spend. The plan's earlier estimate of $55 to $90 a month was for
+an agent on every post.
+
+### To confirm before building
+- How the Claude Agent SDK runs inside the worker image (it may need the Claude Code runtime; the image already has
+  Node 22) and how it is given the blueprint and component catalog.
+- That snapshots can be handed back to the agent as images within the per-video ceiling.
+
 ## All open questions
 
 **Planning:**
@@ -419,6 +510,10 @@ Built one at a time: build, verify, report, wait for Kenneth's go. Cost logging 
 - [x] Content step: templates with plain API calls, no Agent SDK (2026-12-07)
 - [ ] Research option A (Haiku gathers) or B (all Opus): on hold until the plan is finished
 - [x] Monthly budget: $150 agreed (2026-12-09); the Anthropic key's limit is $100 (warning $80), so MONTHLY_SPEND_CAP_USD=95 (2026-12-10)
+
+- [ ] Topic 9: go ahead with components and the editor agent, in the build order above?
+- [ ] Topic 9: the per-video spend ceiling ($1.50 proposed)
+- [ ] Topic 9: how the Agent SDK runs in the worker image (to check before step 3)
 
 **Knowledge base TODOs that affect content** (full list at the bottom of the knowledge base):
 - [ ] Approved answer to "Is it HIPAA compliant?"
