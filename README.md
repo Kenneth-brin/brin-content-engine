@@ -19,6 +19,7 @@ marketing.
 | Know why it works this way: decisions, budget, roadmap | [docs/PLAN.md](docs/PLAN.md) |
 | Work on the code: the rules it keeps, how to run and test it, the build history | [HANDOFF.md](HANDOFF.md) |
 | Check a product fact, brand rule or compliance rule | [docs/product-knowledge-base.md](docs/product-knowledge-base.md) |
+| Make a new reel or template: the steps, timing, look, sound and checks | [docs/REEL-BLUEPRINT.md](docs/REEL-BLUEPRINT.md) |
 | See every setting | [.env.example](.env.example) (names and defaults only) |
 
 The founder and the person looking after it can also read the **Help** page in the dashboard.
