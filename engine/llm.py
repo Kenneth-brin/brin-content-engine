@@ -31,6 +31,7 @@ from .services import Services
 log = logging.getLogger(__name__)
 
 OPUS = "claude-opus-5-5"
+SONNET = "claude-sonnet-5-5"
 HAIKU = "claude-haiku-5-5"
 
 DEFAULT_MAX_TOKENS = 16000  # non-streaming; keeps responses inside the SDK's HTTP timeout

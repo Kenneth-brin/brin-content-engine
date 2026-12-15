@@ -20,7 +20,7 @@ _Living document, updated as decisions are made. Started 2026-12-03._
 | 6 | Social poster contract | Decided |
 | 7 | Running costs, monitoring, failures | Decided (Claude: $100 key limit, engine cap $95, 2026-12-10) |
 | 8 | Roadmap and task split | Decided |
-| 9 | Components and the video editor agent | Agreed 2026-12-15; step 1 (components and composer) built |
+| 9 | Components and the video editor agent | Agreed 2026-12-15; steps 1 (components, composer) and 2 (storyboard writer) built |
 
 ---
 
@@ -414,6 +414,11 @@ Step 1 notes: each scene holds every element for its own reading floor (as the c
 scene's lines; "Fair question" cannot be rebuilt exactly, because a storyboard must show the product, so the catalog has
 a "doubts" storyboard instead; "call-you-couldnt-take" rebuilt comes out at 25.2 s (26.6 s by hand) and
 "first-thing-callers-hear" at 19.8 s (22 s).
+
+Step 2 built the same day: with STORYBOARDS_ENABLED=1, a reel idea no template fits is written as a storyboard by one
+Sonnet call and goes through the same gate (code checks, then the Opus review), render, QA and hand-off; a rejected one
+is rewritten as a storyboard from the founder's feedback. Off by default. Next: step 3, the editor agent's look-and-revise
+loop, after a few storyboard pieces have been judged.
 
 ### Why
 Eleven templates (eight reels, three images as of 2026-12-15) cover the ideas research has found so far, but a fixed

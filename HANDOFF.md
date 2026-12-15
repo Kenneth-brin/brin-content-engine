@@ -342,7 +342,16 @@ migration (the first migration installs its schema at the pinned version).
     sound), the storyboard rules (opener first, end card last, a product-proof scene, 3 to 6 scenes, 15 to 30 s) and
     compose(), which writes an ordinary Template for the one piece. engine/content/storyboards.py has two rebuilds
     (call-you-couldnt-take, first-thing-callers-hear) and a catalog using every component; render-test renders them
-    all. Nothing uses components for posts yet (step 2: the storyboard writer).
+    all.
+  - The storyboard writer (Topic 9, step 2; branch storyboard-writer, on top of components-composer): with
+    STORYBOARDS_ENABLED=1 (needs CONTENT_ENABLED=1), a reel idea that no template fits is not left unmade: one Sonnet
+    call (engine/content/storyboard_writer.py, step content.storyboard) writes a storyboard from the component catalog
+    and the captions; storyboard_problems() and the caption checks run, then the same Opus review as templates; up to
+    3 rounds. A passed piece has template "storyboard", its scenes and draft captions in Piece.script, its slot values
+    in Piece.variables; the render step composes it again from the scenes inside the work folder (the same page the
+    gate checked). A rejected storyboard is written again as a storyboard with the founder's feedback. The email to
+    marketing and the feedback reader take the shown text from components.shown_of(). Its links carry
+    utm_content=storyboard-<piece>.
   - Local note: in a folder whose path has spaces, the render tests fail (the fake CLI's path is split at spaces); run
     them from a substituted drive (subst R: "<repo>"). Three idea-bank tests fail on main as well, unrelated.
 - Commands: python -m engine research-now [--again], research-report --days 7,

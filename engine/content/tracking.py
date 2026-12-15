@@ -38,9 +38,8 @@ from ..models import (
 from ..schedule import today as central_today
 from ..services import Services
 from .flow import _aware, _passing, tell_left_for_marketing
+from .components import shown_of
 from .handoff import GONE, UNSURE, Drive, GoogleDrive, drive_link, place
-from .script import shown_in_order
-from .templates import TEMPLATES
 
 log = logging.getLogger(__name__)
 
@@ -236,9 +235,7 @@ def _read_feedback(services: Services, drive: Drive, client, piece_id: int, now:
             session.refresh(piece)
             return held == 1
 
-        template = TEMPLATES.get(piece.template or "")
-        variables = json.loads(piece.variables or "{}")
-        shown = shown_in_order(variables, template) if template else list(variables.values())
+        shown = shown_of(piece.template, json.loads(piece.variables or "{}"), piece.script)
         try:
             verdict = Claude(services, client).structured(
                 step="content.feedback", model=OPUS, system=READ_SYSTEM,

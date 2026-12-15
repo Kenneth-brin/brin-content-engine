@@ -42,8 +42,8 @@ from ..schedule import today as central_today
 from ..services import Services
 from . import captions as cap
 from .flow import MAX_WAIT, _aware, _failed, age, tell_left_for_marketing
+from .components import shown_of
 from .render import MAX_IMAGE_BYTES, MAX_SECONDS, MIN_SECONDS, sha256
-from .script import shown_in_order
 from .templates import TEMPLATES
 
 log = logging.getLogger(__name__)
@@ -571,9 +571,7 @@ def _sent(services: Services, session, piece: Piece, idea: Idea, settle, replace
 
 
 def _tell_marketing(services: Services, session, piece: Piece, idea: Idea) -> None:
-    template = TEMPLATES.get(piece.template or "")
-    variables = json.loads(piece.variables or "{}")
-    shown = shown_in_order(variables, template) if template else list(variables.values())
+    shown = shown_of(piece.template, json.loads(piece.variables or "{}"), piece.script)
     captions = json.loads(piece.captions)
     version = (f"A new version (version {piece.revision + 1}) of \"{idea.title}\", made from the founder's feedback, "
                if piece.revision else f"\"{idea.title}\" ")

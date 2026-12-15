@@ -54,6 +54,10 @@ The rest have safe defaults: `RUN_DAYS` (Monday to Friday), `RESEARCH_PAIN_POINT
    by email; the founder approves it in the poster as usual. Without the Google settings, pieces wait
    and are failed after 3 days with an email saying Drive is not set up.
 
+7. **Storyboards (optional, later).** Set `STORYBOARDS_ENABLED=1` once marketing has judged the component reels
+   (`python -m engine render-test` makes samples of every component). A reel idea no template fits is then made as a
+   storyboard instead of being left unmade; it goes to the founder like any other post. Unset to stop.
+
 ## 3. What to expect each day
 
 - 8:00 ideas email to marketing; 12:00 reminder (only if nothing is picked); 15:00 the cutoff choice.

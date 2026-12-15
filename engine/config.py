@@ -175,6 +175,9 @@ class Settings:
     public_base_url: str = "http://localhost:8000"
     # Reels and images from the picked idea (Phase 3). Off unless CONTENT_ENABLED=1.
     content_enabled: bool = False
+    # A reel idea no template fits is told as a storyboard of components (PLAN.md Topic 9, step 2) instead of being
+    # left unmade. Off unless STORYBOARDS_ENABLED=1 (needs CONTENT_ENABLED=1).
+    storyboards_enabled: bool = False
     # How to run the HyperFrames CLI (the image installs it as "hyperframes"), where renders go,
     # and how many Chrome processes one render may use.
     hyperframes_cmd: str = "hyperframes"
@@ -227,6 +230,7 @@ class Settings:
             ideas_enabled=env.get("IDEAS_ENABLED", "") == "1",
             public_base_url=(env.get("PUBLIC_BASE_URL") or "http://localhost:8000").rstrip("/"),
             content_enabled=env.get("CONTENT_ENABLED", "") == "1",
+            storyboards_enabled=env.get("STORYBOARDS_ENABLED", "") == "1",
             hyperframes_cmd=(env.get("HYPERFRAMES_CMD") or "hyperframes").strip(),
             renders_dir=Path(env.get("RENDERS_DIR") or "renders"),
             render_workers=_whole(env, "RENDER_WORKERS", 2, 8),
@@ -256,6 +260,8 @@ class Settings:
         # Pieces are made from the picked idea; IDEAS_ENABLED=1 already needs ANTHROPIC_API_KEY.
         if settings.run_jobs and settings.content_enabled and not settings.ideas_enabled:
             raise SettingsError("CONTENT_ENABLED=1 needs IDEAS_ENABLED=1: pieces are made from the picked idea")
+        if settings.storyboards_enabled and not settings.content_enabled:
+            raise SettingsError("STORYBOARDS_ENABLED=1 needs CONTENT_ENABLED=1: a storyboard is one way to make a piece")
         if settings.internal_api_token is not None and len(settings.internal_api_token) < 32:
             raise SettingsError("INTERNAL_API_TOKEN must be at least 32 characters (start.sh makes one)")
         if mail_backend == "resend" and not settings.resend_api_key:

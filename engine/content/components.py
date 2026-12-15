@@ -299,6 +299,8 @@ CATALOG: tuple[Component, ...] = (
 
 BY_COMPONENT: dict[str, Component] = {c.id: c for c in CATALOG}
 PROOF = tuple(c.id for c in CATALOG if c.kind == "proof")
+OPENERS = tuple(c.id for c in CATALOG if c.kind == "opener")
+STORYBOARD = "storyboard"  # Piece.template of a reel composed from components; the scenes are in Piece.script
 
 
 # ---------------------------------------------------------------- the storyboard
@@ -400,7 +402,7 @@ def storyboard_problems(scenes: list[Scene]) -> list[str]:
     if not MIN_SCENES <= len(scenes) <= MAX_SCENES:
         problems.append(f"A storyboard has {MIN_SCENES} to {MAX_SCENES} scenes (this one has {len(scenes)}).")
     if kinds and kinds[0] != "opener":
-        problems.append("The first scene must open the reel: hook, busy-desk or doubt-answer.")
+        problems.append(f"The first scene must open the reel: {', '.join(OPENERS)}.")
     if not kinds or kinds[-1] != "end" or kinds.count("end") != 1:
         problems.append("The end card comes once, as the last scene.")
     if not any(s.component in PROOF for s in scenes):
@@ -414,6 +416,48 @@ def storyboard_problems(scenes: list[Scene]) -> list[str]:
             problems.append(f"The reel would last {seconds:.1f} s; it must be {MIN_SECONDS} to {MAX_SECONDS} s. "
                             + ("Use fewer or shorter scenes." if seconds > MAX_SECONDS else "Add a scene."))
     return problems
+
+
+def scenes_to_json(scenes: list[Scene]) -> list[dict]:
+    return [{"component": s.component, "slots": dict(s.slots)} for s in scenes]
+
+
+def scenes_from_json(data: list[dict]) -> list[Scene]:
+    return [Scene(str(d.get("component", "")), {str(k): str(v) for k, v in (d.get("slots") or {}).items()})
+            for d in data or []]
+
+
+def layout(scenes: list[Scene]) -> tuple[dict[str, str], list[str], float]:
+    """Without writing anything: every slot's value (prefixed per scene), the texts the viewer reads in order, and the
+    length in seconds. The storyboard must already have passed storyboard_problems()."""
+    values, shown = {}, []
+    for n, scene in enumerate(scenes, start=1):
+        component = BY_COMPONENT[scene.component]
+        scene_values = resolve(component, scene.slots)
+        for s in component.slots:
+            value = scene_values.get(s.id, "")
+            values[f"s{n}_{s.id}"] = value
+            if not s.hidden and value.strip():
+                shown.append(value)
+    schedule = timing(scenes)
+    return values, shown, (schedule[-1][0] + schedule[-1][1]) / FPS
+
+
+def shown_of(template_id: str | None, variables: dict[str, str], script: str | None) -> list[str]:
+    """The texts a piece shows, in order, for the email to marketing and the feedback reader: a template's in its slot
+    order, a storyboard's scene by scene (hidden choices left out)."""
+    from .script import shown_in_order
+    from .templates import TEMPLATES
+
+    template = TEMPLATES.get(template_id or "")
+    if template is not None:
+        return shown_in_order(variables, template)
+    if template_id == STORYBOARD and script:
+        try:
+            return layout(scenes_from_json(json.loads(script).get("storyboard")))[1]
+        except (KeyError, ValueError, TypeError, AttributeError):
+            pass
+    return [v for v in variables.values() if str(v).strip()]
 
 
 def timing(scenes: list[Scene]) -> list[tuple[int, int, int]]:

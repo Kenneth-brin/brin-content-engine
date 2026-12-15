@@ -46,8 +46,11 @@ from ..models import (
 )
 from ..schedule import today as central_today
 from ..services import Services
+from .components import STORYBOARD, compose, scenes_from_json
 from .render import HyperframesRenderer, RenderError
 from .script import ReelScript, links_for, write_script
+from .storyboard_writer import links_for as storyboard_links
+from .storyboard_writer import write_storyboard
 from .templates import IMAGE_TEMPLATES, REEL_TEMPLATES, TEMPLATES
 
 log = logging.getLogger(__name__)
@@ -112,27 +115,37 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
             return None
         piece = session.get(Piece, piece_id)
         idea = session.get(Idea, piece.idea_id)
+        storyboard_again = bool(piece.revision) and piece.template == STORYBOARD  # a new version keeps its form
         choices = list({"reel": REEL_TEMPLATES, "image": IMAGE_TEMPLATES}.get(idea.format) or [])
         if piece.revision and piece.template in TEMPLATES:  # a new version keeps the template the founder saw
             choices = [TEMPLATES[piece.template]]
-        if not choices:
+        if not choices and not storyboard_again:
             reason = f"There is no {idea.format} template yet."
             _no_template(services, session, piece, idea, reason)
             return f"Piece {piece.id}: {reason}"
-        piece.template = choices[0].id if len(choices) == 1 else None  # with several, the writer chooses
-        session.commit()
+        if not storyboard_again:
+            piece.template = choices[0].id if len(choices) == 1 else None  # with several, the writer chooses
+            session.commit()
 
         def alive() -> None:  # before each paid call, so a long run is not taken for a stuck one
             with services.sessions() as s:
                 s.execute(update(Piece).where(Piece.id == piece_id, Piece.status == SCRIPTING).values(updated_at=utcnow()))
                 s.commit()
 
+        outcome, story = None, None
         try:
             kb = load_knowledge_base(services.settings.knowledge_base_path)
-            rejected = ReelScript.from_answer(json.loads(piece.script)) if piece.revision and piece.script else None
-            outcome = write_script(Claude(services, client), kb, idea, choices,
-                                   lambda chosen: links_for(piece.run_date, idea.stream, chosen, piece.id), alive,
-                                   feedback=piece.feedback if piece.revision else None, rejected=rejected)
+            claude = Claude(services, client)
+            if not storyboard_again:
+                rejected = ReelScript.from_answer(json.loads(piece.script)) if piece.revision and piece.script else None
+                outcome = write_script(claude, kb, idea, choices,
+                                       lambda chosen: links_for(piece.run_date, idea.stream, chosen, piece.id), alive,
+                                       feedback=piece.feedback if piece.revision else None, rejected=rejected)
+            if storyboard_again or (outcome.status == "no_fit" and not piece.revision and idea.format == "reel"
+                                    and services.settings.storyboards_enabled):
+                story = write_storyboard(claude, kb, idea, storyboard_links(piece.run_date, idea.stream, piece.id), alive,
+                                         feedback=piece.feedback if storyboard_again else None,
+                                         rejected=json.loads(piece.script) if storyboard_again and piece.script else None)
         except SpendCapReached:
             _back_to_waiting(session, piece, "Waiting: the monthly spend cap is reached.", count_attempt=False)
             raise
@@ -145,6 +158,8 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
             _failed(services, session, piece, idea, "Something broke in the engine while writing the script.",
                     f"{type(exc).__name__}: {exc}")
             return f"Piece {piece.id} failed: {exc}"
+        if story is not None:
+            return _settle_storyboard(services, session, piece, idea, outcome, story)
         values = {"gate_notes": "\n".join(outcome.notes), "updated_at": utcnow()}
         if outcome.template is not None:
             values["template"] = outcome.template.id
@@ -171,6 +186,35 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
             return f"Piece {piece.id}: does not fit {names}."
         _failed(services, session, piece, idea, outcome.reason)
         return f"Piece {piece.id}: {outcome.reason}"
+
+
+def _settle_storyboard(services: Services, session, piece: Piece, idea: Idea, outcome, story) -> str:
+    """Write what the storyboard writer made (PLAN.md Topic 9): passed -> scripted, as a storyboard; no fit -> no_template
+    (saying why neither a template nor the components could tell it); failed -> failed."""
+    notes = (outcome.notes if outcome is not None else []) + story.notes
+    values = {"gate_notes": "\n".join(notes), "updated_at": utcnow()}
+    if story.scenes:
+        values["script"] = json.dumps(story.script, ensure_ascii=False)
+    if story.status == "passed":
+        values.update(template=STORYBOARD, status=SCRIPTED, detail=None,
+                      variables=json.dumps(story.values, ensure_ascii=False),
+                      captions=json.dumps(story.final, ensure_ascii=False))
+    written = session.execute(  # only if nobody failed it meanwhile as stuck
+        update(Piece).where(Piece.id == piece.id, Piece.status == SCRIPTING).values(**values)
+    ).rowcount
+    session.commit()
+    session.refresh(piece)
+    if written != 1:
+        log.warning("Piece %s finished after it was failed as stuck; left failed", piece.id)
+        return f"Piece {piece.id} finished too late: it had already been reported as failed."
+    if story.status == "passed":
+        return f"Piece {piece.id}: storyboard for \"{idea.title}\" passed the compliance gate."
+    if story.status == "no_fit":
+        before = f"No template fits it ({outcome.reason}). " if outcome is not None else ""
+        _no_template(services, session, piece, idea, f"{before}Nor do the components: {story.reason}")
+        return f"Piece {piece.id}: fits neither a template nor the components."
+    _failed(services, session, piece, idea, story.reason)
+    return f"Piece {piece.id}: {story.reason}"
 
 
 def _passing(exc: Exception) -> bool:
@@ -372,11 +416,14 @@ def _render(services: Services, renderer, piece_id: int, now: datetime | None) -
             return f"Piece {piece_id}: {reason}"
 
         template = TEMPLATES.get(piece.template or "")
-        if template is None:
+        if template is None and piece.template != STORYBOARD:
             return fail("Its video template is no longer in the engine.", f"Template {piece.template!r} is unknown.")
         try:
             with tempfile.TemporaryDirectory(prefix=f"piece-{piece_id}-", ignore_cleanup_errors=True) as work:
-                result = renderer(template, json.loads(piece.variables), out, Path(work))
+                if piece.template == STORYBOARD:  # composed again from its scenes: the same page the gate checked
+                    scenes = scenes_from_json(json.loads(piece.script).get("storyboard"))
+                    template = compose(scenes, Path(work) / "composed", piece_id=f"piece-{piece_id}").template
+                result = renderer(template, json.loads(piece.variables), out, Path(work) / "render")
         except RenderError as exc:
             out.unlink(missing_ok=True)  # a crash can leave half a file
             if attempt >= MAX_RENDER_ATTEMPTS:
