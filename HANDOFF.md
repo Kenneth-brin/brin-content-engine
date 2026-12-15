@@ -303,6 +303,14 @@ migration (the first migration installs its schema at the pinned version).
     list and as the owner's Calls rows (made-up name, what they asked, the product's outcome label: one of
     templates.OUTCOMES). Each call's time and weekday are hidden choices that set the 24-hour stamps in both panels; any
     slot named *_time is now held to the "9:12 PM" form. Sample: renders/monday-morning-v1.jpg (not in git).
+  - Reel template "Held for your approval" (reels/held-for-approval, /brag --full): the caller asks for a time (an
+    ungated field: Template.ungated, it may trip no refusal), the demo line offers three times in the product's own
+    shape (lines.OFFER_SHAPE, from scheduling.py) and holds the first (SAID "held"), then the Calendar request card
+    (SAID "held_note") and Approve (SAID "approved"). Template.composed builds the offer, the caller's reply, the card
+    title and "Asked for:" from hidden choices: half-hour times that fit every open demo day, Monday to Saturday, the
+    demo's services, a "19 December" date that must be a real day for the weekday (any year in the next ten). The times
+    must be distinct and in order. No text step: texting is off by default. 27.6 s. Sample:
+    renders/held-for-approval-v1.mp4 (not in git).
   - Local note: in a folder whose path has spaces, the render tests fail (the fake CLI's path is split at spaces); run
     them from a substituted drive (subst R: "<repo>"). Three idea-bank tests fail on main as well, unrelated.
 - Commands: python -m engine research-now [--again], research-report --days 7,

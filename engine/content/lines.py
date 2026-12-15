@@ -124,7 +124,22 @@ SAID: tuple[Said, ...] = (
         source="demo_brain.py HELD_LINE",
         when="The demo line, once the caller picks one of the times it offered. It never says booked or confirmed.",
     ),
+    Said(
+        id="held_note",
+        text="They chose this time from what your line offered, and it is held for them until you decide.",
+        source="../../Frontend/templates/portal/calendar.html request",
+        when="The Calendar page, on a request whose time the caller chose from the times the line offered.",
+    ),
+    Said(
+        id="approved",
+        text="Approved and on your calendar.",
+        source="routes/calendar_page.py approve",
+        when="The Calendar page, once the owner approves a request (followed by what happened about a text).",
+    ),
 )
+
+# The shape the demo line offers free times in (scheduling.py asked_details), and the Calendar page's own labels.
+OFFER_SHAPE = "I have {t1}, {t2} or {t3} on {offer_day} {offer_date}. Which would you like?"
 
 SAID_BY_ID: dict[str, Said] = {said.id: said for said in SAID}
 

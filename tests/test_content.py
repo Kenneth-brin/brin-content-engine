@@ -145,8 +145,12 @@ def test_every_line_is_the_products_own_words(line):
 @pytest.mark.parametrize("said", SAID, ids=[s.id for s in SAID])
 def test_every_fixed_sentence_is_the_products_own_words(said):
     file, name = said.source.split()
+    if not file.endswith(".py"):  # a page: the words as the page has them
+        assert said.text in (PRODUCT / file).read_text(encoding="utf-8"), f"{said.id}: not word for word in {file}"
+        return
     found = _named(file, name) or _strings(ast.parse((PRODUCT / file).read_text(encoding="utf-8")))  # a constant, or
-    assert said.text in found, f"{said.id}: not word for word in {file} ({name})"  # a string inside a function
+    assert any(s == said.text or s.startswith(said.text + " ") for s in found), \
+        f"{said.id}: not word for word in {file} ({name})"  # a string inside a function, or its opening sentence
 
 
 @needs_product
@@ -742,6 +746,43 @@ def test_monday_morning_takes_only_the_products_outcomes_and_real_times():
     assert any("(r1_outcome) must be one of" in p for p in script_problems(ReelScript.from_answer(fc.monday_script(calls=calls)), T))
     calls[0] = ("evening", "Fri", "Alicia M.", "Do you have Saturday openings?", "Appointment requested")
     assert any('r1_time must look like "9:12 PM"' in p for p in script_problems(ReelScript.from_answer(fc.monday_script(calls=calls)), T))
+
+
+# ---------------------------------------------------------------- "Held for your approval" (reels/held-for-approval)
+
+
+def test_held_for_approval_builds_the_offer_in_the_products_own_shape():
+    from engine.content.lines import SAID_BY_ID
+    from engine.content.script import shown_in_order, write_schema
+    from engine.content.templates import HELD_FOR_APPROVAL as T
+
+    assert T.fields == ["hook", "ask", "t1", "t2", "t3", "offer_day", "offer_date", "beat", "caller_name", "service"]
+    assert {"offer", "reply", "held"}.isdisjoint(write_schema([T])["properties"])  # code writes those
+    script = ReelScript.from_answer(fc.held_script())
+    assert script_problems(script, T) == []
+    v = script.variables(T)
+    assert v["offer"] == "I have 10:30 AM, 11:00 AM or 11:30 AM on Saturday 19 December. Which would you like?"
+    assert (v["reply"], v["card_title"], v["asked"]) == (
+        "10:30 AM works for me.", "Dana · HydraFacial", "Asked for: Saturday 19 December at 10:30 AM")
+    assert (v["held"], v["approved"]) == (SAID_BY_ID["held"].text, SAID_BY_ID["approved"].text)
+    shown = shown_in_order(v, T)
+    assert "Dana" not in shown and "Saturday" not in shown and v["offer"] in shown  # inputs steer; sentences show
+
+
+def test_held_for_approval_holds_the_times_days_and_request_to_the_rules():
+    from engine.content.templates import HELD_FOR_APPROVAL as T
+
+    def problems(**changes):
+        return script_problems(ReelScript.from_answer(fc.held_script(**changes)), T)
+
+    assert any("must be different and in order" in p for p in problems(times=("11:00 AM", "10:30 AM", "11:30 AM")))
+    assert any("(t3) must be one of" in p for p in problems(times=("10:30 AM", "11:00 AM", "5:30 PM")))
+    assert any("(offer_day) must be one of" in p for p in problems(offer_day="Sunday"))  # the demo practice is closed
+    assert any("is not a real day" in p for p in problems(offer_date="31 November"))
+    assert any('offer_date must look like "19 December"' in p for p in problems(offer_date="Dec 19"))
+    assert any("ask trips the product's clinical refusal" in p
+               for p in problems(ask="Can I come in Saturday? Is it safe while pregnant?"))
+    assert any("(service) must be one of" in p for p in problems(service="Tattoo removal"))
 
 
 def KB_FOR_PROMPTS():  # noqa: N802

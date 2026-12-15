@@ -25,7 +25,7 @@ from ..knowledge import KnowledgeBase
 from ..llm import OPUS, Claude
 from ..models import Idea
 from . import captions as cap
-from .lines import BY_ID, LINES, TRIGGERS, question_problem
+from .lines import BY_ID, LINES, TRIGGERS, gate_of, question_problem
 from .templates import Template
 
 MAX_ROUNDS = 3
@@ -93,6 +93,11 @@ class ReelScript:
             values[f"outcome{n}"] = line.outcome if line else ""
         if template is not None:
             values.update(dict(template.fixed))  # the product's own words, whatever the script says
+            for slot, shape in template.composed:  # the product's sentence shapes, filled from the other slots
+                try:
+                    values[slot] = shape.format(**values)
+                except (KeyError, IndexError):
+                    values[slot] = ""
             values = {k: v for k, v in values.items() if k in template.slots}
         return values
 
@@ -125,6 +130,16 @@ def script_problems(script: ReelScript, template: Template) -> list[str]:
     for slot_id in template.slots:  # a template's own times (r1_time, ...) are held to the same form
         if slot_id.endswith("_time") and not _TIME.match(variables.get(slot_id, "")):
             problems.append(f'{slot_id} must look like "9:12 PM" (it is "{variables.get(slot_id, "")}").')
+        if slot_id.endswith("_date") and (problem := _date_problem(slot_id, variables, template)):
+            problems.append(problem)
+    offered = [variables.get(f"t{n}", "") for n in range(1, 10) if f"t{n}" in template.slots]  # times the line offers
+    minutes = [_minutes(t) for t in offered]
+    if len(offered) > 1 and None not in minutes and minutes != sorted(set(minutes)):
+        problems.append(f"The times offered must be different and in order, earliest first (they are {', '.join(offered)}).")
+    for slot_id in template.ungated:
+        if gate := gate_of(variables.get(slot_id, "")):
+            problems.append(f"{slot_id} trips the product's {gate} refusal, so the line would refuse it: reword it "
+                            f"({variables.get(slot_id, '')!r}).")
     for slot_id, slot in template.slots.items():
         value = variables.get(slot_id, "")
         if not value.strip() and not slot_id.startswith("tag"):
@@ -137,6 +152,44 @@ def script_problems(script: ReelScript, template: Template) -> list[str]:
             problems.append(f"{slot.label} ({slot_id}): {v.message} (in: {v.excerpt})")
     problems += cap.draft_problems(script.captions)
     return problems
+
+
+_DATE = re.compile(r"^([1-9]|[12]\d|3[01]) (January|February|March|April|May|June|July|August|September|October|"
+                   r"November|December)$")
+_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+           "November", "December")
+_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def _minutes(said: str) -> int | None:
+    """Minutes after midnight of a time written like "9:12 PM", or None."""
+    if not _TIME.match(said):
+        return None
+    clock, half = said.split()
+    hour, minute = (int(part) for part in clock.split(":"))
+    return (hour % 12 + (12 if half == "PM" else 0)) * 60 + minute
+
+
+def _date_problem(slot_id: str, variables: dict[str, str], template: Template) -> str | None:
+    """A date is written as the product writes one ("19 December"); beside a weekday slot (offer_day for
+    offer_date) the two must name a real day. Any year in the next ten counts, so a template's own default text
+    never goes stale; the writer is asked for a date in the coming weeks."""
+    value = variables.get(slot_id, "")
+    match = _DATE.match(value)
+    if match is None:
+        return f'{slot_id} must look like "19 December" (it is "{value}").'
+    weekday_slot = slot_id.removesuffix("_date") + "_day"
+    if weekday_slot not in template.slots:
+        return None
+    weekday = variables.get(weekday_slot, "")
+    day, month = int(match.group(1)), _MONTHS.index(match.group(2)) + 1
+    for year in range(date.today().year, date.today().year + 11):
+        try:
+            if _WEEKDAYS[date(year, month, day).weekday()] == weekday:
+                return None
+        except ValueError:
+            continue
+    return f"{weekday} {value} is not a real day: change the weekday or the date."
 
 
 def finished_captions(script: ReelScript, links: dict[str, str]) -> dict[str, str]:
@@ -188,9 +241,11 @@ How to work:
 
 
 def _slot_line(template: Template, slot) -> str:
-    fixed = dict(template.fixed)
+    fixed, composed = dict(template.fixed), dict(template.composed)
     if slot.id in fixed:
         return f"- {slot.id}: {slot.label}, filled by code with the product's own words: \"{fixed[slot.id]}\""
+    if slot.id in composed:
+        return f"- {slot.id}: {slot.label}, built by code as \"{composed[slot.id]}\" from the slots named in braces"
     line = f"- {slot.id}: {slot.label}, at most {slot.max_length} characters"
     if options := template.options(slot.id):
         line += f"; exactly one of: {', '.join(options)}"
@@ -201,11 +256,13 @@ def _slot_line(template: Template, slot) -> str:
 
 def _template_block(template: Template) -> str:
     limits = "\n".join(_slot_line(template, s) for s in template.slots.values())
-    by_code = ["the link", *(["the product's own words"] if template.fixed else [])]
+    by_code = ["the link", *(["the product's own words"] if template.fixed else []),
+               *(["the sentences it builds"] if template.composed else [])]
+    by_code_slots = set(dict(template.fixed)) | set(dict(template.composed)) | {"url"}
     if template.scenes == 0:
         writes = ("It has no calls: leave scenes empty. You write "
-                  + ", ".join(s for s in template.slots if s != "url" and s not in dict(template.fixed))
-                  + f"; code fills {' and '.join(by_code)}.")
+                  + ", ".join(s for s in template.slots if s not in by_code_slots)
+                  + f"; code fills {', '.join(by_code)}.")
     else:
         own = "".join(f", {f}" for f in template.fields)
         rules = "rules" if any(f"rule{n}" in template.slots for n in range(1, template.scenes + 1)) else \

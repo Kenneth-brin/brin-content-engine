@@ -355,6 +355,33 @@ def monday_script(headline="Same three calls. Two Monday mornings.", calls=WEEKE
             "pain": "", "detail": "", "fix": "", "headline": headline, **fields, "cta": cta, "captions": captions}
 
 
+def held_script(hook="Callers pick a time. You approve it.", ask="Do you have anything Saturday morning?",
+                times=("10:30 AM", "11:00 AM", "11:30 AM"), offer_day="Saturday", offer_date="19 December",
+                beat="Held, not booked.", caller_name="Dana", service="HydraFacial",
+                closing="Nothing is booked until you approve it.", cta="Hear it answer before you decide.",
+                **caption_overrides):
+    """A "Held for your approval" script that passes every check: each caption tells the call, the request and the
+    approval, repeating every text shown (the sentences code builds and the product's own words included)."""
+    from engine.content.lines import OFFER_SHAPE, SAID_BY_ID
+
+    t1, t2, t3 = times
+    offer = OFFER_SHAPE.format(t1=t1, t2=t2, t3=t3, offer_day=offer_day, offer_date=offer_date)
+    told = (f'{hook} The caller asks, "{ask}" The line answers, "{offer}" The caller says, "{t1} works for me." '
+            f'The line says, "{SAID_BY_ID["held"].text}" {beat} On the Calendar page: {caller_name} · {service}. '
+            f"Asked for: {offer_day} {offer_date} at {t1}. {SAID_BY_ID['held_note'].text} The owner presses Approve: "
+            f"{SAID_BY_ID['approved'].text} {closing} {cta}")
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "held-for-approval", "fits": True, "why_not": "", "time": "", "scenes": [], "closing": closing,
+            "pain": "", "detail": "", "fix": "", "hook": hook, "ask": ask, "t1": t1, "t2": t2, "t3": t3,
+            "offer_day": offer_day, "offer_date": offer_date, "beat": beat, "caller_name": caller_name,
+            "service": service, "cta": cta, "captions": captions}
+
+
 def answer(value: dict):
     return message([text(json.dumps(value))], model="claude-opus-5-5")
 

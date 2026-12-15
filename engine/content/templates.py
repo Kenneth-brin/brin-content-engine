@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-from .lines import SAID_BY_ID
+from .lines import OFFER_SHAPE, SAID_BY_ID
 
 REELS_DIR = Path(__file__).resolve().parents[2] / "reels"
 IMAGES_DIR = Path(__file__).resolve().parents[2] / "images"
@@ -61,6 +61,10 @@ class Template:
     hidden: tuple[str, ...] = ()
     # The product lines (lines.LINES ids) its calls may use; empty: any.
     lines: tuple[str, ...] = ()
+    # A slot code builds from the product's own sentence shape and other slots: (slot, "I have {t1} or {t2}...").
+    composed: tuple[tuple[str, str], ...] = ()
+    # The template's own fields that must trip none of the product's refusal gates (a caller asking for a time).
+    ungated: tuple[str, ...] = ()
 
     @property
     def extension(self) -> str:
@@ -78,7 +82,7 @@ class Template:
     def fields(self) -> list[str]:
         """The template's own slots the writer fills directly: everything but the calls, the time, closing and call
         to action, the link and the product's fixed words (the pain-point card's pain, detail and fix, for one)."""
-        skip = self.call_slots | set(CORE_SLOTS) | set(CODE_SLOTS) | set(dict(self.fixed))
+        skip = self.call_slots | set(CORE_SLOTS) | set(CODE_SLOTS) | set(dict(self.fixed)) | set(dict(self.composed))
         return [slot for slot in self.slots if slot not in skip]
 
     def options(self, slot: str) -> tuple[str, ...]:
@@ -308,8 +312,50 @@ MONDAY_MORNING = Template(
     }),
 )
 
+# Half-hour starts that are free-able on every open day of the demo practice (Saturday 10 AM to 4 PM is the shortest)
+# with its 60-minute default appointment (appointments.py DEFAULT_LENGTH).
+OFFER_TIMES = ("10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM", "12:00 PM", "12:30 PM", "1:00 PM", "1:30 PM",
+               "2:00 PM", "2:30 PM", "3:00 PM")
+OPEN_DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")  # the demo practice: Sunday closed
+# The demo practice's services (seed.py seed_demo_tenant), as the Calendar page names them.
+SERVICES = ("Consultation", "Botox and neurotoxins", "Dermal filler", "HydraFacial", "Laser hair removal",
+            "Microneedling with PRP", "Skin tightening")
+
+HELD_FOR_APPROVAL = Template(
+    id="held-for-approval",
+    format="reel",
+    folder=REELS_DIR / "held-for-approval",
+    scenes=0,
+    description=(
+        "\"Held for your approval\": 28 seconds, no voiceover, watched muted. The hook in big type. Then the product's "
+        "demo line: the caller asks for a time (ask: in a caller's own words, about booking, never anything clinical "
+        "or about a discount); the line offers three free times on one day, in the product's own sentence, which code "
+        "builds from t1, t2, t3 (in time order), offer_day and offer_date (a real date in the coming weeks that falls "
+        "on that weekday, like \"19 December\"); the caller takes the first; the line says the product's own sentence "
+        "that the time is held and sent to the team to confirm. A short line is written under the card (beat). Then "
+        "the owner's Calendar page shows the request (caller_name: a made-up first name; service: one of the practice's "
+        "services, the one the caller would want), the owner presses Approve, and the product says it is approved and "
+        "on the calendar. The closing line is written under it, then the end card. Never say it books or confirms by "
+        "itself, never mention a text to the caller. Best for an idea about booking, callers who want a time, "
+        "double-booking worries, or the owner staying in control of the schedule."
+    ),
+    choices=(("t1", OFFER_TIMES), ("t2", OFFER_TIMES), ("t3", OFFER_TIMES), ("offer_day", OPEN_DAYS),
+             ("service", SERVICES)),
+    composed=(("offer", OFFER_SHAPE), ("reply", "{t1} works for me."), ("card_title", "{caller_name} · {service}"),
+              ("asked", "Asked for: {offer_day} {offer_date} at {t1}")),
+    fixed=(("held", SAID_BY_ID["held"].text), ("held_note", SAID_BY_ID["held_note"].text),
+           ("approved", SAID_BY_ID["approved"].text)),
+    hidden=("t1", "t2", "t3", "offer_day", "offer_date", "caller_name", "service"),
+    ungated=("ask",),
+    accepted_warnings=frozenset({
+        ("timeline_track_too_dense", "*"),  # one file on purpose: the variables live in one place
+        ("nested_structure_needs_subcomposition", "*"),
+        ("outside_safe_zone", "span.live"),  # the card's header, caught mid-lift as it leaves the frame
+    }),
+)
+
 TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THREE_THINGS_CARD, PAIN_POINT_CARD,
                                                     FAIR_QUESTION, CALL_YOU_COULDNT_TAKE, FIRST_THING_CALLERS_HEAR,
-                                                    MONDAY_MORNING)}
+                                                    MONDAY_MORNING, HELD_FOR_APPROVAL)}
 REEL_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "reel"]
 IMAGE_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "image"]
