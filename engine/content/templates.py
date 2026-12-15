@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-from .lines import OFFER_SHAPE, SAID_BY_ID
+from .lines import ACCEPTED_SHAPE, OFFER_SHAPE, SAID_BY_ID
 
 REELS_DIR = Path(__file__).resolve().parents[2] / "reels"
 IMAGES_DIR = Path(__file__).resolve().parents[2] / "images"
@@ -407,9 +407,60 @@ COVERAGE_WEEK = Template(
     }),
 )
 
+# Not the product's words: the reel's own plain framing of what grounding.check does (a reply naming an unapproved
+# figure is cancelled and SAID "unverified_price" is said word for word instead).
+GUARD_LINE = "A figure you never approved is cut off. It says this instead:"
+
+PRICES_YOU_APPROVED = Template(
+    id="prices-you-approved",
+    format="reel",
+    folder=REELS_DIR / "prices-you-approved",
+    scenes=0,
+    description=(
+        "\"Only the prices you approved\": 26 seconds, no voiceover, watched muted, no caller questions. The hook in "
+        "big type (the writer's only field). Then, all in the product's own words, which code puts in: the setup "
+        "screen's list of approved answers with the demo practice's approved price answer, switched on; the product's "
+        "rule that the line may put an answer in its own words but never change a price or a time; a plain line that "
+        "a reply naming a figure nobody approved is cut off; and the fixed sentence the line says instead. Then the end "
+        "card. Never say the line reads answers word for word, never quote a price that is not on screen. Best for an "
+        "idea about wrong prices, made-up figures, price-shopping callers or answering services that guess."
+    ),
+    fixed=(("price_q", SAID_BY_ID["price_question"].text), ("price_a", SAID_BY_ID["price_answer"].text),
+           ("rule", SAID_BY_ID["answers_rule"].text), ("guard", GUARD_LINE),
+           ("unverified", SAID_BY_ID["unverified_price"].text)),
+    accepted_warnings=frozenset({
+        ("timeline_track_too_dense", "*"),  # one file on purpose: the variables live in one place
+        ("nested_structure_needs_subcomposition", "*"),
+    }),
+)
+
+SETUP_FROM_WEBSITE = Template(
+    id="setup-from-website",
+    format="reel",
+    folder=REELS_DIR / "setup-from-website",
+    scenes=0,
+    description=(
+        "\"Set up from your website\": 27 seconds, no voiceover, watched muted, no caller questions. The hook in big "
+        "type. Then the product's setup screen: the practice's website address typed in, \"Read it now\" pressed, and "
+        "the product's own progress lines. Then its review screen, in the product's own words, which code puts in: "
+        "nothing found is used until the owner accepts it; one answer found on the website (the demo practice's "
+        "HydraFacial price); Accept pressed, and the product says the answer is now used on calls. Then the closing "
+        "line (closing: only an approved fact, such as the product's own \"Setting it up takes about five "
+        "minutes.\") and the end card. Best for an idea about setup effort, getting started, or owners who think it "
+        "will take an afternoon of typing."
+    ),
+    fixed=(("intro", SAID_BY_ID["scan_intro"].text), ("price_q", SAID_BY_ID["price_question"].text),
+           ("price_a", SAID_BY_ID["price_answer"].text),
+           ("accepted", ACCEPTED_SHAPE.format(question=SAID_BY_ID["price_question"].text))),
+    accepted_warnings=frozenset({
+        ("timeline_track_too_dense", "*"),  # one file on purpose: the variables live in one place
+        ("nested_structure_needs_subcomposition", "*"),
+    }),
+)
+
 TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THREE_THINGS_CARD, PAIN_POINT_CARD,
                                                     FAIR_QUESTION, CALL_YOU_COULDNT_TAKE, FIRST_THING_CALLERS_HEAR,
                                                     MONDAY_MORNING, HELD_FOR_APPROVAL, QUESTIONS_NOBODY_ANSWERED,
-                                                    COVERAGE_WEEK)}
+                                                    COVERAGE_WEEK, PRICES_YOU_APPROVED, SETUP_FROM_WEBSITE)}
 REEL_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "reel"]
 IMAGE_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "image"]

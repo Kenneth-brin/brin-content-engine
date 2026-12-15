@@ -325,6 +325,16 @@ migration (the first migration installs its schema at the pinned version).
     coverage-week), each checked at its defaults and longest text and through the dry run. Next: marketing judges the
     samples in each folder's renders/; carousels (a poster change) would most help fair-question, monday-morning and
     questions-nobody-answered.
+  - Second round, two more reels (branch more-reels):
+    - "Only the prices you approved" (reels/prices-you-approved): the owner's approved price answer (shown as the
+      owner's, because the line paraphrases answers and only its figures are enforced), the setup screen's rule (SAID
+      answers_rule), and the fixed sentence the line says when a reply names an unapproved figure (SAID
+      unverified_price, from grounding.py). The framing line between them is the reel's own (templates.GUARD_LINE).
+      26 s; the writer writes only the hook.
+    - "Set up from your website" (reels/setup-from-website): the setup screen's website field, "Read it now" and the
+      product's progress lines, then the review screen's intro (SAID scan_intro), one found answer, Accept and the
+      product's "... is now used on calls." (lines.ACCEPTED_SHAPE, checked against onboarding.py), and the closing line
+      (the approved "Setting it up takes about five minutes."). 28 s.
   - Local note: in a folder whose path has spaces, the render tests fail (the fake CLI's path is split at spaces); run
     them from a substituted drive (subst R: "<repo>"). Three idea-bank tests fail on main as well, unrelated.
 - Commands: python -m engine research-now [--again], research-report --days 7,

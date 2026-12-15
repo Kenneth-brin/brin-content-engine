@@ -1,0 +1,164 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"hook","type":"string","label":"Hook","default":"It never makes up a price.","maxLength":48},
+    {"id":"price_q","type":"string","label":"An approved question (the demo practice&apos;s)","default":"How much is a HydraFacial?","maxLength":40},
+    {"id":"price_a","type":"string","label":"Its approved answer (the demo practice&apos;s)","default":"A HydraFacial is one hundred and ninety five dollars for the signature treatment and two hundred and fifty for the deluxe.","maxLength":130},
+    {"id":"rule","type":"string","label":"The rule (the product&apos;s words)","default":"It may put an answer in its own words, and it is never allowed to change a price or a time in it.","maxLength":110},
+    {"id":"guard","type":"string","label":"Framing line","default":"A figure you never approved is cut off. It says this instead:","maxLength":70},
+    {"id":"unverified","type":"string","label":"What the line says instead (the product&apos;s words)","default":"I do not want to give you the wrong figure, so I would rather not quote that. Let me take your details and someone from the team will confirm the price with you directly.","maxLength":180},
+    {"id":"cta","type":"string","label":"Call to action","default":"Hear it answer before you decide.","maxLength":40},
+    {"id":"url","type":"string","label":"Link","default":"brinfrontdesk.com/demo","maxLength":32}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <!-- GSAP 3.15.0, local so a render never depends on a CDN (the copy HyperFrames 0.10.22 bundles). -->
+    <script src="assets/vendor/gsap-3.15.0.min.js"></script>
+    <style>
+      /* The brand's own faces (OFL, from brin-social-poster/poster/static/fonts). */
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; }
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-wght.ttf") format("truetype"); font-weight: 100 900; }
+
+      /* BRAG-PLAN.md: the three-things reel's look. Safe area: y 288 to 1248, x 120 to 888, and x up to 780 below y 840. */
+      :root {
+        --ground: #faf7f1;
+        --ink: #1e1810;
+        --ink-2: #4a4036;
+        --ink-3: #6b6257;
+        --line: #e6dfd3;
+        --card: #fffdf8;
+        --bubble: #f4efe6;
+        --accent: linear-gradient(135deg, #17ead9, #6078ea);
+        --link: #4356c9;
+        --good: #14702f;
+        --lockup-text: #177087;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--ground); font-family: "Geist", sans-serif; color: var(--ink); }
+      #root { position: relative; width: 100%; height: 100%; background: var(--ground); }
+
+      /* ------------------------------------------------------------- the hook */
+      #s1 { position: absolute; left: 120px; top: 300px; width: 768px; }
+      #hook { font-family: "Fraunces", serif; font-weight: 400; font-size: 96px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+
+      /* ------------------------------------------ the owner's approved answer */
+      #s2 { position: absolute; left: 120px; top: 300px; width: 768px; height: 940px; display: flex; flex-direction: column; gap: 26px; }
+      #lib-title { font-family: "Fraunces", serif; font-weight: 400; font-size: 56px; line-height: 1.1; letter-spacing: -0.02em; }
+      #row { display: flex; gap: 20px; align-items: flex-start; padding: 26px 30px; background: #ffffff; border: 2px solid var(--line); border-radius: 24px; box-shadow: 0 18px 40px -24px rgba(30, 24, 16, 0.2); }
+      .row-main { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+      #price-q { font-size: 36px; font-weight: 600; line-height: 1.2; }
+      #price-a { font-size: 30px; line-height: 1.36; color: var(--ink-2); }
+      .on { white-space: nowrap; font-size: 28px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--good); background: rgba(20, 112, 47, 0.1); border-radius: 999px; padding: 5px 18px; }
+      #rule-wrap { width: 660px; margin-top: 18px; }
+      #rule-bar { display: block; width: 140px; height: 10px; margin-bottom: 30px; border-radius: 5px; background: var(--accent); }
+      #rule { font-family: "Fraunces", serif; font-weight: 400; font-size: 60px; line-height: 1.06; letter-spacing: -0.025em; text-wrap: balance; }
+
+      /* ------------------------------------------------------- the cut-off */
+      #s3 { position: absolute; left: 120px; top: 300px; width: 768px; height: 940px; }
+      #guard { width: 768px; font-family: "Fraunces", serif; font-weight: 400; font-size: 60px; line-height: 1.06; letter-spacing: -0.025em; text-wrap: balance; }
+      #card { position: absolute; left: 0; top: 260px; width: 660px; padding: 26px 24px 28px; background: var(--card); border: 2px solid var(--line); border-radius: 44px; box-shadow: 0 28px 60px -24px rgba(30, 24, 16, 0.22); }
+      .card-top { display: flex; align-items: center; gap: 14px; padding: 0 12px 20px; margin-bottom: 20px; border-bottom: 2px solid var(--line); font-size: 28px; font-weight: 500; color: var(--ink-2); }
+      .card-top i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+      #turn { max-width: 94%; padding: 14px 22px 18px; background: var(--bubble); border: 2px solid var(--line); border-radius: 28px; border-bottom-left-radius: 10px; transform-origin: 0% 100%; }
+      #turn .who { display: block; margin-bottom: 6px; font-size: 20px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+      #unverified { font-size: 32px; line-height: 1.38; }
+
+      /* ------------------------------------------------------ the end card */
+      #end { position: absolute; inset: 0; background: var(--ground); }
+      #end-mark { position: absolute; left: 120px; top: 300px; width: 200px; transform-origin: 0% 50%; }
+      #end-name { position: absolute; left: 120px; top: 596px; font-family: "Fraunces", serif; font-size: 64px; line-height: 1.1; color: var(--lockup-text); }
+      #end-live { position: absolute; left: 120px; top: 716px; display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 500; color: var(--ink-2); }
+      #end-live i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+      #end-cta { position: absolute; left: 120px; top: 800px; width: 660px; font-family: "Fraunces", serif; font-weight: 400; font-size: 88px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+      #end-url { position: absolute; left: 120px; top: 1150px; font-size: 44px; font-weight: 500; color: var(--link); }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="26" data-width="1080" data-height="1920">
+      <!-- Scene 1: the hook, drawn at frame 0 -->
+      <div id="s1" class="clip" data-start="0" data-duration="2.933" data-track-index="2">
+        <h2 id="hook" data-var-text="hook">It never makes up a price.</h2>
+      </div>
+
+      <!-- Scene 2: the owner's approved answer, as the setup screen lists it, and the product's rule about it -->
+      <div id="s2" class="clip" data-start="2.7" data-duration="9.033" data-track-index="3" data-hold>
+        <h2 id="lib-title">Answers your line can give</h2>
+        <div id="row">
+          <span class="row-main">
+            <span id="price-q" data-var-text="price_q">How much is a HydraFacial?</span>
+            <span id="price-a" data-var-text="price_a">A HydraFacial is one hundred and ninety five dollars for the signature treatment and two hundred and fifty for the deluxe.</span>
+          </span>
+          <span class="on" data-layout-ignore>On</span>
+        </div>
+        <div id="rule-wrap"><i id="rule-bar"></i><p id="rule" data-var-text="rule">It may put an answer in its own words, and it is never allowed to change a price or a time in it.</p></div>
+      </div>
+
+      <!-- Scene 3: a reply naming a figure nobody approved is cut off, and the line says its fixed sentence -->
+      <div id="s3" class="clip" data-start="11.4" data-duration="11.467" data-track-index="2" data-hold>
+        <p id="guard" data-var-text="guard">A figure you never approved is cut off. It says this instead:</p>
+        <div id="card">
+          <div class="card-top"><i></i>Demo line</div>
+          <div id="turn"><span class="who" data-layout-ignore>Brin</span><p id="unverified" data-var-text="unverified">I do not want to give you the wrong figure, so I would rather not quote that. Let me take your details and someone from the team will confirm the price with you directly.</p></div>
+        </div>
+      </div>
+
+      <!-- Scene 4: the end card -->
+      <div id="end" class="clip" data-start="22.867" data-duration="3.133" data-track-index="1">
+        <img id="end-mark" src="assets/brand/lockup-frontdesk.png" alt="Brin" />
+        <div id="end-name">Front Desk</div>
+        <div id="end-live"><i></i><span>Demo line</span></div>
+        <h1 id="end-cta" data-var-text="cta">Hear it answer before you decide.</h1>
+        <div id="end-url" data-var-text="url">brinfrontdesk.com/demo</div>
+      </div>
+
+      <!-- Sound (BRAG-PLAN.md): the series' piano bed; brag's CC0 drops and key presses, few and soft. -->
+      <audio id="bgm" class="clip" src="assets/bgm/track.mp3" data-start="0" data-duration="26" data-track-index="5"
+             data-volume="0.7" data-fade-out="1.6"></audio>
+      <audio id="sfx-row" class="clip" src="assets/sfx/drop_002.ogg" data-start="3.367" data-duration="0.19" data-track-index="6" data-volume="0.55"></audio>
+      <audio id="sfx-rule" class="clip" src="assets/sfx/keypress-004.wav" data-start="4.533" data-duration="0.25" data-track-index="6" data-volume="0.5"></audio>
+      <audio id="sfx-card" class="clip" src="assets/sfx/drop_001.ogg" data-start="12.333" data-duration="0.11" data-track-index="6" data-volume="0.55"></audio>
+      <audio id="sfx-end" class="clip" src="assets/sfx/drop_001.ogg" data-start="22.867" data-duration="0.11" data-track-index="7" data-volume="0.55"></audio>
+    </div>
+
+    <script>
+      // BRAG-PLAN.md, in frames at 30 fps. Everything is a function of timeline time; landed things hold still.
+      const F = 1 / 30;
+      const tl = gsap.timeline({ paused: true });
+      const write = (sel, at) =>
+        tl.fromTo(sel, { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 14 * F, ease: "power2.inOut" }, at);
+      const unwrite = (sel, at) =>
+        tl.fromTo(sel, { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 100%)", duration: 10 * F, ease: "power2.in", immediateRender: false }, at);
+      const bar = (sel, at) =>
+        tl.fromTo(sel, { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 10 * F, ease: "power2.out" }, at);
+
+      // Scene 1 (f0 to f81)
+      unwrite("#s1 > *", 78 * F);
+
+      // Scene 2 (f81 to f342): the heading, the approved row, then the rule under its bar.
+      write("#lib-title", 95 * F);
+      write("#row", 101 * F);
+      bar("#rule-bar", 130 * F);
+      write("#rule", 136 * F);
+
+      // Scene 3 (f342 to f686): the framing line, then the card; the line's fixed sentence grows in and is held to be read.
+      unwrite("#s2 > *", 342 * F);
+      write("#guard", 358 * F);
+      tl.fromTo("#card", { scale: 0.96, opacity: 0 }, { scale: 1, opacity: 1, duration: 12 * F, ease: "power3.out" }, 370 * F);
+      tl.fromTo("#turn", { scale: 0.9, opacity: 0 }, { scale: 1, opacity: 1, duration: 8 * F, ease: "back.out(1.6)" }, 382 * F);
+
+      // Scene 4 (f686 to f780): the end card.
+      unwrite("#s3 > *", 676 * F);
+      tl.fromTo("#end-mark", { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 16 * F, ease: "power3.out" }, 686 * F);
+      write("#end-name", 692 * F);
+      write("#end-live", 696 * F);
+      write("#end-cta", 700 * F);
+      write("#end-url", 704 * F);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>
