@@ -105,7 +105,7 @@ def canned_answer(template: Template) -> dict:
     for n in range(1, template.scenes + 1):
         question = text[f"q{n}"]
         line = next(li for li in LINES if li.gate == gate_of(question))
-        scenes.append({"question": question, "line_id": line.id, "rule": text[f"rule{n}"]})
+        scenes.append({"question": question, "line_id": line.id, "rule": text.get(f"rule{n}", "")})  # a card may show none
     answer = {"template": template.id, "fits": True, "why_not": "", "time": text.get("time", "9:12 PM"),
               "scenes": scenes, "closing": text.get("closing", ""), "cta": text["cta"],
               **{k: text.get(k, "") for k in ("pain", "detail", "fix")}, **{k: text[k] for k in template.fields}}

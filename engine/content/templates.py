@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
+from .lines import SAID_BY_ID
+
 REELS_DIR = Path(__file__).resolve().parents[2] / "reels"
 IMAGES_DIR = Path(__file__).resolve().parents[2] / "images"
 
@@ -33,7 +35,8 @@ class Slot:
     default: str
 
 
-CALL_SLOTS = ("q", "a", "tag", "rule")  # per scene: the caller's question, the line's answer and tag, the rule
+# Per scene: the caller's question, the line's answer and tag, the rule, and how the Calls list labels the call.
+CALL_SLOTS = ("q", "a", "tag", "rule", "kind", "outcome")
 CORE_SLOTS = ("time", "closing", "cta")  # written by the writer in every template that shows them
 CODE_SLOTS = ("url",)  # always filled by code
 
@@ -56,6 +59,8 @@ class Template:
     fixed: tuple[tuple[str, str], ...] = ()
     # Slots that steer the composition (a photo, a layout) and are never shown as text.
     hidden: tuple[str, ...] = ()
+    # The product lines (lines.LINES ids) its calls may use; empty: any.
+    lines: tuple[str, ...] = ()
 
     @property
     def extension(self) -> str:
@@ -218,7 +223,36 @@ FAIR_QUESTION = Template(
     }),
 )
 
+CALL_YOU_COULDNT_TAKE = Template(
+    id="call-you-couldnt-take",
+    format="reel",
+    folder=REELS_DIR / "call-you-couldnt-take",
+    scenes=1,
+    description=(
+        "\"The call you couldn't take\": 25 seconds, no voiceover, watched muted. The hook is the moment: the time, and "
+        "the situation in big type (situation: why nobody at the practice can pick up, in plain words, such as the "
+        "desk checking out two clients, a provider mid-treatment, or the practice closed for the evening), with a call "
+        "ringing under it. Then the call lands on the product's demo line: the caller's question and the line's real "
+        "answer, on the product's own chat card, with a short line written under the card (beat). Then the owner's "
+        "Calls list, as the portal shows it: the call's time and weekday (day: the weekday that fits the situation), "
+        "the caller's name (caller_name: a made-up first name and last initial, never a real person), the kind of call "
+        "and its outcome, and the product's own recommended next step, which code puts in. Then the closing line and "
+        "an end card with the call to action and the link. Its one call uses only the clinical or the emergency line. "
+        "Best for an idea about calls missed while the desk is busy or the practice is closed."
+    ),
+    lines=("clinical", "emergency"),
+    choices=(("day", ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")),),
+    fixed=(("next", SAID_BY_ID["routed"].text),),
+    hidden=("day",),
+    accepted_warnings=frozenset({
+        ("timeline_track_too_dense", "*"),  # one file on purpose: the variables live in one place
+        ("nested_structure_needs_subcomposition", "*"),
+        ("outside_safe_zone", "span.live"),  # the card's header, caught mid-lift as it leaves the frame
+        ("outside_safe_zone", "#clock"),
+    }),
+)
+
 TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THREE_THINGS_CARD, PAIN_POINT_CARD,
-                                                    FAIR_QUESTION)}
+                                                    FAIR_QUESTION, CALL_YOU_COULDNT_TAKE)}
 REEL_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "reel"]
 IMAGE_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "image"]

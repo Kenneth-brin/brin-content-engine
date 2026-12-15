@@ -145,7 +145,15 @@ def test_every_line_is_the_products_own_words(line):
 @pytest.mark.parametrize("said", SAID, ids=[s.id for s in SAID])
 def test_every_fixed_sentence_is_the_products_own_words(said):
     file, name = said.source.split()
-    assert said.text in _named(file, name), f"{said.id}: {name} in {file} is not word for word"
+    found = _named(file, name) or _strings(ast.parse((PRODUCT / file).read_text(encoding="utf-8")))  # a constant, or
+    assert said.text in found, f"{said.id}: not word for word in {file} ({name})"  # a string inside a function
+
+
+@needs_product
+def test_every_lines_calls_list_labels_are_the_products_own():
+    labels = _named("models.py", "TICKET_KINDS", "OUTCOMES")
+    for line in LINES:
+        assert line.kind in labels and line.outcome in labels, line.id
 
 
 @needs_product
@@ -409,7 +417,7 @@ def test_an_idea_the_template_cannot_tell_is_not_forced_into_it(content_services
     process_picks(content_services, client=fake, now=NOW)
     p = piece(session)
     assert p.status == NO_TEMPLATE and "pricing pages" in p.detail and len(fake.calls) == 1
-    assert p.detail.startswith("It does not fit the reel templates (three-things, fair-question):")
+    assert p.detail.startswith("It does not fit the reel templates (three-things, fair-question, call-you-couldnt-take):")
     assert "needs a template we do not have yet" in content_services.mailer.sent[-1].subject
 
 
@@ -627,6 +635,55 @@ def test_a_fair_question_answer_that_claims_too_much_goes_back():
     long = (("x " * 40, "y"), fc.DOUBTS[1], fc.DOUBTS[2])
     assert any("(objection1) is" in p and "the most is 56" in p
                for p in script_problems(ReelScript.from_answer(fc.fair_question_script(doubts=long)), FAIR_QUESTION))
+
+
+# ---------------------------------------------------------------- "The call you couldn't take" (reels/call-you-couldnt-take)
+
+
+def test_the_missed_call_reel_shows_one_call_and_the_products_calls_list():
+    from engine.content.lines import SAID_BY_ID
+    from engine.content.script import shown_in_order, write_schema
+    from engine.content.templates import CALL_YOU_COULDNT_TAKE as T
+    from engine.content.templates import REEL_TEMPLATES
+
+    assert T in REEL_TEMPLATES and T.scenes == 1 and T.duration == 26.6
+    assert T.fields == ["situation", "beat", "caller_name", "day"]  # no rule: this card has none
+    assert write_schema([T])["properties"]["scenes"]["items"]["properties"]["line_id"]["enum"] == ["clinical", "emergency"]
+    assert write_schema(REEL_TEMPLATES)["properties"]["scenes"]["items"]["properties"]["line_id"]["enum"] == [
+        li.id for li in LINES]  # offered beside three-things, which takes any line: checked per template instead
+    script = ReelScript.from_answer(fc.missed_call_script())
+    assert script_problems(script, T) == []
+    variables = script.variables(T)
+    assert (variables["kind1"], variables["outcome1"], variables["tag1"]) == (
+        "Clinical question", "Passed to your team", "Passed to your team")
+    assert variables["next"] == SAID_BY_ID["routed"].text and "rule1" not in variables
+    assert "Thu" not in shown_in_order(variables, T)  # the weekday is chrome, not a line the captions must repeat
+    emergency = ReelScript.from_answer(fc.missed_call_script(question="My lip went white after filler. Is that normal?",
+                                                             line_id="emergency"))
+    assert script_problems(emergency, T) == [] and emergency.variables(T)["kind1"] == "Emergency"
+
+
+def test_the_missed_call_reel_refuses_other_lines_and_days_outside_the_week():
+    from engine.content.templates import CALL_YOU_COULDNT_TAKE as T
+
+    ruled_out = ReelScript.from_answer(fc.missed_call_script(question="Can I get a discount on lip filler?",
+                                                             line_id="ruled-out"))
+    assert any("uses only the lines clinical, emergency (not ruled-out)" in p for p in script_problems(ruled_out, T))
+    someday = ReelScript.from_answer(fc.missed_call_script(day="Someday"))
+    assert any("(day) must be one of Mon, Tue" in p for p in script_problems(someday, T))
+
+
+def test_a_reel_idea_told_as_the_missed_call_is_scripted_with_it(content_services, session):
+    seed_pick(session)
+    fake = client(script=fc.script_writes(fc.missed_call_script()))
+    process_picks(content_services, client=fake, now=NOW)
+    p = piece(session)
+    assert p.status == SCRIPTED and p.template == "call-you-couldnt-take"
+    variables = json.loads(p.variables)
+    assert variables["caller_name"] == "Dana W." and variables["day"] == "Thu" and variables["kind1"] == "Clinical question"
+    first = calls(fake, "scenes")[0]["messages"][0]["content"]
+    assert "Its calls use only the lines clinical, emergency." in first
+    assert "filled by code with the product's own words" in first
 
 
 def KB_FOR_PROMPTS():  # noqa: N802

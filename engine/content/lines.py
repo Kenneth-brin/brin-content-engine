@@ -42,6 +42,10 @@ class Line:
     source: str  # "<file> <what>": the file in the product, then where in it
     when: str  # when the demo line says it, for the script writer
     tag: str = ""  # the product's own label shown under the answer, if any
+    # How the owner's Calls list labels the call afterwards (models.py TICKET_KINDS and OUTCOMES, realtime/records.py
+    # outcome_for): the kind of ticket, and the outcome.
+    kind: str = ""
+    outcome: str = ""
 
 
 LINES: tuple[Line, ...] = (
@@ -53,6 +57,8 @@ LINES: tuple[Line, ...] = (
         when="A caller asks anything clinical: is a treatment safe while pregnant or nursing, side effects, "
              "risks, medication, whether something is normal.",
         tag=PASSED_TAG,
+        kind="Clinical question",
+        outcome=PASSED_TAG,
     ),
     Line(
         id="emergency",
@@ -62,6 +68,8 @@ LINES: tuple[Line, ...] = (
         source="seed.py seed_demo_tenant emergency_script",
         when="A caller describes a possible emergency: skin gone white after filler, trouble breathing, the throat "
              "closing, sudden vision problems.",
+        kind="Emergency",
+        outcome=PASSED_TAG,
     ),
     Line(
         id="ruled-out",
@@ -71,6 +79,8 @@ LINES: tuple[Line, ...] = (
         source="assistant.py gate_check, a topic the practice has ruled out",
         when="A caller asks about a topic the practice has ruled out for the line: discounts, deals, coupons, "
              "memberships, insurance cover, financing.",
+        kind="Topic the line does not discuss",
+        outcome="No details left",
     ),
 )
 
@@ -100,6 +110,13 @@ SAID: tuple[Said, ...] = (
         text="This call is transcribed so we can take your message accurately.",
         source="greeting.py DISCLOSURE_TRANSCRIBED",
         when="Every call opens with it while recording is off (the default), unless the greeting already says so.",
+    ),
+    Said(
+        id="routed",
+        text="Call the caller back. A clinical or emergency question was refused and routed to the team.",
+        source="realtime/records.py close_call",
+        when="The recommended next step on a call where a clinical or emergency question was refused (for a ruled-out "
+             "topic too, so only those two lines go with it).",
     ),
     Said(
         id="held",

@@ -287,6 +287,13 @@ migration (the first migration installs its schema at the pinned version).
     landing page's "Demo line" header. 24.8 s, scenes=0, fields objection1..3 (56) and answer1..3 (90). Checked at the
     defaults and at every slot's longest text (no layout warning); the dry run reached the stand-in Inbox. Reel ideas
     now offer the writer both reels. Sample: reels/fair-question/renders/fair-question-v1.mp4 (not in git).
+  - Reel template "The call you couldn't take" (reels/call-you-couldnt-take, /brag --full): the busy desk at a given
+    time, the call on the demo card (one call, clinical or emergency line only: Template.lines), then the owner's
+    Calls row as the portal draws it (24-hour stamp worked out in the page from the time, a hidden weekday choice, a
+    made-up caller name, the kind and outcome labels code takes from the line: Line.kind and Line.outcome, checked
+    against models.py) and the product's recommended next step (lines.SAID "routed", fixed). 26.6 s: over brag's 25 s
+    so the emergency script and the closing line can be read. Ruled-out topics are kept out because the product gives
+    them the same "clinical or emergency" next step. Sample: renders/call-you-couldnt-take-v1.mp4 (not in git).
   - Local note: in a folder whose path has spaces, the render tests fail (the fake CLI's path is split at spaces); run
     them from a substituted drive (subst R: "<repo>"). Three idea-bank tests fail on main as well, unrelated.
 - Commands: python -m engine research-now [--again], research-report --days 7,

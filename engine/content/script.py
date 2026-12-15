@@ -89,6 +89,8 @@ class ReelScript:
             values[f"a{n}"] = line.text if line else ""
             values[f"tag{n}"] = line.tag if line else ""
             values[f"rule{n}"] = scene["rule"]
+            values[f"kind{n}"] = line.kind if line else ""
+            values[f"outcome{n}"] = line.outcome if line else ""
         if template is not None:
             values.update(dict(template.fixed))  # the product's own words, whatever the script says
             values = {k: v for k, v in values.items() if k in template.slots}
@@ -109,6 +111,8 @@ def script_problems(script: ReelScript, template: Template) -> list[str]:
     ids = [s["line_id"] for s in script.scenes]
     if unknown := [i for i in ids if i not in BY_ID]:
         problems.append(f"Unknown line ids: {', '.join(unknown)}. Use only the ids given.")
+    elif template.lines and (barred := [i for i in ids if i not in template.lines]):
+        problems.append(f"This template uses only the lines {', '.join(template.lines)} (not {', '.join(barred)}).")
     if len(set(ids)) != len(ids):
         problems.append("Each scene must use a different line.")
     for scene in script.scenes:
@@ -201,10 +205,14 @@ def _template_block(template: Template) -> str:
                   + f"; code fills {' and '.join(by_code)}.")
     else:
         own = "".join(f", {f}" for f in template.fields)
+        rules = "rules" if any(f"rule{n}" in template.slots for n in range(1, template.scenes + 1)) else \
+            "rules (rule is not shown here: leave it empty)"
         writes = (f"It shows {template.scenes} scene(s): write exactly {template.scenes} in scenes. You write "
-                  f"{'time, ' if 'time' in template.slots else ''}the scenes' questions and rules"
+                  f"{'time, ' if 'time' in template.slots else ''}the scenes' questions and {rules}"
                   f"{', closing' if 'closing' in template.slots else ''}{own} and cta; code fills the answers, tags "
                   f"and {' and '.join(by_code)}.")
+        if template.lines:
+            writes += f" Its calls use only the lines {', '.join(template.lines)}."
     return f"Template \"{template.id}\" ({template.format}). What it shows:\n{template.description}\n\n{writes} Its slots:\n{limits}"
 
 
@@ -287,7 +295,7 @@ def write_schema(templates: Template | list[Template]) -> dict:
                     "type": "object",
                     "properties": {
                         "question": text,
-                        "line_id": {"type": "string", "enum": [li.id for li in LINES]},
+                        "line_id": {"type": "string", "enum": _line_ids(templates)},
                         "rule": text,
                     },
                     "required": ["question", "line_id", "rule"],
@@ -310,6 +318,14 @@ def write_schema(templates: Template | list[Template]) -> dict:
         del schema["properties"]["closing"]
     schema["required"] = list(schema["properties"])
     return schema
+
+
+def _line_ids(templates: list[Template]) -> list[str]:
+    """The lines any offered template with calls may use (all of them unless every one is limited)."""
+    calling = [t for t in templates if t.scenes]
+    if not calling or any(not t.lines for t in calling):
+        return [li.id for li in LINES]
+    return [li.id for li in LINES if any(li.id in t.lines for t in calling)]
 
 
 def _field_properties(templates: list[Template]) -> dict[str, dict]:

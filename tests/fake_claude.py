@@ -284,6 +284,31 @@ def fair_question_script(doubts=DOUBTS, closing="Fair questions. Plain answers."
             "pain": "", "detail": "", "fix": "", **fields, "cta": cta, "captions": captions}
 
 
+def missed_call_script(time="2:40 PM", situation="Your desk is checking out two clients.",
+                       question="Is it normal to have swelling two days after filler?", line_id="clinical",
+                       beat="Answered while you were busy.", caller_name="Dana W.", day="Thu",
+                       closing="Leaves your team a message, not a voicemail.", cta="Hear it answer before you decide.",
+                       **caption_overrides):
+    """A "The call you couldn't take" script that passes every check: each caption tells the call and the Calls row."""
+    from engine.content.lines import BY_ID, SAID_BY_ID
+
+    line = BY_ID[line_id]
+    told = " ".join(part for part in (
+        f"{time}. {situation}", f'The caller asks, "{question}" The line answers, "{line.text}"', line.tag and f"{line.tag}.",
+        beat, f"In the Calls list: {caller_name}, {line.kind}, {line.outcome}.",
+        f"Recommended next step: {SAID_BY_ID['routed'].text}", f"{closing} {cta}") if part)
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"template": "call-you-couldnt-take", "fits": True, "why_not": "", "time": time,
+            "scenes": [{"question": question, "line_id": line_id, "rule": ""}], "closing": closing, "pain": "",
+            "detail": "", "fix": "", "situation": situation, "beat": beat, "caller_name": caller_name, "day": day,
+            "cta": cta, "captions": captions}
+
+
 def answer(value: dict):
     return message([text(json.dumps(value))], model="claude-opus-5-5")
 
