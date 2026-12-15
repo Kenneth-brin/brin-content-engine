@@ -173,7 +173,7 @@
       // Words appear one by one (the text stays the element's own; spans only reveal it).
       const typeWords = (sel, at, wps) => {
         const el = $(sel), words = el.textContent.trim().split(/\s+/);
-        el.replaceChildren(...words.flatMap((w, i) => { const s = document.createElement("span"); s.append(w); return i ? [document.createTextNode(" "), s] : [s]; }));
+        el.replaceChildren(...words.map((w, i) => { const s = document.createElement("span"); s.append(i ? " " + w : w); return s; }));
         tl.fromTo(el.querySelectorAll("span"), { opacity: 0 }, { opacity: 1, duration: 0.08, stagger: 1 / wps }, at);
         return words.length / wps;
       };

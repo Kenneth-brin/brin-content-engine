@@ -46,7 +46,7 @@ CLI = "npx --yes hyperframes@0.10.22"
 MUSIC_CREDIT = "Music: Sascha Ende, ende.app (CC BY 4.0)"
 
 # The kit's palette (measured from the reference reel) on top of the series' colours.
-KIT_PALETTE = {"#09111f", "#1a2448", "#111a35", "#f3efe8", "#8e9bf6", "#f9f4ef", "#1e1810", "#4156cf", "#ffffff", "#e9e4dc",
+KIT_PALETTE = {"#4a4036", "#09111f", "#1a2448", "#111a35", "#f3efe8", "#8e9bf6", "#f9f4ef", "#1e1810", "#4156cf", "#ffffff", "#e9e4dc",
                "#6b6257", "#4a5bd0", "#4f66d9", "#1d9b55", "#17ead9", "#f4efe6", "#f1ece2", "#e7e0d2", "#3b342b", "#6078ea",
                "#000000", "#0000"}
 
@@ -412,13 +412,13 @@ def read_captions(reel: Path) -> dict[str, str]:
     return {p: str(data.get(p, "")).strip() for p in cap.PLATFORMS}
 
 
-def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI) -> Callable[[Path], list[str]]:
+def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, studio=None) -> Callable[[Path], list[str]]:
     """The gate every post goes through, for a reel the agent made: code's locks on the page, the captions' rules, the
     HyperFrames check, then the Opus review. Returns the problems (empty: it passes)."""
     from .editor import Studio
     from .script import REVIEW_EFFORT, REVIEW_SCHEMA, REVIEW_SYSTEM, review_prompt
 
-    studio = Studio(cli)
+    studio = studio or Studio(cli)
 
     def gate(reel: Path) -> list[str]:
         problems, marks = check_page(reel / "index.html")
