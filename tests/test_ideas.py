@@ -670,3 +670,15 @@ def test_a_rewrite_that_lands_on_a_turned_down_title_is_dropped(services):
                                [("Price menus that never change!", "No.")])
     assert passed == [] and dropped == [draft] and len(reviews) == 1  # dropped before a second review
     assert "Round 2: dropped, the founder turned down an idea with this title." in draft.notes
+
+
+def test_the_ideas_step_is_told_what_each_template_can_show(services):
+    # Live, 14 Dec 2026: a reel idea no template could show was picked, and no post could be made.
+    from engine.content.templates import TEMPLATES
+    from engine.ideas.prompts import GENERATE_SYSTEM, generate_prompt
+
+    prompt = generate_prompt(load_knowledge_base(services.settings.knowledge_base_path), [], [], 5, None)
+    made = prompt.split("What can be made:\n", 1)[1].split("\n\n", 1)[0]
+    for template in TEMPLATES.values():
+        assert f"- {template.id}: {template.description}" in made
+    assert "one that no template can tell is not made today" in GENERATE_SYSTEM

@@ -278,6 +278,13 @@ migration (the first migration installs its schema at the pinned version).
   conversation sends the same tools, with max_uses fixed at 4 searches and 3 fetches per
   request; the 8-search limit is checked between requests. Counting max_uses down made the
   API refuse every second turn, because Claude's earlier thinking is bound to the tool list.
+- Ideas and captions (2026-12-17, Kenneth): the ideas step is told what every template can show
+  (prompts.formats_block, read from the templates), so it stops proposing ideas none can make (the first live pick,
+  14 Dec, ended no_template). When the editor agent makes such ideas, soften that GENERATE_SYSTEM line to a
+  preference. Captions: "this is us, and this is how it helps you", lightly promotional, in step with the video;
+  no "Did you know" openers and no disclaimers. Only an image's caption must repeat its on-screen text (the brand
+  rule); a reel's caption tells the story in its own words. The storyboard and editor gates (branch brag-agent)
+  still require every on-screen word in the captions: align them when that branch is merged.
 - More templates (branch more-templates, 2026-12-15). Research: docs/research/template-market-research.md picks seven
   template shapes; docs/research/product-material.md holds the product's exact words and screens each may show (from
   brinfd origin/main a58152f), with what each cannot show yet (texting is off by default; no law pegs). The script model
