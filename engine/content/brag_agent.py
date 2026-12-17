@@ -67,6 +67,17 @@ class AgentLimits:
     min_fix_usd: float = 0.4  # a fix round is only started with at least this much of the ceiling left
 
 
+FIX_RESERVE_USD = 0.5  # kept back from the build for the cheap fix rounds and the review
+FIX_ROUNDS = 2  # cheap fix calls after the build, each followed by the whole gate again
+
+
+def build_budget(ceiling: float) -> float:
+    """The agent session's own limit: the ceiling minus the fix reserve. The SDK stops a query after the turn that
+    crosses it, so the build can overshoot by one turn, never by a whole second round (prod, 17 Dec 2026: a $2.59
+    build plus a $2.76 agent fix round made $5.35 against a $3 ceiling)."""
+    return round(max(ceiling - FIX_RESERVE_USD, ceiling * 0.6), 2)
+
+
 def fix_budget(spent: float, limits: AgentLimits) -> float | None:
     """What a fix round may spend: the ceiling minus what the reel has cost so far, or None when too little is left."""
     left = round(limits.budget_usd - spent, 2)
@@ -164,7 +175,8 @@ Today is {today:%A} {today.day} {today:%B %Y} (US Central). Any date shown is in
 """
 
 
-def prepare(workspace: Path, kb: KnowledgeBase, idea: Idea, today: date, feedback: str | None = None) -> dict[str, Path]:
+def prepare(workspace: Path, kb: KnowledgeBase, idea: Idea, today: date, feedback: str | None = None,
+            still: bool = False) -> dict[str, Path]:
     if workspace.exists():
         shutil.rmtree(workspace)
     skills_dir = workspace / ".claude" / "skills"
@@ -178,7 +190,8 @@ def prepare(workspace: Path, kb: KnowledgeBase, idea: Idea, today: date, feedbac
     shutil.copytree(STYLE_SKILL / "kit", workspace / "kit", ignore=shutil.ignore_patterns(".hyperframes"))
     shutil.copytree(STYLE_SKILL / "patterns", workspace / "patterns", ignore=shutil.ignore_patterns(".hyperframes"))
     shutil.copy2(STYLE_SKILL / "CLEAN.md", workspace / "CLEAN.md")
-    shutil.copytree(STYLE_SKILL / "kit", workspace / "reel", ignore=shutil.ignore_patterns(".hyperframes"))
+    start = STYLE_SKILL / ("still" if still else "kit")  # a 4:5 still starts from the starter still
+    shutil.copytree(start, workspace / "reel", ignore=shutil.ignore_patterns(".hyperframes"))
     (workspace / "BRIEF.md").write_text(brief(kb, idea, today, feedback), encoding="utf-8")
     return sources
 
@@ -246,7 +259,21 @@ they disagree: its look (Kenneth's reference reel in reference/, rebuilt as the 
 Read the kit (kit/), the pattern reel (patterns/) and CLEAN.md before you plan, and be creative inside the style.
 Your project is reel/ (a copy of the kit to start from). Format: vertical 1080x1920, 30 fps, 25 to 32 s, no voiceover.
 Work in this folder only. When reel/ passes `npx --yes hyperframes@0.10.22 check` with 0 errors and no layout warnings,
-and reel/captions.json and reel/NOTES.md are written, stop."""
+and reel/captions.json and reel/NOTES.md are written, stop. Before you stop, run
+`python -m engine.content.brag_agent locks reel` (code's own checks on your page and captions; add `--still` for a
+still) and fix until it prints `clean`."""
+
+
+STILL_PROMPT = """Make the Brin Front Desk feed image described in BRIEF.md: a still, not a reel.
+
+Use the brag skill (/brag --full) for its planning, composition and looking, together with the brin-reel-style skill,
+which wins wherever they disagree; read its "Stills" section first. Read the kit (kit/), the pattern reel (patterns/)
+and CLEAN.md for the style's pieces, and be creative inside the style. Your project is reel/ (a copy of the starter
+still, still/ in the skill, to start from). Format: one frame, 1080x1350 (4:5), data-duration 1, no motion, no sound.
+Work in this folder only. When reel/ passes `npx --yes hyperframes@0.10.22 check` with 0 errors and no layout warnings,
+and reel/captions.json and reel/NOTES.md are written, stop. Before you stop, run
+`python -m engine.content.brag_agent locks reel` (code's own checks on your page and captions; add `--still` for a
+still) and fix until it prints `clean`."""
 
 
 FIX_PROMPT = """Code checked reel/ after you stopped, with the same gate every post goes through, and it found these
@@ -273,7 +300,8 @@ class SessionResult:
 
 
 async def _run_session(workspace: Path, limits: AgentLimits, env: dict[str, str], model: str,
-                       on_log: Callable[[str], None], gate: Callable[[Path], list[str]] | None) -> SessionResult:
+                       on_log: Callable[[str], None], gate: Callable[[Path], list[str]] | None,
+                       prompt: str = PROMPT) -> SessionResult:
     from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, ResultMessage, TextBlock, ToolUseBlock
 
     options = ClaudeAgentOptions(
@@ -319,7 +347,7 @@ async def _run_session(workspace: Path, limits: AgentLimits, env: dict[str, str]
     # One open session for the build and its fix rounds: the conversation stays cached, so a fix round costs cents,
     # not the full re-read a resumed session pays. The meter interrupts the agent at the ceiling.
     async with ClaudeSDKClient(options=options) as client:
-        await client.query(PROMPT)
+        await client.query(prompt)
         await listen(client)
         while gate is not None and not result.is_error and not result.hit_ceiling:
             problems = await asyncio.to_thread(gate, workspace / "reel")
@@ -339,8 +367,8 @@ async def _run_session(workspace: Path, limits: AgentLimits, env: dict[str, str]
 
 def run_session(workspace: Path, limits: AgentLimits | None = None, env: dict[str, str] | None = None,
                 model: str = OPUS, on_log: Callable[[str], None] = lambda line: None,
-                gate: Callable[[Path], list[str]] | None = None) -> SessionResult:
-    return asyncio.run(_run_session(workspace, limits or AgentLimits(), env or {}, model, on_log, gate))
+                gate: Callable[[Path], list[str]] | None = None, prompt: str = PROMPT) -> SessionResult:
+    return asyncio.run(_run_session(workspace, limits or AgentLimits(), env or {}, model, on_log, gate, prompt))
 
 
 # ---------------------------------------------------------------- what code checks after
@@ -486,16 +514,21 @@ def caption_texts(marks: list[Mark]) -> list[str]:
     return list(dict.fromkeys(m.text for m in marks if m.kind in ("text", "said")))
 
 
-def caption_problems(written: dict[str, str], links: dict[str, str], marks: list[Mark]) -> tuple[list[str], dict[str, str]]:
+def caption_problems(written: dict[str, str], links: dict[str, str], marks: list[Mark],
+                     still: bool = False) -> tuple[list[str], dict[str, str]]:
     final = cap.fill_links(written, links)
     # A reel's captions tell the story in their own words (Kenneth, 17 Dec 2026): quotes must still be real, but the
-    # screen is not repeated.
+    # screen is not repeated. An image's must repeat its words: images never carry text that is not also in copy.
     problems = cap.draft_problems(written) or cap.final_problems(final, caption_texts(marks), list(SENTENCES),
-                                                                 require_shown=False)
+                                                                 require_shown=still)
     return problems, final
 
 
-def template_for(reel: Path, piece_id: str) -> Template:
+def template_for(reel: Path, piece_id: str, still: bool = False) -> Template:
+    if still:  # one picture at 0.5 s; reading time is a video's measure, so line_unread does not apply
+        return Template(id=piece_id, format="image", folder=reel, scenes=0, height=1350, still_at=0.5,
+                        description="A feed image the brag agent designed.",
+                        accepted_warnings=ACCEPTED_WARNINGS | frozenset({("line_unread", "*")}))
     return Template(id=piece_id, format="reel", folder=reel, scenes=0, description="A reel the brag agent designed.",
                     accepted_warnings=ACCEPTED_WARNINGS)
 
@@ -508,7 +541,8 @@ def read_captions(reel: Path) -> dict[str, str]:
     return {p: str(data.get(p, "")).strip() for p in cap.PLATFORMS}
 
 
-def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, studio=None) -> Callable[[Path], list[str]]:
+def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, studio=None,
+              still: bool = False) -> Callable[[Path], list[str]]:
     """The gate every post goes through, for a reel the agent made: code's locks on the page, the captions' rules, the
     HyperFrames check, then the Opus review. Returns the problems (empty: it passes)."""
     from .editor import Studio
@@ -523,10 +557,10 @@ def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, 
         if not any(written.values()):
             problems.append("reel/captions.json is missing, empty or not valid JSON.")
         else:
-            found, final = caption_problems(written, links, marks)
+            found, final = caption_problems(written, links, marks, still)
             problems += [f"captions: {p}" for p in found]
         if not problems:
-            check, _ = studio.check(template_for(reel, "gate"))
+            check, _ = studio.check(template_for(reel, "gate", still))
             problems += [f"check: {p}" for p in check]
         if not problems:
             verdict = claude.structured(step="content.review", model=OPUS, system=REVIEW_SYSTEM,
@@ -542,7 +576,6 @@ def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, 
 
 # ---------------------------------------------------------------- one reel, for the daily flow
 
-BRAG = "brag"  # Piece.template of a reel the brag agent made; its folder is in Piece.script
 
 
 @dataclass
@@ -557,30 +590,135 @@ class ReelOutcome:
 
 def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: date, links: dict[str, str],
               ceiling: float, env: dict[str, str], feedback: str | None = None,
-              on_log: Callable[[str], None] = lambda line: None, runner=None, cli: str = CLI) -> ReelOutcome:
+              on_log: Callable[[str], None] = lambda line: None, runner=None, cli: str = CLI,
+              still: bool = False, gate: Callable[[Path], list[str]] | None = None) -> ReelOutcome:
     """One reel: prepare the workspace, run the session with the gate every post goes through, then keep only reel/.
     Never raises for a reel that did not pass: the outcome says why, and what it cost (the flow records it)."""
     runner = runner or run_session
-    prepare(workspace, kb, idea, today, feedback)
-    session = runner(workspace, AgentLimits(budget_usd=ceiling), env=env, model=OPUS, on_log=on_log,
-                     gate=make_gate(claude, kb, links, cli))
-    notes = [line for line in session.log if line.startswith(("[cost]", "[gate", "[stop]", "[ceiling]"))]
-    for extra in (".claude", "kit", "patterns", "reference"):  # the copies it worked from: megabytes a reel
+    prepare(workspace, kb, idea, today, feedback, still)
+    # The session builds only: fixing inside it re-reads its whole conversation every turn ($2.76 for 5 turns).
+    session = runner(workspace, AgentLimits(budget_usd=build_budget(ceiling), fix_rounds=0), env=env, model=OPUS,
+                     on_log=on_log, gate=None, prompt=STILL_PROMPT if still else PROMPT)
+    notes = [line for line in session.log if line.startswith(("[cost]", "[stop]", "[ceiling]"))]
+    for extra in (".claude", "kit", "patterns", "reference", "still"):  # the copies it worked from: megabytes a reel
         shutil.rmtree(workspace / extra, ignore_errors=True)
     reel = workspace / "reel"
-    if session.hit_ceiling:
+    if session.hit_ceiling or session.is_error:
+        why = "it reached its spending limit" if session.hit_ceiling else (session.subtype or "the agent stopped")
         return ReelOutcome("failed", cost_usd=session.cost_usd, notes=notes,
-                           reason=f"The video agent reached its ${ceiling:.2f} ceiling before the reel was finished.")
-    if session.is_error or not session.passed:
-        why = "; ".join(session.gate_problems) or session.subtype or "the agent stopped"
+                           reason=f"The video agent did not finish the {'image' if still else 'reel'}: {why}.")
+    gate = gate or make_gate(claude, kb, links, cli, still=still)
+    problems = gate(reel)
+    notes.append("[gate after the build] " + ("passed" if not problems else "; ".join(problems)))
+    for round_no in range(1, FIX_ROUNDS + 1):
+        if not problems or session.cost_usd > ceiling - 0.3:  # nothing to fix, or no room left to fix it
+            break
+        unapplied = fix_page(claude, reel, problems, still)
+        problems = gate(reel)
+        notes.append(f"[fix {round_no}] " + ("; ".join(f"not applied: {u}" for u in unapplied) + "; " if unapplied else "")
+                     + ("passed" if not problems else "; ".join(problems)))
+    if problems:
         return ReelOutcome("failed", cost_usd=session.cost_usd, notes=notes,
-                           reason=f"The reel did not pass the checks every post goes through: {why}"[:2000])
+                           reason="It did not pass the checks every post goes through: " + "; ".join(problems)[:1900])
     problems, marks = check_page(reel / "index.html")
-    found, final = caption_problems(read_captions(reel), links, marks)
+    found, final = caption_problems(read_captions(reel), links, marks, still)
     if problems or found:  # the gate passed it, but check once more what will actually be posted
         return ReelOutcome("failed", cost_usd=session.cost_usd, notes=notes,
                            reason="The finished reel failed its last check: " + "; ".join(problems + found)[:1800])
     return ReelOutcome("passed", folder=reel, captions=final, cost_usd=session.cost_usd, notes=notes)
+
+
+FIX_SYSTEM = """You fix a finished Brin Front Desk post (a HyperFrames page, reel or 4:5 image, and its captions) so it
+passes the checks code ran on it. Change as little as possible: only what each problem names, keeping the design, the
+story and every other text as they are. Return exact find-and-replace edits: each "old" must be copied from the file
+character for character and must occur in it exactly once; "new" replaces it.
+
+The page's rules (code checks them again after your edits):
+- Every text sits in exactly one marked element: data-text (the post's own words; captions repeat them for an image),
+  data-said (only the product's exact sentences listed below, word for word), data-label (only the screen labels listed
+  below), data-ui (made-up text on a product mock-up, at most 40 characters), data-detail (a small detail, at most 3
+  words: a time, an hour). Text too long for its mark moves to another element with the right mark.
+- Never "AI", no em dashes, never "booked" or "confirmed", no names for callers or clients, no claims beyond the
+  product's facts. Only the brand palette; filters name blur() and brightness() together.
+- Captions: Facebook and LinkedIn carry {link} exactly once; Instagram has no {link} and writes brinfrontdesk.com/demo;
+  no line starts with one word and a colon; quote only texts shown on the page, word for word."""
+
+FIX_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "edits": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"file": {"type": "string", "enum": ["index.html", "captions.json"]},
+                               "old": {"type": "string"}, "new": {"type": "string"}},
+                "required": ["file", "old", "new"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["edits"],
+    "additionalProperties": False,
+}
+
+
+def fix_page(claude, reel: Path, problems: list[str], still: bool = False) -> list[str]:
+    """One cheap Claude call (the page and captions only, not the agent's whole conversation) that returns exact edits
+    for what the gate found. Applies each edit whose text occurs exactly once; returns the ones it could not apply."""
+    page, captions = (reel / "index.html").read_text(encoding="utf-8"), (reel / "captions.json")
+    sentences = "\n".join(f"- {s}" for s in SENTENCES)
+    prompt = ("What code found:\n" + "\n".join(f"- {p}" for p in problems)
+              + f"\n\nThe product's exact sentences (data-said):\n{sentences}\n\nThe screen labels (data-label): "
+              + ", ".join(sorted(UI_LABELS)) + f"\n\nThis is a {'4:5 image' if still else 'reel'}.\n\n"
+              + f"captions.json:\n{captions.read_text(encoding='utf-8') if captions.is_file() else '{}'}\n\n"
+              + f"index.html:\n{page}")
+    answer = claude.structured(step="content.brag-fix", model=OPUS, system=FIX_SYSTEM, prompt=prompt,
+                               schema=FIX_SCHEMA, effort="medium")
+    unapplied = []
+    for edit in answer.get("edits") or []:
+        target = reel / str(edit.get("file"))
+        old, new = str(edit.get("old", "")), str(edit.get("new", ""))
+        text = target.read_text(encoding="utf-8") if target.is_file() else ""
+        if not old or text.count(old) != 1:
+            unapplied.append(old[:60] or "(empty)")
+            continue
+        target.write_text(text.replace(old, new), encoding="utf-8")
+    return unapplied
+
+
+# What the agent's shell may see of the server's environment. The SDK adds options.env on top of the server's whole
+# environment, so everything else (the database URL, the Resend key, the Google key, the internal token) is blanked.
+_SAFE_ENV = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TERM", "TZ", "TMPDIR", "TEMP", "TMP",
+             "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "PROGRAMDATA",
+             "PROGRAMFILES", "NODE_ENV", "NODE_PATH", "PUPPETEER_CACHE_DIR"}
+
+
+def agent_env(api_key: str, inherited: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment for the agent session: its API key, quiet tools, the engine importable (for the lock check),
+    and every other inherited variable blanked, so no secret on the server is readable from the agent's shell."""
+    import os
+    import sys
+
+    inherited = dict(os.environ if inherited is None else inherited)
+    env = {k: "" for k in inherited if k.upper() not in _SAFE_ENV and not k.upper().startswith(("HYPERFRAMES_", "LC_"))}
+    repo = str(Path(__file__).resolve().parents[2])
+    env.update({
+        "ANTHROPIC_API_KEY": api_key, "DISABLE_TELEMETRY": "1", "HYPERFRAMES_NO_TELEMETRY": "1", "DO_NOT_TRACK": "1",
+        "HYPERFRAMES_NO_UPDATE_CHECK": "1", "PYTHONPATH": repo,
+        # this Python first, so `python -m engine.content.brag_agent locks reel` runs with the engine's packages
+        "PATH": str(Path(sys.executable).parent) + os.pathsep + inherited.get("PATH", inherited.get("Path", "")),
+    })
+    return env
+
+
+def locks_report(reel: Path, still: bool = False) -> list[str]:
+    """Code's own page and caption checks, as the agent runs them on itself before handing back (links stand in)."""
+    problems, marks = check_page(reel / "index.html")
+    written = read_captions(reel)
+    if not any(written.values()):
+        return problems + ["reel/captions.json is missing, empty or not valid JSON."]
+    found, _ = caption_problems(written, {p: "https://brinfrontdesk.com/demo" for p in cap.LINKED_PLATFORMS}, marks, still)
+    return problems + [f"captions: {p}" for p in found]
 
 
 def missing_pieces() -> list[str]:
@@ -601,3 +739,14 @@ def shown_texts(folder: Path) -> list[str]:
         return caption_texts(check_page(folder / "index.html")[1])
     except OSError:
         return []
+
+
+if __name__ == "__main__":  # python -m engine.content.brag_agent locks reel [--still]: the agent's own check
+    import sys
+
+    args = sys.argv[1:]
+    if len(args) < 2 or args[0] != "locks":
+        sys.exit("usage: python -m engine.content.brag_agent locks <reel folder> [--still]")
+    found = locks_report(Path(args[1]), "--still" in args)
+    print("clean" if not found else "\n".join(found))
+    sys.exit(1 if found else 0)

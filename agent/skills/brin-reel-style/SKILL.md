@@ -93,6 +93,23 @@ The reels go out daily: they must not look like copies of each other. For every 
 You may mix within a look (a dark card on paper, a paper card on blue), but keep to one look per reel. Never two
 reels in a row in the same look when you can help it: BRIEF.md may name recent looks.
 
+## Stills (4:5 feed images)
+
+When BRIEF.md asks for an image, make one still frame, not a reel: 1080 by 1350, `data-duration="1"`, one paused
+timeline, no motion, no sound. Start from `still/` (copied as your `reel/`): it is the kit's style at 4:5.
+- **Same character, one moment.** Pick one of the looks; the headline (two lines, line 2 italic periwinkle); one big
+  subject (a product card, a request card, a list, a calendar) centred on x 540; the sign-off at the foot (lockup,
+  "Try the live demo", the address). One picture that tells the idea at a glance: the reel's turning point, not its
+  whole story.
+- **Few words, big.** An image's caption must repeat every word on it (the brand rule), so keep the text short: about
+  25 words on screen at most, reading text 30 px or more, the key sentence 40 px or more.
+- **Margins:** reading text inside x 72 to 1008 and y 72 to 1278 (feeds draw nothing over a 4:5 post, but crops and
+  previews take the edges).
+- **No filler and no names**, as for reels. Depth only for real content.
+- **Captions** (captions.json): the same voice as a reel's ("this is us, and this is how it helps you"), and they must
+  carry every `data-text` and `data-said` text word for word, woven into the sentences, not listed. No music credit:
+  a still has no music.
+
 ## Safe box (the check enforces it; the render fails on it)
 
 We post to Instagram and Facebook reels and LinkedIn; the check uses the Reels zone. Every reading text stays inside
@@ -138,6 +155,9 @@ the kit does (cards 720 wide at x 180, headlines centred in it). A reel that loo
   `brinfrontdesk.com/demo` and says "link in bio". No caption line starts with a single word and a colon. When the reel
   uses brag's music, end each caption with the line `Music: Sascha Ende, ende.app (CC BY 4.0)`.
 - `NOTES.md`: a few lines: the angle, the beats with their times, the music, what you checked.
+- **Before you stop:** run `python -m engine.content.brag_agent locks reel` (add `--still` for a still). It runs code's
+  own checks on your page and captions, the same ones the gate runs after you. Fix until it prints `clean`: a problem
+  found after you stop costs a whole extra round.
 
 Skip brag's project inspection (there is no app to read: BRIEF.md is the source), its share copy (captions.json
 replaces it), its output folder (use `reel/`) and its poster bake (code does it).
