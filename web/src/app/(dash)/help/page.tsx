@@ -92,6 +92,10 @@ export default function HelpPage() {
             twice); say not to post it and the idea is dropped for good.
           </li>
           <li>Everything in this dashboard is for looking, plus two buttons: Pause and Withdraw.</li>
+          <li>
+            Lost an approval email? Open the post here and press Send the review link again: the social poster
+            emails you a fresh link (at most once every 30 minutes).
+          </li>
         </ul>
       ),
     },

@@ -188,6 +188,15 @@ class Settings:
     # The dashboard's private API: the Next.js server sends this with every call. start.sh makes a new
     # one at each boot. Unset: the dashboard API answers nothing (503).
     internal_api_token: str | None = None
+    # The social poster, so the dashboard can ask it to email the founder a post's review link again
+    # (engine/dashboard/review_again.py). Both or neither; the token is the poster's ENGINE_API_TOKEN.
+    poster_url: str | None = None
+    poster_api_token: str | None = None
+
+    @property
+    def poster_link_ready(self) -> bool:
+        """Whether the dashboard can ask the social poster to email a review link again."""
+        return bool(self.poster_url and self.poster_api_token)
 
     @property
     def drive_ready(self) -> bool:
@@ -233,6 +242,8 @@ class Settings:
             google_service_account_json=env.get("GOOGLE_SERVICE_ACCOUNT_JSON") or None,
             drive_root_folder_id=(env.get("DRIVE_ROOT_FOLDER_ID") or "").strip() or None,
             internal_api_token=(env.get("INTERNAL_API_TOKEN") or "").strip() or None,
+            poster_url=(env.get("POSTER_URL") or "").strip().rstrip("/") or None,
+            poster_api_token=(env.get("POSTER_API_TOKEN") or "").strip() or None,
         )
         cap = settings.monthly_spend_cap_usd
         if cap is not None and cap > MAX_SPEND_CAP_USD:
@@ -256,6 +267,12 @@ class Settings:
         # Pieces are made from the picked idea; IDEAS_ENABLED=1 already needs ANTHROPIC_API_KEY.
         if settings.run_jobs and settings.content_enabled and not settings.ideas_enabled:
             raise SettingsError("CONTENT_ENABLED=1 needs IDEAS_ENABLED=1: pieces are made from the picked idea")
+        if bool(settings.poster_url) != bool(settings.poster_api_token):
+            raise SettingsError("POSTER_URL and POSTER_API_TOKEN go together: set both or neither")
+        if settings.poster_api_token is not None and len(settings.poster_api_token) < 32:
+            raise SettingsError("POSTER_API_TOKEN must be at least 32 characters (the poster's ENGINE_API_TOKEN)")
+        if settings.poster_url and not settings.poster_url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+            raise SettingsError("POSTER_URL must be an https address (the social poster's Railway address)")
         if settings.internal_api_token is not None and len(settings.internal_api_token) < 32:
             raise SettingsError("INTERNAL_API_TOKEN must be at least 32 characters (start.sh makes one)")
         if mail_backend == "resend" and not settings.resend_api_key:

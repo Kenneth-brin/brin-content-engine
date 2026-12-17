@@ -75,7 +75,9 @@ month. Research has its own per-day ceiling (`RESEARCH_RUN_MAX_USD`).
 the `(dash)` layout asks the engine (`/api/dash/me`) before drawing the frame; the engine checks the session again on
 every data call (`engine/dashboard/`). Sign-in is by an emailed one-time link, only for `OPS_EMAIL` and
 `FOUNDER_EMAIL`; sessions last 14 days in an HttpOnly cookie. Pages: Overview, Posts (with Withdraw, before the
-founder decides), Weekly, Insights, Spend, Help.
+founder decides), Weekly, Insights, Spend, Help. A post waiting for the founder can have its review link emailed to
+him again: the engine asks the poster (`engine/dashboard/review_again.py`, POSTER_URL), which sends the
+link to the founder only and answers with a status, so the engine still cannot approve or publish.
 
 ## Code map
 
