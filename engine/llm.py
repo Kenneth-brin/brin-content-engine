@@ -18,6 +18,7 @@ Refused and the step is skipped and reported instead.
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 from decimal import Decimal
@@ -133,14 +134,21 @@ class Claude:
         return response
 
     def structured(
-        self, *, step: str, model: str, system: str, prompt: str, schema: dict, effort: str, max_tokens: int = DEFAULT_MAX_TOKENS
+        self, *, step: str, model: str, system: str, prompt: str, schema: dict, effort: str, max_tokens: int = DEFAULT_MAX_TOKENS,
+        images: list[bytes] | None = None,
     ) -> dict:
+        """One JSON answer. `images` (JPEGs) go before the prompt, for a question about a picture."""
+        content: str | list[dict] = prompt
+        if images:
+            content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                    "data": base64.b64encode(jpg).decode()}} for jpg in images]
+            content.append({"type": "text", "text": prompt})
         response = self.create(
             step=step,
             model=model,
             max_tokens=max_tokens,
             system=system,
-            messages=[{"role": "user", "content": prompt}],
+            messages=[{"role": "user", "content": content}],
             output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
         )
         check_stop(response, step)

@@ -2,18 +2,22 @@
 does around it: the workspace, the guard, the page locks and the gate. HyperFrames and Claude are stand-ins."""
 
 import asyncio
-import sys
+import base64
 import json
+import shutil
+import sys
 from datetime import date
 from pathlib import Path
 
 import pytest
 
 from engine.config import DEFAULT_KNOWLEDGE_BASE
-from engine.content.brag_agent import STYLE_SKILL, caption_texts, check_page, make_gate
+from engine.content.brag_agent import (STYLE_SKILL, caption_texts, check_page, glance_prompt, make_gate,
+                                      written_message)
 from engine.content.storyboard_writer import links_for
 from engine.knowledge import load_knowledge_base
 from engine.llm import Claude
+from engine.models import Idea
 from tests import fake_claude as fc
 
 KIT = STYLE_SKILL / "kit" / "index.html"
@@ -86,12 +90,17 @@ def test_posix_paths_in_commands_are_found_but_not_urls():
 
 
 class FakeStudio:
-    def __init__(self, problems=()):
-        self.problems, self.checked = list(problems), 0
+    def __init__(self, problems=(), pictures=((0.5, b"a jpeg"),)):
+        self.problems, self.checked, self.pictures, self.shot = list(problems), 0, list(pictures), []
 
     def check(self, template):
         self.checked += 1
         return self.problems, []
+
+    def frames(self, template, at, out):
+        self.shot.append((template.format, template.height, list(at), Path(out)))
+        Path(out).mkdir(parents=True)
+        return self.pictures
 
 
 def _reel(tmp_path, captions):
@@ -255,7 +264,7 @@ def test_the_agent_can_run_codes_own_checks_on_its_page(tmp_path):
                          capture_output=True, text=True, cwd=Path(__file__).resolve().parents[1])
     assert ran.returncode == 0 and ran.stdout.strip() == "clean", ran.stderr
     page = (reel / "index.html").read_text(encoding="utf-8")
-    page = page.replace("<span data-text>Try the live demo</span>", "<span data-detail>Try the live demo</span>")
+    page = page.replace('<span class="l2" data-text>every time', '<span class="l2" data-detail>every time')
     (reel / "index.html").write_text(page, encoding="utf-8")
     assert any("data-detail" in p for p in locks_report(reel, still=True))
 
@@ -264,3 +273,88 @@ def test_both_prompts_have_the_agent_run_codes_checks_before_it_stops():
     from engine.content.brag_agent import PROMPT, STILL_PROMPT
     for prompt in (PROMPT, STILL_PROMPT):
         assert "python -m engine.content.brag_agent locks reel" in " ".join(prompt.split())
+
+
+# ---------------------------------------------------------------- the glance test on stills (Kenneth, 17 Dec 2026)
+
+
+def _still(tmp_path, notes="Message: Every caller gets the answer you approved, word for word.\n"):
+    reel = tmp_path / "reel"
+    shutil.copytree(STYLE_SKILL / "still", reel, ignore=shutil.ignore_patterns(".hyperframes"))
+    texts = caption_texts(check_page(reel / "index.html")[1])
+    body = "\n".join(texts)
+    (reel / "captions.json").write_text(json.dumps({"facebook": body + "\n{link}", "linkedin": body + "\n\n{link}",
+                                                    "instagram": body + "\nbrinfrontdesk.com/demo, link in bio."}),
+                                        encoding="utf-8")
+    (reel / "NOTES.md").write_text("Angle: approved answers.\n" + notes, encoding="utf-8")
+    return reel
+
+
+def _glance(clear=True, on_message=True, takeaway="My line gives callers the answer I approved.", problems=()):
+    return lambda kwargs: fc.answer({"takeaway": takeaway, "clear": clear, "on_message": on_message,
+                                     "problems": list(problems)})
+
+
+def _still_gate(services, studio, glance, review=fc.script_review_pass):
+    fake = fc.FakeClient(script_review=review, glance=glance)
+    idea = Idea(title="Approved answers, every call", format="image", stream="PP-04", angle="the same answer each time")
+    gate = make_gate(Claude(services, client=fake), load_knowledge_base(DEFAULT_KNOWLEDGE_BASE),
+                     links_for(date(2026, 12, 15), "PP-04", 7), studio=studio, still=True, idea=idea)
+    return gate, fake
+
+
+def test_the_starter_still_says_one_thing_and_carries_no_call_to_action():
+    problems, marks = check_page(STYLE_SKILL / "still" / "index.html")
+    assert problems == []
+    texts = [m.text for m in marks if m.kind == "text"]
+    assert texts == ["Your answer,", "every time it's asked."]  # the headline is the message; the link is in captions
+
+
+def test_a_still_passes_only_when_an_owner_gets_its_message_at_a_glance(services, tmp_path):
+    studio = FakeStudio()
+    gate, fake = _still_gate(services, studio, _glance())
+    assert gate(_still(tmp_path / "a")) == []
+    review, looked = fake.calls  # the review first, then the glance: one picture, then the question about it
+    image, question = looked["messages"][0]["content"]
+    assert image["type"] == "image" and image["source"]["data"] == base64.b64encode(b"a jpeg").decode()
+    assert "Every caller gets the answer you approved" in question["text"] and "Approved answers" in question["text"]
+    assert studio.shot[0][:3] == ("image", 1350, [0.5])
+    assert not studio.shot[0][3].exists() and studio.shot[0][3].parent == tmp_path / "a"  # never inside reel/
+    assert [u.step for u in _usage(services)][-1] == "content.brag-glance"
+
+    gate, _ = _still_gate(services, FakeStudio(), _glance(clear=False, takeaway="Something about a calendar?",
+                                                          problems=["The legend has to be decoded."]))
+    assert gate(_still(tmp_path / "b")) == [
+        'glance: an owner glancing at it takes away "Something about a calendar?"; The legend has to be decoded.']
+
+    gate, _ = _still_gate(services, FakeStudio(), _glance(on_message=False, takeaway=""))
+    assert gate(_still(tmp_path / "c")) == [
+        "glance: an owner glancing at it takes nothing away; the point is not clear at a glance"]
+
+    gate, _ = _still_gate(services, FakeStudio(pictures=()), _glance())
+    assert gate(_still(tmp_path / "d")) == ["glance: no picture of the still could be taken to judge it"]
+
+
+def test_the_glance_is_paid_for_only_once_everything_else_passed(services, tmp_path):
+    gate, fake = _still_gate(services, FakeStudio(), _glance(), review=fc.script_review_fail("A claim."))
+    assert gate(_still(tmp_path / "a")) == ["review: A claim."]
+    assert len(fake.calls) == 1  # the review only
+
+    studio = FakeStudio()
+    gate, fake = _gate(services, studio)  # a reel has no glance test
+    assert gate(_reel(tmp_path / "b", _captions())) == [] and not studio.shot and len(fake.calls) == 1
+
+
+def test_the_message_line_is_read_from_the_notes(tmp_path):
+    assert written_message(_still(tmp_path / "a", "- **Message:** Calls after six still get answers.\n")) == \
+        "Calls after six still get answers."
+    assert written_message(_still(tmp_path / "b", "")) == ""
+    assert "(the agent wrote no Message line in NOTES.md)" in glance_prompt(None, "")
+
+
+def _usage(services):
+    from sqlalchemy import select
+
+    from engine.models import UsageEntry
+    with services.sessions() as session:
+        return session.scalars(select(UsageEntry).order_by(UsageEntry.id)).all()
