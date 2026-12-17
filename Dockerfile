@@ -56,6 +56,8 @@ COPY alembic.ini start.sh ./
 COPY docs ./docs
 COPY reels ./reels
 COPY images ./images
+# The brag agent: its style skill, kit and patterns, and the /brag skill itself (agent/skills/brag/SOURCE.md).
+COPY agent ./agent
 
 # The dashboard: only the standalone server and its static files, not the build tools.
 COPY --from=web /web/.next/standalone ./web
@@ -68,5 +70,9 @@ USER app
 
 # Chrome headless shell, fetched now into the app user's cache, so no render waits on a download.
 RUN hyperframes browser ensure
+# The HyperFrames skills the brag agent reads (hyperframes, hyperframes-cli, media-use), from the pinned package
+# itself (Apache-2.0): the same version as the renderer, no git, no download. Into ~/.claude/skills, where
+# engine/content/brag_agent.py looks for them.
+RUN mkdir -p ~/.claude/skills && cp -r /usr/local/lib/node_modules/hyperframes/dist/skills/. ~/.claude/skills/
 
 CMD ["bash", "start.sh"]

@@ -51,6 +51,11 @@ def main(argv: list[str] | None = None) -> int:
         except SettingsError as exc:  # names the setting, never its value
             print(f"Settings problem: {exc}", file=sys.stderr)
             return 1
+        if settings.brag_enabled:  # the agent's pieces must be on the server before a reel is picked
+            from .content.brag_agent import missing_pieces
+            if missing := missing_pieces():
+                print("Settings problem: BRAG_ENABLED=1 but the server lacks " + ", ".join(missing), file=sys.stderr)
+                return 1
         jobs = "on" if settings.run_jobs else "off"
         research = ",".join(settings.research_options) or "off"
         if settings.research_options:

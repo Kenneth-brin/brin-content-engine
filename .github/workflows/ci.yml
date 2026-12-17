@@ -159,6 +159,12 @@ jobs:
           docker exec app python -c "import socket; socket.create_connection(('$ip', 8080), 2)"
           ! docker exec app python -c "import socket; socket.create_connection(('$ip', 8000), 2)"
           docker logs app 2>&1 | tail -20
+      - name: The brag agent's pieces are in the image (what check-settings asks for when BRAG_ENABLED=1)
+        run: |
+          docker run --rm -e DATABASE_URL=sqlite:////tmp/engine.db -e BRAG_ENABLED=1 -e CONTENT_ENABLED=1 \
+            -e IDEAS_ENABLED=1 brin-content-engine python -m engine check-settings
+          docker run --rm brin-content-engine python -c \
+            "from engine.content.brag_agent import missing_pieces; m = missing_pieces(); print('missing:', m); assert not m"
       - name: It renders every template (reel and image) and each passes the automatic QA
         # The same check, render and probe a piece goes through, with the image's own Chrome and FFmpeg.
         run: docker run --rm -e DATABASE_URL=sqlite:////tmp/engine.db brin-content-engine python -m engine render-test
