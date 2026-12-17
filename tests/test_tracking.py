@@ -134,7 +134,9 @@ def test_the_founders_words_are_taken_from_the_posters_note():
 @needs_poster
 def test_the_note_format_matches_the_poster():
     source = (POSTER / "poster" / "workflow.py").read_text(encoding="utf-8")
-    assert 'f"Not approved on {format_central(now)}.\\n\\nFeedback:\\n\\n{feedback}\\n\\n"' in source
+    # The date's wording is the poster's own (Manila time since its commit 2e4977d); the engine reads only the
+    # founder's words between "Feedback:" and "Make the changes", so those markers are what must not move.
+    assert 'f"Not approved on {format_local(now)}.\\n\\nFeedback:\\n\\n{feedback}\\n\\n"' in source
     assert '"Make the changes, then drag the whole folder back into Inbox to send it for approval again.\\n"' in source
 
 

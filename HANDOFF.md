@@ -363,6 +363,11 @@ migration (the first migration installs its schema at the pinned version).
   24 px tap targets; chart bars are exempt because their table is beside them). Sabotage-checked:
   8 breaks, each failed its journey. CI runs them in an e2e job on Playwright's Chromium.
   E2E_SHOTS=<folder> saves a full-page screenshot of each phone page.
+- Review link again (2026-12-14): on a post waiting for the founder, "Send the review link again"
+  (engine/dashboard/review_again.py) asks the poster (POSTER_URL + POSTER_API_TOKEN, the poster's
+  ENGINE_API_TOKEN) to email him a fresh review link; the poster checks the post is still waiting, allows
+  one per post every 30 minutes, and answers with a status only, never a link, so the engine still cannot
+  approve or publish. Poster side: POST /internal/review-again (brin-social-poster, branch review-again).
 - Documentation (2026-12-10): README is the front door; docs/RUNBOOK.md for whoever looks after it (accounts,
   each email and what to do, pausing, changing keys and people, deploys, known situations); docs/ARCHITECTURE.md
   (processes, how a post travels, the tick, code map). The dashboard's Help page (/help, a round button floating in the bottom-right corner of
