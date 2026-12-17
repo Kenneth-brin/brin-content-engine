@@ -77,11 +77,11 @@ class FakeClient:
     script_review and feedback (content)."""
 
     def __init__(self, plan=None, judge=None, gather=None, generate=None, review=None, rewrite=None,
-                 script=None, script_review=None, feedback=None, storyboard=None, fix=None):
+                 script=None, script_review=None, feedback=None, storyboard=None, fix=None, glance=None):
         self.plan, self.judge, self.gather = plan, judge, gather
         self.generate, self.review, self.rewrite = generate, review, rewrite
         self.script, self.script_review, self.feedback = script, script_review, feedback
-        self.storyboard, self.fix = storyboard, fix
+        self.storyboard, self.fix, self.glance = storyboard, fix, glance
         self.calls: list[dict] = []
         self.messages = self
 
@@ -99,7 +99,7 @@ class FakeClient:
         if "component" in props.get("scenes", {}).get("items", {}).get("properties", {}):  # the storyboard writer
             return self._next(self.storyboard, kwargs)
         for key, source in (("queries", self.plan), ("themes", self.judge), ("verdicts", self.review),
-                            ("rewrites", self.rewrite), ("ideas", self.generate), ("scenes", self.script),
+                            ("rewrites", self.rewrite), ("ideas", self.generate), ("scenes", self.script), ("takeaway", self.glance),
                             ("problems", self.script_review), ("decision", self.feedback), ("edits", self.fix)):
             if key in props:
                 return self._next(source, kwargs)

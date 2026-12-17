@@ -27,6 +27,13 @@ Sibling repos in C:\Users\Kenneth\Documents\brin:
   git and is unpinned); hyperframes-registry is optional. Requirements pin claude-agent-sdk 0.2.198. The agent's
   shell guard also refuses absolute Linux paths outside its folder (/proc/self/environ holds the API key). check-settings refuses BRAG_ENABLED=1
   when a piece is missing (brag_agent.missing_pieces), and CI's image job runs that check inside the image.
+- Stills that mean something (17 Dec, after Kenneth's first prod image: "what the hell does it mean?"): the
+  skill's Stills section now starts from a one-sentence message (NOTES.md `Message:`), a headline that says it, a
+  picture that needs no key (no charts, grids or legends), and makes the call to action optional (captions carry the
+  link). The gate adds a glance test for stills (brag_agent.glance, step content.brag-glance): one snapshot goes to
+  Opus as an owner's two-second look; unclear or off-message fails into the cheap fix rounds. GitHub skills checked
+  and why none was imported: agent/skills/brin-reel-style/SOURCE.md (the caption tells list is adapted from Corey
+  Haines' MIT marketing skills).
 - Trials 17 Dec: rounds 1 to 4 cost $4.40, $3.42, $3.72, $2.33 (the last with the meter). Style changes from
   Kenneth: five looks (not only navy to cream), centred on x 540 (checks use the Reels safe zone, not TikTok's),
   big subject and no filler, no names for callers or clients, captions "this is us, how it helps you", no black

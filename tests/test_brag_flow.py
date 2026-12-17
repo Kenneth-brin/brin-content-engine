@@ -45,7 +45,8 @@ def brag(content_services, tmp_path, monkeypatch):  # noqa: F811
         on_log("[cost] this query $1.90, 30 turns, success; reel so far $1.90")
         return seen["result"] or SessionResult(cost_usd=1.9, passed=True, log=["[cost] this query $1.90"])
 
-    def make_gate(claude, kb, links, cli=None, studio=None, still=False):
+    def make_gate(claude, kb, links, cli=None, studio=None, still=False, idea=None):
+        seen["gate_idea"] = idea
         def gate(reel):  # the paid parts of the gate (HyperFrames check, Opus review) stand in; each call says what
             seen["gates"] += 1
             return seen["gate_results"].pop(0) if seen["gate_results"] else []
@@ -181,6 +182,7 @@ def test_an_image_is_made_by_the_agent_as_a_still_and_rendered_to_a_jpg(brag, se
     p = piece(session)
     assert (p.status, p.template) == (SCRIPTED, BRAG_STILL)
     assert seen["prepared"][0]["still"] and "a still, not a reel" in seen["prompt"]
+    assert seen["gate_idea"] is not None  # the glance test judges the image against the idea it was made for
     assert seen["ceiling"] == build_budget(2.0) == 1.5  # BRAG_IMAGE_MAX_USD's default, less the fix reserve
     assert "utm_content=brag-still-" in json.loads(p.captions)["facebook"]
     assert [float(u.cost_usd) for u in _spent(session, "content.brag-still")] == [1.9]

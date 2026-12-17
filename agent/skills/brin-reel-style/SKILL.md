@@ -97,15 +97,40 @@ reels in a row in the same look when you can help it: BRIEF.md may name recent l
 
 When BRIEF.md asks for an image, make one still frame, not a reel: 1080 by 1350, `data-duration="1"`, one paused
 timeline, no motion, no sound. Start from `still/` (copied as your `reel/`): it is the kit's style at 4:5.
-- **Same character, one moment.** Pick one of the looks; the headline (two lines, line 2 italic periwinkle); one big
-  subject (a product card, a request card, a list, a calendar) centred on x 540; the sign-off at the foot (lockup,
-  "Try the live demo", the address). One picture that tells the idea at a glance: the reel's turning point, not its
-  whole story.
+
+**A still has two seconds.** An owner scrolling past must get its point without stopping to decode anything. A
+polished image that needs explaining has failed, however good it looks. Work in this order:
+
+1. **Write the message first**, before any design: one plain sentence, in the owner's words, that this image tells
+   (for example "When your desk is busy, every caller still gets a real answer"). Put it in NOTES.md as
+   `Message: ...`. If you cannot say it in one sentence, the idea is not ready: narrow it.
+2. **The headline says it.** The two-line headline (line 2 italic periwinkle) states the message itself, plainly; it
+   is not a riddle the picture solves ("Groups keep growing. / Still one desk." makes the viewer work: what groups,
+   what desk?). Concrete beats clever: a time, a question, a situation every owner knows ("It's 7:40 PM. / Someone
+   wants a price."). Never a contrast reveal ("It's not X, it's Y"), never a pun.
+3. **The picture proves it, with no key.** Pick one format and make its subject big, centred on x 540:
+   - **One real moment**: the one card that shows the message happening (the Answers card with the question asked and
+     the answer given; a request card "Waiting for you" with Approve; a missed call that was answered).
+   - **Before and after**: two states side by side or stacked, each one labelled in plain words ("Without", "With"
+     are not enough: say what changes, "6:15 PM, voicemail" and "6:15 PM, answered").
+   - **One big line**: just the headline, very large, on the look's ground, with one small product proof beneath it.
+   - **A short list**: three items at most, each a plain sentence with a check, the thing an owner would tick off.
+   Never a chart, a grid, a calendar of coloured bands, a legend, icons standing for ideas, or anything that needs a
+   key or more than one look to understand.
+4. **The glance test.** Snapshot it, look at it for two seconds as an owner who has never heard of Brin, and write
+   what you took away in NOTES.md as `Glance: ...`. If that sentence is not your Message, change the picture, not the
+   note. Code runs the same test after you, with fresh eyes, and fails the image when the two differ.
+
+- **The sign-off is optional.** The brand mark (the lockup with "Brin Front Desk") always appears, small, at the foot.
+  "Try the live demo" and the address are optional: the captions carry the link. Leave them off when they crowd the
+  message; the starter still shows the mark alone.
 - **Few words, big.** An image's caption must repeat every word on it (the brand rule), so keep the text short: about
-  25 words on screen at most, reading text 30 px or more, the key sentence 40 px or more.
+  20 words on screen at most, reading text 30 px or more, the key sentence 40 px or more.
 - **Margins:** reading text inside x 72 to 1008 and y 72 to 1278 (feeds draw nothing over a 4:5 post, but crops and
   previews take the edges).
-- **No filler and no names**, as for reels. Depth only for real content.
+- **No filler and no names**, as for reels. **One subject, no stack:** never grey or faded copies of the card
+  behind it to suggest "more of them" (say "more" in the headline instead), and nothing that pokes out from under
+  a card (a bar, a strip, a corner).
 - **Captions** (captions.json): the same voice as a reel's ("this is us, and this is how it helps you"), and they must
   carry every `data-text` and `data-said` text word for word, woven into the sentences, not listed. No music credit:
   a still has no music.
@@ -154,6 +179,16 @@ the kit does (cards 720 wide at x 180, headlines centred in it). A reel that loo
   Facebook and LinkedIn carry `{link}` exactly once where the demo link goes and no web address; Instagram writes
   `brinfrontdesk.com/demo` and says "link in bio". No caption line starts with a single word and a colon. When the reel
   uses brag's music, end each caption with the line `Music: Sascha Ende, ende.app (CC BY 4.0)`.
+  **Write like a person** (adapted from Corey Haines' marketing skills, MIT: see SOURCE.md): open with something
+  specific (a time, a situation, a question an owner hears), not a formula. None of these: contrast reveals ("It's not
+  X, it's Y"), negation lists ("No X, no Y, no Z"), a claim followed by a comma and more restating clauses,
+  self-answered questions or colon reveals ("The result? ..."), stock phrases ("Say goodbye to", "Unlock", "Here's the
+  thing", "reimagined"), one short sentence per line for the whole post, engagement bait ("Thoughts?", "Agree?"),
+  emoji as bullets. At most one fragment or list of three per caption.
+  **Clinical questions** (symptoms, side effects, aftercare, medication, pregnancy): say only that the line does
+  not answer them and passes them to your team. Never that it answers them, never "the same words every time",
+  and no emergencies (they have their own script). A caller's question on screen is a made-up example: show it
+  as data-ui on a product card, never introduced with "Example question:".
 - `NOTES.md`: a few lines: the angle, the beats with their times, the music, what you checked.
 - **Before you stop:** run `python -m engine.content.brag_agent locks reel` (add `--still` for a still). It runs code's
   own checks on your page and captions, the same ones the gate runs after you. Fix until it prints `clean`: a problem

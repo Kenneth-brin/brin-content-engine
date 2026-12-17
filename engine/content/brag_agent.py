@@ -270,10 +270,11 @@ Use the brag skill (/brag --full) for its planning, composition and looking, tog
 which wins wherever they disagree; read its "Stills" section first. Read the kit (kit/), the pattern reel (patterns/)
 and CLEAN.md for the style's pieces, and be creative inside the style. Your project is reel/ (a copy of the starter
 still, still/ in the skill, to start from). Format: one frame, 1080x1350 (4:5), data-duration 1, no motion, no sound.
-Work in this folder only. When reel/ passes `npx --yes hyperframes@0.10.22 check` with 0 errors and no layout warnings,
-and reel/captions.json and reel/NOTES.md are written, stop. Before you stop, run
-`python -m engine.content.brag_agent locks reel` (code's own checks on your page and captions; add `--still` for a
-still) and fix until it prints `clean`."""
+Write its one-sentence message first (NOTES.md, `Message: ...`) and design to it; the glance test in that section is
+not optional: code runs it again after you. Work in this folder only. When reel/ passes
+`npx --yes hyperframes@0.10.22 check` with 0 errors and no layout warnings, and reel/captions.json and reel/NOTES.md
+are written, stop. Before you stop, run `python -m engine.content.brag_agent locks reel --still` (code's own checks on
+your page and captions) and fix until it prints `clean`."""
 
 
 FIX_PROMPT = """Code checked reel/ after you stopped, with the same gate every post goes through, and it found these
@@ -541,10 +542,68 @@ def read_captions(reel: Path) -> dict[str, str]:
     return {p: str(data.get(p, "")).strip() for p in cap.PLATFORMS}
 
 
+GLANCE_SYSTEM = """You are the owner of a small US med spa, scrolling Instagram between clients. An image from Brin
+Front Desk (a virtual assistant that answers a med spa's phone) passes on screen for about two seconds. Say honestly
+what you took away from it in that time, as one plain sentence in your own words. Then judge it: an image passes only
+when that takeaway is clear without decoding anything (no legend, chart or riddle to work out) and says what the post
+meant to say. If it does not pass, name what got in the way and what one change would make the point land, in a
+sentence each. Judge only the message, not the brand rules or the wording: other checks cover those."""
+
+GLANCE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "takeaway": {"type": "string"},  # what an owner got from two seconds, in one sentence
+        "clear": {"type": "boolean"},  # got without decoding anything
+        "on_message": {"type": "boolean"},  # the takeaway is the post's message
+        "problems": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["takeaway", "clear", "on_message", "problems"],
+    "additionalProperties": False,
+}
+
+
+def glance_prompt(idea: Idea | None, message: str) -> str:
+    meant = message or "(the agent wrote no Message line in NOTES.md)"
+    about = f"\n\nThe idea it was made for:\n{_idea_block(idea)}" if idea is not None else ""
+    return f"The image is above. What it meant to say, in one sentence: {meant}{about}"
+
+
+def written_message(reel: Path) -> str:
+    """The agent's `Message: ...` line in NOTES.md (SKILL.md, "Stills"), or an empty string."""
+    try:
+        notes = (reel / "NOTES.md").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    found = re.search(r"^\W*Message\W*:\s*(.+)$", notes, re.M | re.I)
+    return found.group(1).strip(" *_`")[:300] if found else ""
+
+
+def glance(claude, studio, reel: Path, idea: Idea | None) -> list[str]:
+    """The glance test on a still: a picture of it, two seconds of an owner's attention, one sentence. Problems when
+    the point is unclear or is not the post's message (Kenneth, 17 Dec 2026: "what the hell does it mean?")."""
+    shots = reel.parent / "glance"  # outside reel/, so nothing of it is posted
+    try:
+        pictures = studio.frames(template_for(reel, "glance", still=True), [0.5], shots)
+    finally:
+        shutil.rmtree(shots, ignore_errors=True)
+    if not pictures:
+        return ["glance: no picture of the still could be taken to judge it"]
+    verdict = claude.structured(step="content.brag-glance", model=OPUS, system=GLANCE_SYSTEM,
+                                prompt=glance_prompt(idea, written_message(reel)), schema=GLANCE_SCHEMA,
+                                effort="medium", max_tokens=2000, images=[pictures[0][1]])
+    if verdict.get("clear") is True and verdict.get("on_message") is True:
+        return []
+    took = str(verdict.get("takeaway") or "").strip()
+    listed = [str(x).strip() for x in verdict.get("problems") or [] if str(x).strip()]
+    lead = f'an owner glancing at it takes away "{took}"' if took else "an owner glancing at it takes nothing away"
+    return [f"glance: {lead}; " + (" ".join(listed) or "the point is not clear at a glance")]
+
+
 def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, studio=None,
-              still: bool = False) -> Callable[[Path], list[str]]:
+              still: bool = False, idea: Idea | None = None) -> Callable[[Path], list[str]]:
     """The gate every post goes through, for a reel the agent made: code's locks on the page, the captions' rules, the
-    HyperFrames check, then the Opus review. Returns the problems (empty: it passes)."""
+    HyperFrames check, then the Opus review; for a still, last, the glance test. Returns the problems (empty: it
+    passes)."""
     from .editor import Studio
     from .script import REVIEW_EFFORT, REVIEW_SCHEMA, REVIEW_SYSTEM, review_prompt
 
@@ -569,6 +628,8 @@ def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, 
             listed = [str(x) for x in verdict.get("problems") or [] if str(x).strip()]
             if verdict.get("passes") is not True or listed:
                 problems += [f"review: {x}" for x in listed] or ["review: failed without a reason"]
+        if not problems and still:
+            problems += glance(claude, studio, reel, idea)
         return problems
 
     return gate
@@ -607,7 +668,7 @@ def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: dat
         why = "it reached its spending limit" if session.hit_ceiling else (session.subtype or "the agent stopped")
         return ReelOutcome("failed", cost_usd=session.cost_usd, notes=notes,
                            reason=f"The video agent did not finish the {'image' if still else 'reel'}: {why}.")
-    gate = gate or make_gate(claude, kb, links, cli, still=still)
+    gate = gate or make_gate(claude, kb, links, cli, still=still, idea=idea)
     problems = gate(reel)
     notes.append("[gate after the build] " + ("passed" if not problems else "; ".join(problems)))
     for round_no in range(1, FIX_ROUNDS + 1):
@@ -640,6 +701,11 @@ The page's rules (code checks them again after your edits):
   words: a time, an hour). Text too long for its mark moves to another element with the right mark.
 - Never "AI", no em dashes, never "booked" or "confirmed", no names for callers or clients, no claims beyond the
   product's facts. Only the brand palette; filters name blur() and brightness() together.
+- On clinical questions, captions say only that the line does not answer them and passes them to the team: never
+  that it answers them, never "the same words every time", no emergencies.
+- A "glance:" problem means an owner scrolling past did not get the image's point in two seconds. Make the headline
+  (the two data-text lines) state the message plainly, remove or shrink whatever distracts from it, and repeat any new
+  words in every caption.
 - Captions: Facebook and LinkedIn carry {link} exactly once; Instagram has no {link} and writes brinfrontdesk.com/demo;
   no line starts with one word and a colon; quote only texts shown on the page, word for word."""
 
