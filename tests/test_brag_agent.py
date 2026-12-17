@@ -2,6 +2,7 @@
 does around it: the workspace, the guard, the page locks and the gate. HyperFrames and Claude are stand-ins."""
 
 import asyncio
+import sys
 import json
 from datetime import date
 from pathlib import Path
@@ -62,14 +63,26 @@ def test_the_guard_keeps_the_session_in_its_workspace(tmp_path):
     def verdict(tool, given):
         return asyncio.run(can_use(tool, given, None)).behavior
 
+    outside = tmp_path.parent / "elsewhere" / "secret.txt"  # absolute on Windows and on Linux alike
     assert verdict("Read", {"file_path": str(tmp_path / "reel" / "index.html")}) == "allow"
-    assert verdict("Read", {"file_path": "C:/Windows/win.ini"}) == "deny"
+    assert verdict("Read", {"file_path": str(outside)}) == "deny"
     assert verdict("Write", {"file_path": str(tmp_path / ".claude" / "skills" / "brag" / "SKILL.md")}) == "deny"
     assert verdict("Bash", {"command": "npx --yes hyperframes@0.10.22 check"}) == "allow"
     assert verdict("Bash", {"command": "curl https://x.test"}) == "deny"
-    assert verdict("Bash", {"command": "cat C:/Users/someone/.ssh/id_rsa"}) == "deny"
+    assert verdict("Bash", {"command": f"cat {outside}"}) == "deny"
+    assert verdict("Bash", {"command": "ls reel 2>/dev/null"}) == "allow"
     assert verdict("WebFetch", {"url": "https://x.test"}) == "deny"
     assert verdict("Skill", {"skill": "brag"}) == "allow"
+    if sys.platform != "win32":  # the server: every /path is absolute (17 Dec 2026: these were allowed)
+        assert verdict("Bash", {"command": "cat /proc/self/environ"}) == "deny"  # holds the API key
+        assert verdict("Bash", {"command": "head -c 200 /etc/passwd"}) == "deny"
+        assert verdict("Bash", {"command": f"ls {tmp_path / 'reel'}"}) == "allow"
+
+
+def test_posix_paths_in_commands_are_found_but_not_urls():
+    from engine.content.brag_agent import _POSIX_ABSOLUTE
+    found = _POSIX_ABSOLUTE.findall("cat /proc/self/environ; ls ./reel && curl https://x.test/a 2>/dev/null")
+    assert found == ["/proc/self/environ", "/dev/null"]
 
 
 class FakeStudio:

@@ -42,7 +42,10 @@ from .templates import Template
 REPO = Path(__file__).resolve().parents[2]
 AGENT_DIR = REPO / "agent"
 STYLE_SKILL = AGENT_DIR / "skills" / "brin-reel-style"
-HYPERFRAMES_SKILLS = ("hyperframes", "hyperframes-cli", "hyperframes-registry", "media-use")
+HYPERFRAMES_SKILLS = ("hyperframes", "hyperframes-cli", "media-use")  # shipped inside the hyperframes npm package
+# Used when present, never required: the registry's blocks come only from a git download (`hyperframes skills update`),
+# and the agent builds from the Brin kit and patterns instead.
+OPTIONAL_SKILLS = ("hyperframes-registry",)
 SKILLS = ("brag", "brin-reel-style", *HYPERFRAMES_SKILLS)
 CLI = "npx --yes hyperframes@0.10.22"
 MUSIC_CREDIT = "Music: Sascha Ende, ende.app (CC BY 4.0)"
@@ -115,7 +118,7 @@ def skill_sources(user_skills: Path | None = None) -> dict[str, Path]:
     home = Path.home()
     user_skills = user_skills or home / ".claude" / "skills"
     found = {}
-    for name in SKILLS:
+    for name in (*SKILLS, *OPTIONAL_SKILLS):
         for candidate in (AGENT_DIR / "skills" / name, user_skills / name,
                           *sorted((home / ".claude" / "plugins" / "cache").glob(f"*/*/*/skills/{name}"))):
             if (candidate / "SKILL.md").is_file():
@@ -186,6 +189,10 @@ _NETWORK = re.compile(r"\b(curl|wget|Invoke-WebRequest|iwr|ssh|scp|ftp|nc|git\s+
 _DESTRUCTIVE = re.compile(r"rm\s+-[a-z]*r[a-z]*f?\s+(/|~|\.\.)|\bformat\b|\bshutdown\b|\bdel\s+/s|Remove-Item.*-Recurse.*\.\.|"
                           r"\bpip\s+install|\bnpm\s+(install|i)\s+-g|\bsetx?\b\s|\breg\s+(add|delete)", re.I)
 _ABSOLUTE = re.compile(r"(?<![\w.])(?:[A-Za-z]:[\\/]|/[a-z]/|~[\\/])[^\s'\"]*")
+# Any absolute POSIX path in a command (the server is Linux: /etc/passwd, /proc/self/environ, /app/.env). Not inside a
+# URL or after another path character; a redirect to /dev/null and friends is fine.
+_POSIX_ABSOLUTE = re.compile(r"(?<![\w.:/~-])/[^\s'\";|&<>()]+")
+_HARMLESS = ("/dev/null", "/dev/stdout", "/dev/stderr")
 
 
 def guard(workspace: Path):
@@ -218,6 +225,10 @@ def guard(workspace: Path):
             for found in _ABSOLUTE.findall(command):
                 if not inside(found.replace("/c/", "C:/", 1) if found.startswith("/c/") else found):
                     return PermissionResultDeny(message=f"Stay inside your working folder ({root}); {found} is outside it.")
+            if root.as_posix().startswith("/"):  # on Linux every /path is absolute, not only drive letters
+                for found in _POSIX_ABSOLUTE.findall(command):
+                    if found not in _HARMLESS and not inside(found):
+                        return PermissionResultDeny(message=f"Stay inside your working folder ({root}); {found} is outside it.")
             return PermissionResultAllow()
         if tool in ("Skill", "TodoWrite", "ToolSearch"):
             return PermissionResultAllow()
@@ -266,7 +277,7 @@ async def _run_session(workspace: Path, limits: AgentLimits, env: dict[str, str]
     from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, ResultMessage, TextBlock, ToolUseBlock
 
     options = ClaudeAgentOptions(
-        cwd=str(workspace), model=model, skills=list(SKILLS), setting_sources=["project"],
+        cwd=str(workspace), model=model, skills=sorted(skill_sources()), setting_sources=["project"],
         tools=["Read", "Write", "Edit", "Glob", "Grep", "Bash", "Skill", "TodoWrite"],
         permission_mode="default", can_use_tool=guard(workspace), max_budget_usd=limits.budget_usd,
         max_turns=limits.max_turns, effort="high", env=env,
