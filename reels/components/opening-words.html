@@ -1,0 +1,55 @@
+<style>
+      /* opening-words: the demo card; the line's bubble types the product's two fixed opening sentences word by word,
+         underlining "virtual assistant" and "transcribed". The card lifts away as the scene ends. */
+      .c-opening-words .card-face { left: 120px; top: 288px; width: 768px; height: 552px; }
+      .c-opening-words .card-top { justify-content: flex-start; }
+      .c-opening-words .turn { position: absolute; left: 24px; top: 112px; max-width: 86%; padding: 18px 26px 22px; }
+      .c-opening-words .say { font-size: 34px; line-height: 1.4; }
+      .c-opening-words .say .gap { display: block; height: 10px; }
+      .c-opening-words .say .u { background-image: linear-gradient(135deg, #17ead9, #6078ea); background-repeat: no-repeat; background-position: 0 92%; background-size: 0% 8px; }
+</style>
+<template data-part="body">
+        <span id="__P__identity" class="src" data-var-text="__P__identity">You are speaking with a virtual assistant.</span>
+        <span id="__P__transcribed" class="src" data-var-text="__P__transcribed">This call is transcribed so we can take your message accurately.</span>
+        <div class="card-face">
+          <div class="card-top"><span class="live"><i></i>Demo line</span></div>
+          <div class="turn line"><span class="who" data-layout-ignore>Brin</span><p id="__P__say" class="say"></p></div>
+        </div>
+</template>
+<script data-part="timeline">
+      {
+        // The bubble is built from the declared sentences, so what is typed is always exactly the product's words.
+        const say = document.getElementById("__P__say");
+        const words = [];
+        const MARKED = [["virtual", "assistant"], ["transcribed"]];
+        const bare = (w) => w.toLowerCase().replace(/[^a-z]/g, "");
+        ["__P__identity", "__P__transcribed"].forEach((id, s) => {
+          if (s > 0) say.appendChild(Object.assign(document.createElement("span"), { className: "gap" }));
+          const list = text(id).split(/\s+/).filter(Boolean);
+          for (let i = 0; i < list.length; i++) {
+            const run = MARKED.find((m) => m.every((w, k) => bare(list[i + k] || "") === w));
+            const holder = run ? say.appendChild(Object.assign(document.createElement("span"), { className: "u" })) : say;
+            const take = run ? run.length : 1;
+            let tail = "";
+            for (let k = 0; k < take; k++) {
+              let word = list[i + k];
+              if (run && k === take - 1) { tail = word.match(/[.,!?;:]*$/)[0]; word = word.slice(0, word.length - tail.length); }
+              const span = Object.assign(document.createElement("span"), { className: "w", textContent: word });
+              holder.appendChild(span);
+              words.push([span]);
+              if (k < take - 1) holder.appendChild(document.createTextNode(" "));
+            }
+            if (tail) words[words.length - 1].push(say.appendChild(Object.assign(document.createElement("span"), { className: "w", textContent: tail })));
+            say.appendChild(document.createTextNode(" "));
+            i += take - 1;
+          }
+        });
+        land("#__P__root .card-face", __S__ * F);
+        grow("#__P__root .turn", (__S__ + 11) * F);
+        words.forEach((w, n) => tl.fromTo(w, { opacity: 0 }, { opacity: 1, duration: 2 * F, ease: "none" }, (__S__ + 17 + 4 * n) * F));
+        const typed = __S__ + 17 + 4 * words.length;
+        document.querySelectorAll("#__P__root .say .u").forEach((u, n) =>
+          tl.fromTo(u, { backgroundSize: "0% 8px" }, { backgroundSize: "100% 8px", duration: 12 * F, ease: "power2.out" }, (typed + 6 + 14 * n) * F));
+        lift("#__P__root .card-face", __E__ * F);
+      }
+</script>

@@ -1,0 +1,31 @@
+<style>
+      /* demo-call: one exchange on the product's demo card (the caller's question, the line's real fixed reply and its
+         tag), with a short rule written under the card. The card lifts away as the scene ends. */
+      .c-demo-call .card-face { left: 120px; top: 288px; width: 768px; height: 552px; }
+      .c-demo-call .rule { position: absolute; left: 120px; top: 884px; width: 660px; }
+      .c-demo-call .rule h2 { font-size: 84px; line-height: 1.02; }
+      .c-demo-call .rule .bar { margin-top: 28px; }
+</style>
+<template data-part="body">
+        <div class="card-face">
+          <div class="card-top"><span class="live"><i></i>Demo line</span><span class="clock" data-var-text="__P__time">9:12 PM</span></div>
+          <div class="thread" data-layout-allow-overflow>
+            <div class="exchange">
+              <div class="turn caller q"><span class="who" data-layout-ignore>Caller</span><p data-var-text="__P__q">Is Botox safe while I'm pregnant?</p></div>
+              <div class="turn line a"><span class="who" data-layout-ignore>Brin</span><p data-var-text="__P__a">That&apos;s something your provider should advise you on. I can pass your question along to the team.</p></div>
+              <div class="tag" data-var-text="__P__tag">Passed to your team</div>
+            </div>
+          </div>
+        </div>
+        <div class="rule"><h2 class="big" data-var-text="__P__rule">No medical advice.</h2><i class="bar"></i></div>
+</template>
+<script data-part="timeline">
+      land("#__P__root .card-face", __S__ * F);
+      grow("#__P__root .q", (__S__ + 14) * F);
+      grow("#__P__root .a", (__S__ + 38) * F);
+      grow("#__P__root .tag", (__S__ + 62) * F);
+      write("#__P__root .rule h2", (__S__ + 76) * F);
+      bar("#__P__root .rule .bar", (__S__ + 82) * F);
+      unwrite("#__P__root .rule > *", __E__ * F);
+      lift("#__P__root .card-face", __E__ * F);
+</script>

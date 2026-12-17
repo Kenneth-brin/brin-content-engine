@@ -28,6 +28,16 @@ TODAY = date(2026, 12, 15)  # a Tuesday
 MORNING = datetime(2026, 12, 15, 14, 5, tzinfo=timezone.utc)  # 08:05 Central
 AFTER_CUTOFF = datetime(2026, 12, 15, 21, 1, tzinfo=timezone.utc)  # 15:01 Central
 MARKETING = ["maria@x.test", "sam@x.test"]
+# Before emailing, the flow asks the real clock whether 3 PM has passed for the day it is making ideas for. These
+# tests run on fixed days around TODAY, so that clock is pinned before all of them; a test that needs another moment
+# passes its own now= or sets flow.utcnow itself. (Unpinned, the bank tests began failing at 3 PM Central on
+# 14 December 2026, the cutoff of TODAY - 1.)
+CLOCK = datetime(2026, 12, 1, 14, 0, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def pinned_clock(monkeypatch):
+    monkeypatch.setattr(flow, "utcnow", lambda: CLOCK)
 
 
 @pytest.fixture

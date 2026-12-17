@@ -1,0 +1,23 @@
+<style>
+      /* end-card: the lockup, "Front Desk", the landing page phone's "Demo line" header, the call to action, the link. */
+      .c-end-card { background: var(--ground); }
+      .c-end-card .mark { position: absolute; left: 120px; top: 300px; width: 200px; transform-origin: 0% 50%; }
+      .c-end-card .name { position: absolute; left: 120px; top: 596px; font-family: "Fraunces", serif; font-size: 64px; line-height: 1.1; color: var(--lockup-text); }
+      .c-end-card .live { position: absolute; left: 120px; top: 716px; font-size: 30px; font-weight: 500; color: var(--ink-2); }
+      .c-end-card .cta { position: absolute; left: 120px; top: 800px; width: 660px; font-size: 88px; line-height: 1.02; }
+      .c-end-card .url { position: absolute; left: 120px; top: 1150px; font-size: 44px; font-weight: 500; color: var(--link); }
+</style>
+<template data-part="body">
+        <img class="mark" src="assets/brand/lockup-frontdesk.png" alt="Brin" />
+        <div class="name">Front Desk</div>
+        <div class="live"><i></i><span>Demo line</span></div>
+        <h1 class="cta big" data-var-text="__P__cta">Hear it answer before you decide.</h1>
+        <div class="url" data-var-text="__P__url">brinfrontdesk.com/demo</div>
+</template>
+<script data-part="timeline">
+      tl.fromTo("#__P__root .mark", { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 16 * F, ease: "power3.out" }, __S__ * F);
+      write("#__P__root .name", (__S__ + 6) * F);
+      write("#__P__root .live", (__S__ + 10) * F);
+      write("#__P__root .cta", (__S__ + 14) * F);
+      write("#__P__root .url", (__S__ + 18) * F);
+</script>

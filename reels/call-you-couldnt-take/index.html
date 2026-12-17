@@ -1,0 +1,251 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"time","type":"string","label":"Time of the call","default":"2:40 PM","maxLength":8},
+    {"id":"situation","type":"string","label":"Why nobody can pick up (the hook)","default":"Your desk is checking out two clients.","maxLength":56},
+    {"id":"q1","type":"string","label":"The caller asks","default":"Is it normal to have swelling two days after filler?","maxLength":60},
+    {"id":"a1","type":"string","label":"The line answers (the product&apos;s words)","default":"That&apos;s something your provider should advise you on. I can pass your question along to the team.","maxLength":140},
+    {"id":"tag1","type":"string","label":"Tag under the answer (empty for none)","default":"Passed to your team","maxLength":28},
+    {"id":"beat","type":"string","label":"Line under the card","default":"Answered while you were busy.","maxLength":32},
+    {"id":"caller_name","type":"string","label":"Caller (made up: first name and initial)","default":"Dana W.","maxLength":20},
+    {"id":"day","type":"string","label":"Weekday under the time","default":"Thu","maxLength":3},
+    {"id":"kind1","type":"string","label":"Kind of call (the product&apos;s label)","default":"Clinical question","maxLength":32},
+    {"id":"outcome1","type":"string","label":"Outcome (the product&apos;s label)","default":"Passed to your team","maxLength":28},
+    {"id":"next","type":"string","label":"Recommended next step (the product&apos;s words)","default":"Call the caller back. A clinical or emergency question was refused and routed to the team.","maxLength":100},
+    {"id":"closing","type":"string","label":"Closing line","default":"Leaves your team a message, not a voicemail.","maxLength":48},
+    {"id":"cta","type":"string","label":"Call to action","default":"Hear it answer before you decide.","maxLength":40},
+    {"id":"url","type":"string","label":"Link","default":"brinfrontdesk.com/demo","maxLength":32}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <!-- GSAP 3.15.0, local so a render never depends on a CDN (the copy HyperFrames 0.10.22 bundles). -->
+    <script src="assets/vendor/gsap-3.15.0.min.js"></script>
+    <style>
+      /* The brand's own faces (OFL, from brin-social-poster/poster/static/fonts). */
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; }
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-wght.ttf") format("truetype"); font-weight: 100 900; }
+
+      /* BRAG-PLAN.md: the three-things reel's look and the portal's Calls row.
+         Safe area (every platform): y 288 to 1248, x 120 to 888, and x up to 780 below y 840. */
+      :root {
+        --ground: #faf7f1;
+        --ink: #1e1810;
+        --ink-2: #4a4036;
+        --ink-3: #6b6257;
+        --line: #e6dfd3;
+        --card: #fffdf8;
+        --bubble: #f4efe6;
+        --accent: linear-gradient(135deg, #17ead9, #6078ea);
+        --link: #4356c9;
+        --accent-wash: rgba(96, 120, 234, 0.1);
+        --lockup-text: #177087;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--ground); font-family: "Geist", sans-serif; color: var(--ink); }
+      #root { position: relative; width: 100%; height: 100%; background: var(--ground); }
+
+      /* ------------------------------------------------------- the busy desk */
+      #s1 { position: absolute; left: 120px; top: 300px; width: 768px; height: 600px; }
+      #s1-time { display: block; font-size: 34px; font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+      #situation { margin-top: 26px; font-family: "Fraunces", serif; font-weight: 400; font-size: 88px; line-height: 1.04; letter-spacing: -0.03em; text-wrap: balance; }
+      #chip { position: absolute; left: 0; top: 500px; display: flex; align-items: center; gap: 22px; }
+      #phone { position: relative; width: 64px; height: 64px; border-radius: 50%; background: var(--ink); }
+      #phone b { position: absolute; inset: 22px; border-radius: 50%; background: var(--ground); }
+      #ring { position: absolute; inset: -2px; border-radius: 50%; border: 3px solid var(--ink); }
+      #chip-text { display: flex; flex-direction: column; gap: 2px; }
+      #chip-number { font-size: 36px; font-weight: 600; font-variant-numeric: tabular-nums; }
+      #chip-state { font-size: 28px; font-weight: 500; color: var(--ink-3); }
+
+      /* --------------------------------------------- the call, on the demo card */
+      #card { position: absolute; left: 120px; top: 288px; width: 768px; height: 552px; }
+      #card-face { position: absolute; inset: 0; background: var(--card); border: 2px solid var(--line); border-radius: 44px; box-shadow: 0 28px 60px -24px rgba(30, 24, 16, 0.22); }
+      .card-top { position: absolute; left: 36px; right: 36px; top: 26px; display: flex; justify-content: space-between; align-items: center; padding-bottom: 20px; border-bottom: 2px solid var(--line); font-size: 28px; font-weight: 500; color: var(--ink-2); }
+      .live { display: flex; align-items: center; gap: 14px; }
+      .live i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+      .clock { font-variant-numeric: tabular-nums; }
+      #thread { position: absolute; left: 24px; right: 24px; top: 100px; bottom: 18px; overflow: hidden; }
+      .exchange { position: absolute; left: 0; right: 0; top: 10px; display: flex; flex-direction: column; gap: 14px; }
+      .turn { max-width: 84%; padding: 14px 22px 16px; border-radius: 28px; }
+      .turn .who { display: block; margin-bottom: 4px; font-size: 20px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+      .turn p { font-size: 28px; line-height: 1.34; }
+      .turn.caller { align-self: flex-end; background: var(--ink); color: var(--ground); border-bottom-right-radius: 10px; transform-origin: 100% 100%; }
+      .turn.caller .who { color: var(--ground); opacity: 0.75; }
+      .turn.line { align-self: flex-start; background: var(--bubble); border: 2px solid var(--line); border-bottom-left-radius: 10px; transform-origin: 0% 100%; }
+      .turn.line .who { color: var(--ink-3); }
+      .tag { align-self: flex-start; display: flex; align-items: center; gap: 12px; font-size: 28px; font-weight: 500; color: var(--ink-2); transform-origin: 0% 50%; }
+      .tag::before { content: ""; width: 10px; height: 30px; border-radius: 5px; background: var(--accent); }
+      .tag:empty { display: none; }
+      #beat-wrap { position: absolute; left: 120px; top: 884px; width: 660px; }
+      #beat { font-family: "Fraunces", serif; font-weight: 400; font-size: 84px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+      #beat-bar { display: block; width: 140px; height: 10px; margin-top: 28px; border-radius: 5px; background: var(--accent); }
+
+      /* ---------------------------------------------- the owner's Calls list */
+      /* Stacked, so the next step always follows the row, however tall the row grows. */
+      #calls { position: absolute; left: 120px; top: 300px; width: 768px; height: 940px; display: flex; flex-direction: column; gap: 30px; }
+      #calls-title { font-family: "Fraunces", serif; font-weight: 400; font-size: 64px; line-height: 1.1; letter-spacing: -0.02em; }
+      #row { width: 768px; display: flex; gap: 28px; padding: 28px 32px; background: #ffffff; border: 2px solid var(--line); border-radius: 24px; box-shadow: 0 18px 40px -24px rgba(30, 24, 16, 0.2); }
+      .stamp { display: flex; flex-direction: column; align-items: flex-start; min-width: 112px; }
+      #stamp-main { font-size: 44px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+      #stamp-sub { font-size: 28px; font-weight: 500; color: var(--ink-3); }
+      .row-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+      .row-title { font-size: 40px; font-weight: 600; line-height: 1.2; }
+      .row-title .num { white-space: nowrap; font-weight: 400; font-size: 34px; color: var(--ink-3); }
+      #kind { font-size: 30px; font-weight: 500; color: var(--ink-2); }
+      .pills { display: flex; gap: 12px; margin-top: 10px; }
+      #outcome { white-space: nowrap; font-size: 28px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--link); background: var(--accent-wash); border-radius: 999px; padding: 8px 18px; }
+      #next-wrap { width: 660px; margin-top: 20px; }
+      #next-bar { display: block; width: 140px; height: 10px; margin-bottom: 26px; border-radius: 5px; background: var(--accent); }
+      #next-head { display: block; font-size: 30px; font-weight: 500; color: var(--ink-3); margin-bottom: 12px; }
+      #next { font-size: 44px; font-weight: 500; line-height: 1.3; color: var(--ink); text-wrap: pretty; }
+
+      /* ----------------------------------------------------- the closing line */
+      #closing-wrap { position: absolute; left: 120px; top: 640px; width: 660px; }
+      #closing-bar { display: block; width: 140px; height: 10px; margin-bottom: 36px; border-radius: 5px; background: var(--accent); }
+      #closing { font-family: "Fraunces", serif; font-weight: 400; font-size: 88px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+
+      /* ------------------------------------------------------ the end card */
+      #end { position: absolute; inset: 0; background: var(--ground); }
+      #end-mark { position: absolute; left: 120px; top: 300px; width: 200px; transform-origin: 0% 50%; }
+      #end-name { position: absolute; left: 120px; top: 596px; font-family: "Fraunces", serif; font-size: 64px; line-height: 1.1; color: var(--lockup-text); }
+      #end-live { position: absolute; left: 120px; top: 716px; display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 500; color: var(--ink-2); }
+      #end-live i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+      #end-cta { position: absolute; left: 120px; top: 800px; width: 660px; font-family: "Fraunces", serif; font-weight: 400; font-size: 88px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+      #end-url { position: absolute; left: 120px; top: 1150px; font-size: 44px; font-weight: 500; color: var(--link); }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="26.6" data-width="1080" data-height="1920">
+      <!-- Scene 1: the hook. Frame 0 already shows the time, the situation and the call nobody can take. -->
+      <div id="s1" class="clip" data-start="0" data-duration="3.333" data-track-index="2">
+        <span id="s1-time" data-var-text="time">2:40 PM</span>
+        <h2 id="situation" data-var-text="situation">Your desk is checking out two clients.</h2>
+        <div id="chip">
+          <div id="phone"><b></b><i id="ring" data-layout-ignore></i></div>
+          <div id="chip-text"><span id="chip-number">(713) 555-0142</span><span id="chip-state">calling</span></div>
+        </div>
+      </div>
+
+      <!-- Scene 2: the call on the demo card; it lifts out of frame at the start of scene 3 -->
+      <div id="card" class="clip" data-start="3" data-duration="10.067" data-track-index="1">
+        <div id="card-face">
+          <div class="card-top">
+            <span class="live"><i></i>Demo line</span>
+            <span id="clock" class="clock" data-var-text="time">2:40 PM</span>
+          </div>
+          <div id="thread" data-layout-allow-overflow>
+            <div class="exchange">
+              <div id="q1" class="turn caller"><span class="who" data-layout-ignore>Caller</span><p data-var-text="q1">Is it normal to have swelling two days after filler?</p></div>
+              <div id="a1" class="turn line"><span class="who" data-layout-ignore>Brin</span><p data-var-text="a1">That&apos;s something your provider should advise you on. I can pass your question along to the team.</p></div>
+              <div id="t1" class="tag" data-var-text="tag1">Passed to your team</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="beat-wrap" class="clip" data-start="5.333" data-duration="7.4" data-track-index="2" data-hold>
+        <h2 id="beat" data-var-text="beat">Answered while you were busy.</h2><i id="beat-bar"></i>
+      </div>
+
+      <!-- Scene 3: the owner's Calls list, as the portal draws a row, and the call's recommended next step -->
+      <div id="calls" class="clip" data-start="12.4" data-duration="7.533" data-track-index="3" data-hold>
+        <h2 id="calls-title">Calls</h2>
+        <div id="row">
+          <span class="stamp"><span id="stamp-main">14:40</span><span id="stamp-sub" data-var-text="day">Thu</span></span>
+          <span class="row-main">
+            <span class="row-title"><span data-var-text="caller_name">Dana W.</span> <span class="num">(713) 555-0142</span></span>
+            <span id="kind" data-var-text="kind1">Clinical question</span>
+            <span class="pills"><span id="outcome" data-var-text="outcome1">Passed to your team</span></span>
+          </span>
+        </div>
+        <div id="next-wrap">
+          <i id="next-bar"></i>
+          <span id="next-head">Recommended next step</span>
+          <p id="next" data-var-text="next">Call the caller back. A clinical or emergency question was refused and routed to the team.</p>
+        </div>
+      </div>
+
+      <!-- Scene 4: the closing line -->
+      <div id="closing-wrap" class="clip" data-start="19.6" data-duration="3.9" data-track-index="2">
+        <i id="closing-bar"></i>
+        <p id="closing" data-var-text="closing">Leaves your team a message, not a voicemail.</p>
+      </div>
+
+      <!-- Scene 5: the end card -->
+      <div id="end" class="clip" data-start="23.5" data-duration="3.1" data-track-index="1">
+        <img id="end-mark" src="assets/brand/lockup-frontdesk.png" alt="Brin" />
+        <div id="end-name">Front Desk</div>
+        <div id="end-live"><i></i><span>Demo line</span></div>
+        <h1 id="end-cta" data-var-text="cta">Hear it answer before you decide.</h1>
+        <div id="end-url" data-var-text="url">brinfrontdesk.com/demo</div>
+      </div>
+
+      <!-- Sound (BRAG-PLAN.md): the series' piano bed; brag's CC0 drops and key presses, few and soft. -->
+      <audio id="bgm" class="clip" src="assets/bgm/track.mp3" data-start="0" data-duration="26.6" data-track-index="5"
+             data-volume="0.7" data-fade-out="1.6"></audio>
+      <audio id="sfx-card" class="clip" src="assets/sfx/drop_001.ogg" data-start="3" data-duration="0.11" data-track-index="6" data-volume="0.55"></audio>
+      <audio id="sfx-beat" class="clip" src="assets/sfx/keypress-004.wav" data-start="5.733" data-duration="0.25" data-track-index="6" data-volume="0.5"></audio>
+      <audio id="sfx-row" class="clip" src="assets/sfx/drop_002.ogg" data-start="13.133" data-duration="0.19" data-track-index="6" data-volume="0.55"></audio>
+      <audio id="sfx-next" class="clip" src="assets/sfx/keypress-019.wav" data-start="14.2" data-duration="0.25" data-track-index="6" data-volume="0.5"></audio>
+      <audio id="sfx-end" class="clip" src="assets/sfx/drop_001.ogg" data-start="23.5" data-duration="0.11" data-track-index="7" data-volume="0.55"></audio>
+    </div>
+
+    <script>
+      // The Calls list shows the time on a 24-hour clock ("14:40"), as the portal does: worked out from the call's time.
+      const said = (document.getElementById("clock").textContent || "").trim();
+      const hm = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(said);
+      document.getElementById("stamp-main").textContent =
+        hm ? String((Number(hm[1]) % 12) + (hm[3] === "PM" ? 12 : 0)).padStart(2, "0") + ":" + hm[2] : said;
+
+      // BRAG-PLAN.md, in frames at 30 fps. Everything is a function of timeline time; landed things hold still.
+      const F = 1 / 30;
+      const tl = gsap.timeline({ paused: true });
+      const grow = (sel, at) =>
+        tl.fromTo(sel, { scale: 0.9, opacity: 0 }, { scale: 1, opacity: 1, duration: 8 * F, ease: "back.out(1.6)" }, at);
+      const write = (sel, at) =>
+        tl.fromTo(sel, { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 14 * F, ease: "power2.inOut" }, at);
+      const unwrite = (sel, at) =>
+        tl.fromTo(sel, { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 100%)", duration: 10 * F, ease: "power2.in", immediateRender: false }, at);
+      const bar = (sel, at) =>
+        tl.fromTo(sel, { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 10 * F, ease: "power2.out" }, at);
+
+      // Scene 1 (f0 to f90): the call rings three times under the situation, then the scene wipes out.
+      [8, 36, 64].forEach((f) =>
+        tl.fromTo("#ring", { scale: 1, opacity: 0.7 }, { scale: 1.7, opacity: 0, duration: 24 * F, ease: "power1.out", immediateRender: f === 8 }, f * F));
+      unwrite("#s1 > *", 86 * F);
+
+      // Scene 2 (f90 to f372): the demo card lands; the caller asks; the line answers in its own words; the tag pops.
+      tl.fromTo("#card-face", { scale: 0.96, opacity: 0 }, { scale: 1, opacity: 1, duration: 12 * F, ease: "power3.out" }, 90 * F);
+      grow("#q1", 104 * F);
+      grow("#a1", 128 * F);
+      grow("#t1", 152 * F);
+      write("#beat", 172 * F);
+      bar("#beat-bar", 178 * F);
+
+      // Scene 3 (f372 to f588): the card lifts out of frame; the Calls list is written: title, the row, the next step.
+      unwrite("#beat-wrap > *", 372 * F);
+      tl.to("#card-face", { y: -900, duration: 20 * F, ease: "power3.inOut" }, 372 * F);
+      write("#calls-title", 388 * F);
+      write("#row", 394 * F);
+      bar("#next-bar", 420 * F);
+      write("#next-head", 422 * F);
+      write("#next", 426 * F);
+
+      // Scene 4 (f588 to f705): the closing line, under its bar, held long enough for 8 words.
+      unwrite("#calls > *", 588 * F);
+      bar("#closing-bar", 598 * F);
+      write("#closing", 604 * F);
+
+      // Scene 5 (f705 to f798): the end card.
+      tl.fromTo("#end-mark", { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 16 * F, ease: "power3.out" }, 705 * F);
+      write("#end-name", 711 * F);
+      write("#end-live", 715 * F);
+      write("#end-cta", 719 * F);
+      write("#end-url", 723 * F);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

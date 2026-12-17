@@ -165,7 +165,9 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
             return f"Piece {piece.id}: script for \"{idea.title}\" passed the compliance gate."
         if outcome.status == "no_fit":
             names = ", ".join(t.id for t in choices)
-            _no_template(services, session, piece, idea, f"It does not fit the {idea.format} template ({names}): {outcome.reason}")
+            plural = "s" if len(choices) > 1 else ""
+            _no_template(services, session, piece, idea,
+                         f"It does not fit the {idea.format} template{plural} ({names}): {outcome.reason}")
             return f"Piece {piece.id}: does not fit {names}."
         _failed(services, session, piece, idea, outcome.reason)
         return f"Piece {piece.id}: {outcome.reason}"

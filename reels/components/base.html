@@ -1,0 +1,102 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='__VARIABLES__'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <!-- GSAP 3.15.0, local so a render never depends on a CDN (the copy HyperFrames 0.10.22 bundles). -->
+    <script src="assets/vendor/gsap-3.15.0.min.js"></script>
+    <style>
+      /* A reel composed from components (docs/PLAN.md Topic 9; docs/REEL-BLUEPRINT.md). The brand's own faces. */
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; }
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-wght.ttf") format("truetype"); font-weight: 100 900; }
+
+      /* The series' look. Safe area: y 288 to 1248, x 120 to 888, and x up to 780 below y 840. */
+      :root {
+        --ground: #faf7f1;
+        --ink: #1e1810;
+        --ink-2: #4a4036;
+        --ink-3: #6b6257;
+        --line: #e6dfd3;
+        --card: #fffdf8;
+        --bubble: #f4efe6;
+        --accent: linear-gradient(135deg, #17ead9, #6078ea);
+        --link: #4356c9;
+        --button: #4f66d9;
+        --good: #14702f;
+        --accent-wash: rgba(96, 120, 234, 0.1);
+        --lockup-text: #177087;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--ground); font-family: "Geist", sans-serif; color: var(--ink); }
+      #root { position: relative; width: 100%; height: 100%; background: var(--ground); }
+      .scene { position: absolute; inset: 0; }
+      .src { display: none; }
+
+      /* Shared pieces: the big serif line, the 10 px bar, the product's demo card and its bubbles. */
+      .big { font-family: "Fraunces", serif; font-weight: 400; letter-spacing: -0.03em; text-wrap: balance; }
+      .bar { display: block; width: 140px; height: 10px; border-radius: 5px; background: var(--accent); }
+      .card-face { position: absolute; background: var(--card); border: 2px solid var(--line); border-radius: 44px; box-shadow: 0 28px 60px -24px rgba(30, 24, 16, 0.22); }
+      .card-top { position: absolute; left: 36px; right: 36px; top: 26px; display: flex; justify-content: space-between; align-items: center; padding-bottom: 20px; border-bottom: 2px solid var(--line); font-size: 28px; font-weight: 500; color: var(--ink-2); }
+      .live { display: flex; align-items: center; gap: 14px; }
+      .live i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+      .clock { font-variant-numeric: tabular-nums; }
+      .thread { position: absolute; left: 24px; right: 24px; top: 100px; bottom: 18px; overflow: hidden; }
+      .exchange { position: absolute; left: 0; right: 0; top: 10px; display: flex; flex-direction: column; gap: 14px; }
+      .turn { max-width: 84%; padding: 14px 22px 16px; border-radius: 28px; }
+      .turn .who { display: block; margin-bottom: 4px; font-size: 20px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+      .turn p { font-size: 28px; line-height: 1.34; }
+      .turn.caller { align-self: flex-end; background: var(--ink); color: var(--ground); border-bottom-right-radius: 10px; transform-origin: 100% 100%; }
+      .turn.caller .who { color: var(--ground); opacity: 0.75; }
+      .turn.line { align-self: flex-start; background: var(--bubble); border: 2px solid var(--line); border-bottom-left-radius: 10px; transform-origin: 0% 100%; }
+      .turn.line .who { color: var(--ink-3); }
+      .tag { align-self: flex-start; display: flex; align-items: center; gap: 12px; font-size: 28px; font-weight: 500; color: var(--ink-2); transform-origin: 0% 50%; }
+      .tag::before { content: ""; width: 10px; height: 30px; border-radius: 5px; background: var(--accent); }
+      .tag:empty { display: none; }
+      .btn { display: inline-block; white-space: nowrap; padding: 14px 36px; font-size: 32px; font-weight: 600; border-radius: 999px; transform-origin: 50% 50%; }
+      .btn.primary { color: #ffffff; background: var(--button); }
+      .btn.ghost { color: var(--ink-2); background: transparent; border: 2px solid var(--line); }
+      .pill { white-space: nowrap; font-size: 28px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; border-radius: 999px; padding: 5px 18px; }
+      .pill.accent { color: var(--link); background: var(--accent-wash); }
+      .pill.good { color: var(--good); background: rgba(20, 112, 47, 0.1); }
+      .eyebrow { font-size: 28px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+      .title { font-family: "Fraunces", serif; font-weight: 400; font-size: 56px; line-height: 1.1; letter-spacing: -0.02em; }
+__STYLES__
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="__DURATION__" data-width="1080" data-height="1920">
+__SCENES__
+__AUDIO__
+    </div>
+
+    <script>
+      // Frames at 30 fps. Everything is a function of timeline time; landed things hold still. No clock, no random.
+      const F = 1 / 30;
+      const tl = gsap.timeline({ paused: true });
+      const write = (sel, at) =>
+        tl.fromTo(sel, { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 14 * F, ease: "power2.inOut" }, at);
+      const unwrite = (sel, at) =>
+        tl.fromTo(sel, { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 100%)", duration: 10 * F, ease: "power2.in", immediateRender: false }, at);
+      const bar = (sel, at) =>
+        tl.fromTo(sel, { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 10 * F, ease: "power2.out" }, at);
+      const grow = (sel, at) =>
+        tl.fromTo(sel, { scale: 0.9, opacity: 0 }, { scale: 1, opacity: 1, duration: 8 * F, ease: "back.out(1.6)" }, at);
+      const land = (sel, at) =>
+        tl.fromTo(sel, { scale: 0.96, opacity: 0 }, { scale: 1, opacity: 1, duration: 12 * F, ease: "power3.out" }, at);
+      const lift = (sel, at) => tl.to(sel, { y: -900, duration: 20 * F, ease: "power3.inOut" }, at);
+      const press = (sel, at) => tl.fromTo(sel, { scale: 1 }, { scale: 0.94, duration: 4 * F, ease: "power2.in", yoyo: true, repeat: 1 }, at);
+      const hide = (sel) => tl.set(sel, { clipPath: "inset(0% 100% 0% 0%)" }, 0);
+      const text = (id) => (document.getElementById(id).textContent || "").trim();
+      const clock24 = (said) => {
+        const m = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(said);
+        return m ? String((Number(m[1]) % 12) + (m[3] === "PM" ? 12 : 0)).padStart(2, "0") + ":" + m[2] : said;
+      };
+__TIMELINES__
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

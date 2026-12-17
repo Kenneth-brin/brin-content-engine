@@ -1,0 +1,19 @@
+<style>
+      /* facts: two plain facts from the Features, each under its bar. */
+      .c-facts .wrap { position: absolute; left: 120px; top: 330px; width: 660px; display: flex; flex-direction: column; gap: 64px; }
+      .c-facts .bar { margin-bottom: 28px; }
+      .c-facts p { font-size: 56px; font-weight: 500; line-height: 1.24; text-wrap: pretty; }
+</style>
+<template data-part="body">
+        <div class="wrap">
+          <div class="fact f1"><i class="bar"></i><p data-var-text="__P__fact1">Clinical questions are always passed to your team.</p></div>
+          <div class="fact f2"><i class="bar"></i><p data-var-text="__P__fact2">It only says answers you approved.</p></div>
+        </div>
+</template>
+<script data-part="timeline">
+      bar("#__P__root .f1 .bar", (__S__ + 16) * F);
+      write("#__P__root .f1 p", (__S__ + 22) * F);
+      bar("#__P__root .f2 .bar", (__S__ + 52) * F);
+      write("#__P__root .f2 p", (__S__ + 58) * F);
+      unwrite("#__P__root .wrap > *", __E__ * F);
+</script>

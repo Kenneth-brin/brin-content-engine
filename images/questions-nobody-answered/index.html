@@ -1,0 +1,98 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"headline","type":"string","label":"Headline","default":"Your callers asked. Your website didn&apos;t say.","maxLength":48},
+    {"id":"lead","type":"string","label":"The panel&apos;s lead (the product&apos;s words)","default":"Your line said it did not have these and took a message, which is the safe answer and not a useful one. Writing an answer here puts it in your library switched off, so nothing a caller said changes what your line says until you approve it.","maxLength":240},
+    {"id":"q1","type":"string","label":"Question 1 (a caller&apos;s words)","default":"Do you do lip flips?","maxLength":52},
+    {"id":"q2","type":"string","label":"Question 2","default":"Is there parking near you?","maxLength":52},
+    {"id":"q3","type":"string","label":"Question 3","default":"Are you open the Saturday after Christmas?","maxLength":52},
+    {"id":"cta","type":"string","label":"Call to action","default":"Hear it answer before you decide.","maxLength":40},
+    {"id":"url","type":"string","label":"Link","default":"brinfrontdesk.com/demo","maxLength":32}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1350" />
+    <!-- GSAP 3.15.0, local so a render never depends on a CDN (the copy HyperFrames 0.10.22 bundles). -->
+    <script src="assets/vendor/gsap-3.15.0.min.js"></script>
+    <style>
+      /* The brand's own faces (OFL, from brin-social-poster/poster/static/fonts). */
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; }
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-wght.ttf") format("truetype"); font-weight: 100 900; }
+
+      /* A 4:5 feed image (1080 x 1350): the Assistant page's "From your callers" list, as the product draws it. */
+      :root {
+        --ground: #faf7f1;
+        --ink: #1e1810;
+        --ink-2: #4a4036;
+        --ink-3: #6b6257;
+        --line: #e6dfd3;
+        --card: #fffdf8;
+        --button: #4f66d9;
+        --link: #4356c9;
+        --lockup-text: #177087;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1350px; overflow: hidden; background: var(--ground); font-family: "Geist", sans-serif; color: var(--ink); }
+      #root { position: relative; width: 100%; height: 100%; background: var(--ground); }
+
+      #main { position: absolute; left: 96px; top: 84px; width: 888px; display: flex; flex-direction: column; gap: 32px; }
+      #headline { font-family: "Fraunces", serif; font-weight: 400; font-size: 70px; line-height: 1.04; letter-spacing: -0.03em; text-wrap: balance; }
+      #panel { display: flex; flex-direction: column; gap: 14px; padding: 36px 36px 22px; background: var(--card); border: 2px solid var(--line); border-radius: 36px; box-shadow: 0 28px 60px -24px rgba(30, 24, 16, 0.22); }
+      .eyebrow { font-size: 28px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+      .panel-title { font-family: "Fraunces", serif; font-weight: 400; font-size: 46px; line-height: 1.12; letter-spacing: -0.02em; }
+      #lead { font-size: 28px; line-height: 1.4; color: var(--ink-3); text-wrap: pretty; }
+      .rows { display: flex; flex-direction: column; margin-top: 8px; }
+      .gap-row { display: flex; align-items: center; gap: 24px; padding: 20px 0; border-top: 2px solid var(--line); }
+      .gap-row .q { flex: 1; min-width: 0; font-size: 32px; font-weight: 600; line-height: 1.25; }
+      .save { white-space: nowrap; padding: 12px 26px; font-size: 28px; font-weight: 600; color: #ffffff; background: var(--button); border-radius: 999px; }
+
+      /* ------------------------------------------------------------ the sign-off */
+      #foot { position: absolute; left: 96px; right: 96px; top: 1150px; display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; }
+      #brand { display: flex; align-items: center; gap: 20px; }
+      #mark { height: 104px; }
+      #name { font-family: "Fraunces", serif; font-size: 40px; line-height: 1.1; color: var(--lockup-text); white-space: nowrap; }
+      #ask-cta { text-align: right; max-width: 520px; }
+      #cta { font-family: "Fraunces", serif; font-weight: 400; font-size: 40px; line-height: 1.08; letter-spacing: -0.02em; text-wrap: balance; }
+      #url { margin-top: 10px; font-size: 30px; font-weight: 500; color: var(--link); }
+    </style>
+  </head>
+  <body>
+    <!-- A still: one moment, held. The renderer takes its picture at 0.5 s. -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="1" data-width="1080" data-height="1350">
+      <div id="still" class="clip" data-start="0" data-duration="1" data-track-index="1" data-hold>
+        <div id="main">
+          <h1 id="headline" data-var-text="headline">Your callers asked. Your website didn't say.</h1>
+          <section id="panel">
+            <span class="eyebrow" data-layout-ignore>From your callers</span>
+            <h2 class="panel-title">3 things nobody had an answer for</h2>
+            <p id="lead" data-var-text="lead">Your line said it did not have these and took a message, which is the safe answer and not a useful one. Writing an answer here puts it in your library switched off, so nothing a caller said changes what your line says until you approve it.</p>
+            <div class="rows">
+              <div class="gap-row"><span class="q" data-var-text="q1">Do you do lip flips?</span><span class="save">Save as a draft answer</span></div>
+              <div class="gap-row"><span class="q" data-var-text="q2">Is there parking near you?</span><span class="save">Save as a draft answer</span></div>
+              <div class="gap-row"><span class="q" data-var-text="q3">Are you open the Saturday after Christmas?</span><span class="save">Save as a draft answer</span></div>
+            </div>
+          </section>
+        </div>
+
+        <div id="foot">
+          <div id="brand">
+            <img id="mark" src="assets/brand/lockup-frontdesk.png" alt="Brin" />
+            <div id="name">Front Desk</div>
+          </div>
+          <div id="ask-cta">
+            <p id="cta" data-var-text="cta">Hear it answer before you decide.</p>
+            <p id="url" data-var-text="url">brinfrontdesk.com/demo</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // A still has no motion; HyperFrames still wants one registered, paused timeline.
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>
