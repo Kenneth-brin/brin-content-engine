@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { ReviewAgainButton } from "@/components/dashboard/review-again-button";
 import { StageDot } from "@/components/dashboard/stage";
 import { WithdrawButton } from "@/components/dashboard/withdraw-button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -91,7 +92,12 @@ function PostView({ post }: { post: PostDetail }) {
               Open in Drive <ExternalLink className="size-3.5" aria-hidden="true" />
             </a>
           )}
-          {post.can_withdraw && <WithdrawButton id={post.id} withPoster={post.status === "with_poster"} />}
+          {(post.can_withdraw || post.can_review_again) && (
+            <div className="flex flex-wrap items-start gap-3">
+              {post.can_review_again && <ReviewAgainButton id={post.id} />}
+              {post.can_withdraw && <WithdrawButton id={post.id} withPoster={post.status === "with_poster"} />}
+            </div>
+          )}
         </header>
 
         {post.feedback && (

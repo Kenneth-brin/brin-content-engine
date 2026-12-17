@@ -163,10 +163,10 @@ def test_a_refusal_in_gathering_is_returned_with_what_was_found(services):
 
 def test_web_tools_are_bounded():
     search, fetch = gather_mod.web_tools()
-    assert search["type"] == "web_search_20260318" and search["max_uses"] == gather_mod.MAX_SEARCHES
-    assert gather_mod.web_tools(3, 0)[0]["max_uses"] == 3 and gather_mod.web_tools(3, 0)[1]["max_uses"] == 1
+    assert search["type"] == "web_search_20260318" and search["max_uses"] == gather_mod.SEARCHES_PER_REQUEST == 4
+    assert gather_mod.web_tools() == gather_mod.web_tools()  # identical on every request
     assert search["user_location"]["country"] == "US"
-    assert fetch["type"] == "web_fetch_20260318" and fetch["max_uses"] == gather_mod.MAX_FETCHES
+    assert fetch["type"] == "web_fetch_20260318" and fetch["max_uses"] == gather_mod.FETCHES_PER_REQUEST
     assert record_tool(STREAMS)["strict"] is True
 
 

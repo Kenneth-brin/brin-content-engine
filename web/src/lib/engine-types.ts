@@ -16,6 +16,8 @@ export type PieceRow = {
   handed_off_at: string | null;
   posted_at: string | null;
   can_withdraw: boolean;
+  /** Post pages only: whether the social poster can be asked to email the founder its review link again. */
+  can_review_again?: boolean;
 };
 
 export type Overview = {

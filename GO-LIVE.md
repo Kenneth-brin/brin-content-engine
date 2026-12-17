@@ -53,6 +53,9 @@ The rest have safe defaults: `RUN_DAYS` (Monday to Friday), `RESEARCH_PAIN_POINT
    day's pick is scripted, rendered and put in the poster's Inbox within minutes; marketing gets a copy
    by email; the founder approves it in the poster as usual. Without the Google settings, pieces wait
    and are failed after 3 days with an email saying Drive is not set up.
+   Optional, any time after: the "Send the review link again" button on posts waiting for the founder.
+   Make one random secret of at least 32 characters, set it as `ENGINE_API_TOKEN` in the poster and as
+   `POSTER_API_TOKEN` in the engine, plus `POSTER_URL` (the poster's https address) in the engine.
 
 7. **Storyboards (optional, later).** Set `STORYBOARDS_ENABLED=1` once marketing has judged the component reels
    (`python -m engine render-test` makes samples of every component). A reel idea no template fits is then made as a

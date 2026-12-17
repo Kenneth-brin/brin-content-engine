@@ -69,6 +69,12 @@ export const api = {
     if (response.status === 404) return { ok: false, message: "That post no longer exists." };
     throw new Unreachable(`The engine answered ${response.status}`);
   },
+  reviewAgain: async (session: string, id: number): Promise<{ ok: boolean; message: string }> => {
+    const response = await engine(`/api/dash/posts/${id}/review-again`, { method: "POST", session });
+    if (response.status === 200 || response.status === 409) return (await response.json()) as { ok: boolean; message: string };
+    if (response.status === 404) return { ok: false, message: "That post no longer exists." };
+    throw new Unreachable(`The engine answered ${response.status}`);
+  },
   pause: (session: string) => json<{ paused: boolean }>("/api/dash/pause", { method: "POST", session }),
   resume: (session: string) => json<{ paused: boolean }>("/api/dash/resume", { method: "POST", session }),
 };

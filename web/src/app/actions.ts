@@ -30,6 +30,17 @@ export async function withdrawPost(id: number): Promise<{ ok: boolean; message: 
   return result;
 }
 
+/** Ask the social poster to email the founder this post's review link again. The link goes to his inbox only. */
+export async function reviewAgain(id: number): Promise<{ ok: boolean; message: string }> {
+  if (!Number.isInteger(id) || id <= 0) return { ok: false, message: "That post no longer exists." };
+  try {
+    return await withSession((session) => api.reviewAgain(session, id));
+  } catch (error) {
+    unstable_rethrow(error); // a redirect to sign-in is not a failure
+    return { ok: false, message: "The engine could not be reached. Nothing was sent." };
+  }
+}
+
 export async function signOut(): Promise<void> {
   const session = await sessionToken();
   if (session) {

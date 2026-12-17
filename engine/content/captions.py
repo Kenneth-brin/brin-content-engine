@@ -105,7 +105,8 @@ def draft_problems(captions: dict[str, str]) -> list[str]:
     return problems
 
 
-def final_problems(captions: dict[str, str], shown: list[str], quotable: list[str] | None = None) -> list[str]:
+def final_problems(captions: dict[str, str], shown: list[str], quotable: list[str] | None = None,
+                   require_shown: bool = True) -> list[str]:
     """Problems with the finished captions, links in. Every shown text must be repeated; quotes may be shown texts or
     quotable ones (the product's real answers the script uses, which a still may not show)."""
     problems = []
@@ -124,7 +125,7 @@ def final_problems(captions: dict[str, str], shown: list[str], quotable: list[st
         if invented := invented_quotes(caption, shown + (quotable or [])):
             problems.append(f"The {name} caption quotes words not shown on screen. Quote only what is shown, word for "
                             "word: " + "; ".join(f'"{q}"' for q in invented))
-        if missing := missing_shown_text(caption, shown):
+        if require_shown and (missing := missing_shown_text(caption, shown)):  # images only: the brand rule
             problems.append(f"The {name} caption must repeat every text shown on screen, word for word. Missing: "
                             + "; ".join(f'"{m}"' for m in missing))
         for v in check_text(caption):

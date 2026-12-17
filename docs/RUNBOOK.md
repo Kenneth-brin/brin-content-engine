@@ -85,6 +85,7 @@ Each change in Railway restarts the service; nothing else is needed.
 | Database password | Supabase: reset the database password (letters and digits only), update the password inside `DATABASE_URL` |
 | Who looks after it | Set `OPS_EMAIL` to the new person (alerts, the summary, dashboard sign-in); give them access to the Railway project and GitHub repository. Removing an address from `OPS_EMAIL` or `FOUNDER_EMAIL` ends its dashboard sessions at once |
 | Marketing | `MARKETING_EMAIL`, comma separated |
+| The poster link secret (the "Send the review link again" button) | Make a new random value of at least 32 characters; set it as `POSTER_API_TOKEN` here and `ENGINE_API_TOKEN` in the poster at the same time. Until both match, the button answers that the poster could not send it |
 | Monthly cap | `MONTHLY_SPEND_CAP_USD`, kept under the Anthropic key's own monthly limit |
 
 Every setting, with its default, is listed in [../.env.example](../.env.example).
