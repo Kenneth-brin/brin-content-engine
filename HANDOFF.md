@@ -274,6 +274,13 @@ migration (the first migration installs its schema at the pinned version).
     which skipped the list before. Also fixed: a banked idea the gate dropped stayed in the bank
     and was offered, and paid for, every day for two weeks; a dropped copy now uses up its original.
   - Next: more templates once marketing has judged reel v4 and the three image samples.
+- Ideas and captions (2026-12-17, Kenneth): the ideas step is told what every template can show
+  (prompts.formats_block, read from the templates), so it stops proposing ideas none can make (the first live pick,
+  14 Dec, ended no_template). When the editor agent makes such ideas, soften that GENERATE_SYSTEM line to a
+  preference. Captions: "this is us, and this is how it helps you", lightly promotional, in step with the video;
+  no "Did you know" openers and no disclaimers. Only an image's caption must repeat its on-screen text (the brand
+  rule); a reel's caption tells the story in its own words. The storyboard and editor gates (branch brag-agent)
+  still require every on-screen word in the captions: align them when that branch is merged.
 - More templates (branch more-templates, 2026-12-15). Research: docs/research/template-market-research.md picks seven
   template shapes; docs/research/product-material.md holds the product's exact words and screens each may show (from
   brinfd origin/main a58152f), with what each cannot show yet (texting is off by default; no law pegs). The script model

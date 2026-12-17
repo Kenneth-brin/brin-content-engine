@@ -367,14 +367,33 @@ def test_a_failed_check_is_rewritten_with_the_problems(content_services, session
     assert p.gate_notes.endswith("Round 2: passed (template three-things).")
 
 
-def test_a_caption_missing_on_screen_text_goes_back(content_services, session):
-    seed_pick(session)
-    thin = fc.reel_script(facebook="Three things it will not do. Try it: {link}")
-    fake = client(script=fc.script_writes(thin, fc.reel_script()))
+def test_an_image_caption_missing_its_text_goes_back(content_services, session):
+    # The brand rule: images never carry text that is not also said in copy.
+    seed_pick(session, fmt="image")
+    thin = fc.pain_script(facebook="Every missed call, answered. Try it: {link}")
+    fake = client(script=fc.script_writes(thin, fc.pain_script()))
     process_picks(content_services, client=fake, now=NOW)
     retry = calls(fake, "scenes")[1]["messages"][0]["content"]
-    assert "The Facebook caption must repeat every text shown on screen" in retry and '"9:12 PM"' in retry
+    assert "The Facebook caption must repeat every text shown on screen" in retry and fc.PAIN in retry
     assert piece(session).status == SCRIPTED
+
+
+def test_a_reel_caption_tells_it_in_its_own_words(content_services, session):
+    # Kenneth, 17 Dec 2026: captions promote lightly ("this is us, and how it helps you"), in step with the video,
+    # rather than read the screen back.
+    seed_pick(session)
+    short = fc.reel_script(facebook="Your phone at 9 PM, handled the way you approved. Try it: {link}")
+    fake = client(script=fc.script_writes(short))
+    process_picks(content_services, client=fake, now=NOW)
+    assert piece(session).status == SCRIPTED and len(calls(fake, "scenes")) == 1
+
+
+def test_the_writer_is_told_to_introduce_us_not_disclaim():
+    from engine.content.script import WRITE_SYSTEM
+    said = " ".join(WRITE_SYSTEM.split())  # the prompt wraps its lines
+    assert "this is us, and this is how it helps you" in said and "never salesy" in said
+    assert 'Never open with "Did you know"' in said and "Never write a disclaimer" in said
+    assert "A reel's caption does not repeat what is on screen" in said
 
 
 def test_three_failed_reviews_make_nothing_and_say_so(content_services, session):

@@ -223,12 +223,22 @@ How to work:
   only facts from the Features and approved Proof Points below; a field given a list of values takes exactly one of
   them; a slot filled by code with the product's own words is not yours to write.
 - Fill every field of the schema: the ones the chosen template does not show may be empty.
-- Write one caption per platform. Each caption must repeat, word for word, every text shown on screen: for a call,
-  the time, each question, each answer, each tag, each rule, the closing line; for a pain, the pain, what it costs
-  and what the product does; for any other template, every field it shows and the product's words code puts in;
-  then the call to action and the link text. A natural way is to tell it in order.
-  LinkedIn may be longer and more reflective; Instagram ends with a few relevant hashtags and says "link in bio";
-  Facebook is plain and short.
+- Write one caption per platform: a short, warm introduction to Brin Front Desk that goes with this post. Open with
+  a line that stops the scroll, taken from the post's own story (a moment from the owner's day, or a question they
+  would ask themselves). Then say who we are and how the product helps the owner with exactly what the post shows:
+  this is us, and this is how it helps you. End on the call to action. Promote, but lightly: confident and friendly,
+  never salesy; no hype, no urgency, no stack of exclamation marks. Never open with "Did you know", a statistic or a
+  news summary. Stay with the post: no feature it does not show. Short paragraphs, one idea each.
+- Never write a disclaimer, and never say what the product or the post is not ("not a compliance tool", "not our
+  data", "makes no claim"): if a claim would need one, leave the claim out. When you use someone else's fact, name
+  them in a few words ("AmSpa reports") and say no more about the sourcing.
+- An image's caption must also repeat, word for word, every text shown on the image, so nothing is only in the
+  picture: for a call, the time, each question, each answer, each tag, each rule, the closing line; for a pain, the
+  pain, what it costs and what the product does; for any other template, every field it shows and the product's words
+  code puts in; then the call to action and the link text. Weave them in; do not list them. A reel's caption does not
+  repeat what is on screen: tell the same story in your own words, and quote at most one line from the screen.
+- Facebook is short (two to four short paragraphs); Instagram is punchy and ends with a few relevant hashtags and
+  "link in bio"; LinkedIn may be longer and more reflective, for an owner thinking about how their practice runs.
 - In a caption, quote only texts shown on screen, word for word, or the line's real answers for the scenes you
   wrote. Never put other words in the line's mouth, and do not quote anything else.
 - In the Facebook and LinkedIn captions, write {link} exactly once where the demo link goes; code replaces it with
@@ -482,7 +492,8 @@ def write_script(claude: Claude, kb: KnowledgeBase, idea: Idea, templates: Templ
             shown = shown_in_order(variables, template)
             final = finished_captions(script, links(template) if callable(links) else links)
             answers = [BY_ID[s["line_id"]].text for s in script.scenes if s["line_id"] in BY_ID]  # its real words
-            problems = cap.final_problems(final, shown, answers)
+            # an image's words must all be in its caption (the brand rule); a reel's captions tell it their own way
+            problems = cap.final_problems(final, shown, answers, require_shown=template.format == "image")
             if not problems:
                 alive()
                 verdict = claude.structured(
