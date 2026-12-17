@@ -81,10 +81,12 @@ def test_gather_through_the_real_sdk(services):
     first, second = requests
     # What the engine asked for, as the SDK sent it.
     tools = {t.get("type", "custom"): t for t in first["tools"]}
-    assert tools["web_search_20260318"]["max_uses"] == 8 and tools["web_search_20260318"]["user_location"]["country"] == "US"
+    assert tools["web_search_20260318"]["max_uses"] == 4 and tools["web_search_20260318"]["user_location"]["country"] == "US"
     assert tools["web_fetch_20260318"]["max_content_tokens"] == 6000
     assert tools["custom"]["name"] == "record_evidence" and tools["custom"]["strict"] is True
     assert first["output_config"] == {"effort": "medium"} and first["model"] == "claude-haiku-5-5"
+    # The second request sent exactly the same tools: the API refuses earlier thinking otherwise.
+    assert second["tools"] == first["tools"]
     # The assistant turn went back exactly as received, encrypted search content included,
     # followed by the result for the record_evidence call.
     assistant, tool_results = second["messages"][1], second["messages"][2]

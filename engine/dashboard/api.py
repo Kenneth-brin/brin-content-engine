@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from ..services import Services
-from . import auth, views, withdraw
+from . import auth, review_again, views, withdraw
 
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -114,6 +114,13 @@ def make_router(svc: Callable[[], Services]) -> APIRouter:
     @router.post("/posts/{piece_id}/withdraw")
     def post_withdraw(piece_id: int, user: User):
         result = withdraw.withdraw(user[0], piece_id, user[1])
+        if result is None:
+            return _json({"error": "No such post"}, 404)
+        return _json({"ok": result.ok, "message": result.message}, 200 if result.ok else 409)
+
+    @router.post("/posts/{piece_id}/review-again")
+    def post_review_again(piece_id: int, user: User):
+        result = review_again.ask_again(user[0], piece_id, user[1])
         if result is None:
             return _json({"error": "No such post"}, 404)
         return _json({"ok": result.ok, "message": result.message}, 200 if result.ok else 409)

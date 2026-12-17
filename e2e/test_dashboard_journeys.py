@@ -194,6 +194,40 @@ def test_withdraw_does_nothing_until_the_fuse_burns_out_and_undo_stops_it(page: 
     assert _status(dash, piece_id) == "withdrawn"
 
 
+def test_the_review_link_can_be_sent_to_the_founder_again(page: Page, dash, monkeypatch):
+    from types import SimpleNamespace
+
+    from engine.dashboard import review_again
+
+    asked = []  # the social poster, standing in: sent the first time, "too soon" after
+
+    def poster(url, **kwargs):
+        asked.append(kwargs["json"])
+        return SimpleNamespace(status_code=200 if len(asked) == 1 else 429)
+
+    monkeypatch.setattr(review_again.requests, "post", poster)
+    dash.services.settings.poster_url = "https://poster.example.test"
+    dash.services.settings.poster_api_token = "p" * 40
+    waiting = _post(dash, "with_poster", title="Waiting for the founder")
+    posted = _post(dash, "posted", day=_today() - timedelta(days=1), title="Already out", posted=datetime.now(timezone.utc))
+    with dash.services.sessions() as session:
+        session.get(Piece, waiting).drive_folder_id = "folder-9"
+        session.commit()
+    dash.sign_in(page, FOUNDER)
+
+    page.goto(f"{dash.url}/posts/{posted}")
+    expect(page.get_by_text("Already out").first).to_be_visible()
+    expect(page.get_by_role("button", name="Send the review link again")).to_have_count(0)
+
+    page.goto(f"{dash.url}/posts/{waiting}")
+    page.get_by_role("button", name="Send the review link again").click()
+    expect(page.get_by_text("on its way to the founder's email")).to_be_visible()
+    expect(page.get_by_role("button", name="Review link sent")).to_be_visible()
+    assert asked == [{"folder_id": "folder-9"}]
+    page.get_by_role("button", name="Review link sent").click()
+    expect(page.get_by_text("Already sent in the last 30 minutes")).to_be_visible()
+
+
 # ---------------------------------------------------------------- posts
 
 

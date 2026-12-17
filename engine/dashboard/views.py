@@ -24,6 +24,7 @@ from ..models import (
 from ..content.render import RenderError, _run, command_line
 from ..schedule import today as central_today
 from ..services import Services
+from .review_again import can_ask as can_ask_review_again
 from .withdraw import can_withdraw
 
 STATUS_LABELS = {
@@ -221,6 +222,7 @@ def post(services: Services, piece_id: int) -> dict | None:
                 "type": "video/mp4" if piece.format == "reel" else "image/jpeg"},
             "drive_folder_url": (f"https://drive.google.com/drive/folders/{piece.drive_folder_id}"
                                  if piece.drive_folder_id else None),
+            "can_review_again": can_ask_review_again(services.settings, piece.status),
         }
 
 

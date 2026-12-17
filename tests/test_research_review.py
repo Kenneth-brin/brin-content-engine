@@ -77,9 +77,19 @@ def test_research_does_not_run_while_paused(research_services, session):
 def test_searches_are_capped_per_conversation_not_per_request(services):
     client = fc.FakeClient(gather=lambda kw: fc.message([fc.search_results("https://a.example/x")], stop="pause_turn", searches=3))
     result = _gather(services, client)
-    sent = [next(t for t in c["tools"] if t.get("name") == "web_search")["max_uses"] for c in client.calls]
-    assert sent == [8, 5, 2]  # each request may only use what is left
+    assert len(client.calls) == 3  # 3, 6, 9 searches: the third request crossed 8, so no fourth
     assert result.stopped == "the 8-search limit was reached"
+
+
+def test_the_tool_list_never_changes_within_a_conversation(services):
+    # Live failure, 14 Dec 2026: the search allowance counted down per request, and the API refused
+    # every second turn because the earlier thinking was bound to the first turn's tool list.
+    client = fc.FakeClient(gather=lambda kw: fc.message([fc.search_results("https://a.example/x")], stop="pause_turn", searches=2))
+    _gather(services, client)
+    assert len(client.calls) == 4
+    assert all(c["tools"] == client.calls[0]["tools"] for c in client.calls)
+    search = next(t for t in client.calls[0]["tools"] if t.get("name") == "web_search")
+    assert search["max_uses"] == gather_mod.SEARCHES_PER_REQUEST
 
 
 # ---------------------------------------------------------------- 5: the A vs B comparison stays fair

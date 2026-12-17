@@ -12,9 +12,15 @@ checked in code:
   - usernames are removed from every text field;
   - the same page twice counts once.
 
-Limits per conversation: MAX_SEARCHES searches (max_uses is per request, so
-each request gets only what is left), MAX_TURNS requests, and the caller's
-cost ceiling, checked before every request. Whatever was recorded before a
+Limits per conversation: MAX_SEARCHES searches and MAX_TURNS requests, both
+checked before every request, and the caller's cost ceiling. The tool list is
+the same on every request of a conversation (max_uses is a fixed per-request
+allowance): Claude's thinking from earlier turns is bound to the exact tool
+list it was made with, and the API refuses a later request whose tools differ.
+So a request may take at most SEARCHES_PER_REQUEST searches and
+FETCHES_PER_REQUEST fetches, and the loop stops once MAX_SEARCHES is reached:
+one conversation makes at most MAX_SEARCHES + SEARCHES_PER_REQUEST - 1
+searches. Whatever was recorded before a
 limit, an error or the spend cap is kept: the error is returned, not raised.
 """
 
@@ -30,8 +36,9 @@ from urllib.parse import urlsplit, urlunsplit
 from ..llm import DEFAULT_MAX_TOKENS, Claude, Refused, _field
 
 MAX_TURNS = 8  # requests per gather conversation, pause_turn resumes included
-MAX_SEARCHES = 8  # per gather conversation
-MAX_FETCHES = 6  # per gather conversation (a fetch has no fee, only tokens)
+MAX_SEARCHES = 8  # per gather conversation, checked before each request
+SEARCHES_PER_REQUEST = 4  # max_uses of web_search, the same on every request
+FETCHES_PER_REQUEST = 3  # max_uses of web_fetch (a fetch has no fee, only tokens; the cost ceiling still applies)
 MAX_FETCH_TOKENS = 6000  # a fetched page is cut to about this many tokens
 MAX_DAYS_OLD = 30
 MAX_QUOTE = 500
@@ -41,17 +48,17 @@ MIN_QUOTE_PART = 12  # quote fragments shorter than this are not checked on thei
 CEILING = "the run's cost ceiling was reached"
 
 
-def web_tools(searches_left: int = MAX_SEARCHES, fetches_left: int = MAX_FETCHES) -> list[dict]:
-    """max_uses applies to one request, so each request gets only what this conversation has left.
-    A tool must allow at least one use, so fetches never go below one (fetches cost tokens only)."""
+def web_tools() -> list[dict]:
+    """The same list on every request of a conversation: changing it, even max_uses, makes the API
+    refuse the earlier turns' thinking ("the tools list differs from the one this block was created with")."""
     return [
         {
             "type": "web_search_20260318",
             "name": "web_search",
-            "max_uses": max(1, searches_left),
+            "max_uses": SEARCHES_PER_REQUEST,
             "user_location": {"type": "approximate", "country": "US"},
         },
-        {"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": max(1, fetches_left), "max_content_tokens": MAX_FETCH_TOKENS},
+        {"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": FETCHES_PER_REQUEST, "max_content_tokens": MAX_FETCH_TOKENS},
     ]
 
 
@@ -137,21 +144,20 @@ def gather(
     seen = Seen()
     recorded: list[dict] = []
     result = GatherResult()
-    searches_at_start, fetches_at_start = claude.searches, claude.fetches
+    searches_at_start = claude.searches
+    tools = [*web_tools(), record_tool]  # one list for the whole conversation: see the module notes
 
     try:
         for _turn in range(MAX_TURNS):
             if over_budget():
                 result.stopped, result.hit_ceiling = CEILING, True
                 break
-            searches_left = MAX_SEARCHES - (claude.searches - searches_at_start)
-            if searches_left <= 0:
+            if claude.searches - searches_at_start >= MAX_SEARCHES:
                 result.stopped = f"the {MAX_SEARCHES}-search limit was reached"
                 break
-            fetches_left = MAX_FETCHES - (claude.fetches - fetches_at_start)
             request: dict[str, Any] = dict(
                 model=model, max_tokens=DEFAULT_MAX_TOKENS, system=system, messages=messages,
-                tools=[*web_tools(searches_left, fetches_left), record_tool], output_config={"effort": effort},
+                tools=tools, output_config={"effort": effort},
                 cache_control={"type": "ephemeral"},  # the conversation grows each turn: re-read it from cache
             )
             if container:
