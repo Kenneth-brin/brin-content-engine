@@ -237,7 +237,8 @@ def _make_with_brag(services: Services, session, piece: Piece, idea: Idea, clien
         made = brag_agent.make_reel(
             Claude(services, client), kb, idea, brag_workspace(services, piece), central_today(utcnow()),
             brag_links(piece.run_date, idea.stream, piece.id), ceiling, env,
-            feedback=piece.feedback if piece.revision else None, on_log=heartbeat, runner=runner)
+            feedback=piece.feedback if piece.revision else None, on_log=heartbeat, runner=runner,
+            cli=settings.hyperframes_cmd)
     except SpendCapReached:
         _back_to_waiting(session, piece, "Waiting: the monthly spend cap is reached.", count_attempt=False)
         raise

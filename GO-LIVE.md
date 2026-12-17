@@ -59,8 +59,9 @@ The rest have safe defaults: `RUN_DAYS` (Monday to Friday), `RESEARCH_PAIN_POINT
 
 7. **Reels by the brag agent.** Set `BRAG_ENABLED=1` (and, if wanted, `BRAG_REEL_MAX_USD`, default 3): every
    reel is then designed by the brag agent and held to the same gate; images keep their templates. With 3 reels a
-   week (`RUN_DAYS=mon,wed,fri`) expect about $2.30 a reel. Needs the Agent SDK and the skills in the image
-   (agent/README.md). Unset to go back to the templates.
+   week (`RUN_DAYS=mon,wed,fri`) expect about $2.30 a reel. The image carries the Agent SDK, the /brag skill
+   (agent/skills/brag, licence in its SOURCE.md) and the HyperFrames skills; with `BRAG_ENABLED=1` the deploy log
+   says "Settings problem: ... the server lacks ..." if any is missing. Unset to go back to the templates.
 
 8. **Storyboards (optional, later).** Set `STORYBOARDS_ENABLED=1` once marketing has judged the component reels
    (`python -m engine render-test` makes samples of every component). A reel idea no template fits is then made as a

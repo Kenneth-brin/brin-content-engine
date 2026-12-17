@@ -21,6 +21,10 @@ Sibling repos in C:\Users\Kenneth\Documents\brin:
   with less than BRAG_REEL_MAX_USD (default $3) left of the cap. A running meter interrupts the session at the
   ceiling; fix rounds stay in the open session (cached). A rejected brag reel is remade with the founder's
   feedback in BRIEF.md. tests/test_brag_flow.py covers it with a stand-in session.
+- The image (17 Dec): the /brag skill is in the repo (agent/skills/brag, SOURCE.md: MIT skill, CC BY 4.0 music
+  credited on every post, Kenney sounds; licence checked by Kenneth); the Dockerfile copies agent/ and runs
+  `hyperframes skills update`; requirements pin claude-agent-sdk 0.2.198. check-settings refuses BRAG_ENABLED=1
+  when a piece is missing (brag_agent.missing_pieces), and CI's image job runs that check inside the image.
 - Trials 17 Dec: rounds 1 to 4 cost $4.40, $3.42, $3.72, $2.33 (the last with the meter). Style changes from
   Kenneth: five looks (not only navy to cream), centred on x 540 (checks use the Reels safe zone, not TikTok's),
   big subject and no filler, no names for callers or clients, captions "this is us, how it helps you", no black

@@ -139,3 +139,13 @@ def test_brag_settings():
     with pytest.raises(SettingsError, match="BRAG_REEL_MAX_USD"):
         Settings.from_env({"BRAG_REEL_MAX_USD": "50"})
     assert Settings.from_env({}).brag_reel_max_usd == Decimal("3") and not Settings.from_env({}).brag_enabled
+
+
+def test_the_server_refuses_to_start_the_agent_without_its_pieces(monkeypatch, capsys):
+    from engine.__main__ import main
+    monkeypatch.setattr(brag_agent, "skill_sources", lambda: {})  # a server image without the skills
+    assert "the brag skill" in brag_agent.missing_pieces()
+    monkeypatch.setenv("BRAG_ENABLED", "1")
+    monkeypatch.setenv("CONTENT_ENABLED", "1")
+    assert main(["check-settings"]) == 1
+    assert "BRAG_ENABLED=1 but the server lacks" in capsys.readouterr().err

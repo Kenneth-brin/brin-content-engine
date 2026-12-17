@@ -546,13 +546,13 @@ class ReelOutcome:
 
 def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: date, links: dict[str, str],
               ceiling: float, env: dict[str, str], feedback: str | None = None,
-              on_log: Callable[[str], None] = lambda line: None, runner=None) -> ReelOutcome:
+              on_log: Callable[[str], None] = lambda line: None, runner=None, cli: str = CLI) -> ReelOutcome:
     """One reel: prepare the workspace, run the session with the gate every post goes through, then keep only reel/.
     Never raises for a reel that did not pass: the outcome says why, and what it cost (the flow records it)."""
     runner = runner or run_session
     prepare(workspace, kb, idea, today, feedback)
     session = runner(workspace, AgentLimits(budget_usd=ceiling), env=env, model=OPUS, on_log=on_log,
-                     gate=make_gate(claude, kb, links))
+                     gate=make_gate(claude, kb, links, cli))
     notes = [line for line in session.log if line.startswith(("[cost]", "[gate", "[stop]", "[ceiling]"))]
     for extra in (".claude", "kit", "patterns", "reference"):  # the copies it worked from: megabytes a reel
         shutil.rmtree(workspace / extra, ignore_errors=True)
@@ -570,6 +570,18 @@ def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: dat
         return ReelOutcome("failed", cost_usd=session.cost_usd, notes=notes,
                            reason="The finished reel failed its last check: " + "; ".join(problems + found)[:1800])
     return ReelOutcome("passed", folder=reel, captions=final, cost_usd=session.cost_usd, notes=notes)
+
+
+def missing_pieces() -> list[str]:
+    """What the server lacks to run the agent (checked at start when BRAG_ENABLED=1): the SDK and every skill."""
+    missing = []
+    try:
+        import claude_agent_sdk  # noqa: F401
+    except ImportError:
+        missing.append("the claude-agent-sdk package")
+    sources = skill_sources()
+    missing += [f"the {name} skill" for name in SKILLS if name not in sources]
+    return missing
 
 
 def shown_texts(folder: Path) -> list[str]:
