@@ -182,6 +182,7 @@ class Settings:
     # template (Kenneth, 17 Dec 2026). Off unless BRAG_ENABLED=1 (needs CONTENT_ENABLED=1). Images keep their templates.
     brag_enabled: bool = False
     brag_reel_max_usd: Decimal = Decimal("3")  # one reel's ceiling, build and fix rounds together (BRAG_REEL_MAX_USD)
+    brag_image_max_usd: Decimal = Decimal("2")  # one image's ceiling (BRAG_IMAGE_MAX_USD): a still is one frame
     # How to run the HyperFrames CLI (the image installs it as "hyperframes"), where renders go,
     # and how many Chrome processes one render may use.
     hyperframes_cmd: str = "hyperframes"
@@ -246,6 +247,7 @@ class Settings:
             storyboards_enabled=env.get("STORYBOARDS_ENABLED", "") == "1",
             brag_enabled=env.get("BRAG_ENABLED", "") == "1",
             brag_reel_max_usd=_money(env, "BRAG_REEL_MAX_USD") or Decimal("3"),
+            brag_image_max_usd=_money(env, "BRAG_IMAGE_MAX_USD") or Decimal("2"),
             hyperframes_cmd=(env.get("HYPERFRAMES_CMD") or "hyperframes").strip(),
             renders_dir=Path(env.get("RENDERS_DIR") or "renders"),
             render_workers=_whole(env, "RENDER_WORKERS", 2, 8),
@@ -283,6 +285,8 @@ class Settings:
             raise SettingsError("BRAG_ENABLED=1 needs CONTENT_ENABLED=1: the brag agent is one way to make a piece")
         if settings.brag_reel_max_usd <= 0 or settings.brag_reel_max_usd > 20:
             raise SettingsError("BRAG_REEL_MAX_USD must be more than 0 and at most 20 (dollars a reel)")
+        if settings.brag_image_max_usd <= 0 or settings.brag_image_max_usd > 20:
+            raise SettingsError("BRAG_IMAGE_MAX_USD must be more than 0 and at most 20 (dollars an image)")
         if bool(settings.poster_url) != bool(settings.poster_api_token):
             raise SettingsError("POSTER_URL and POSTER_API_TOKEN go together: set both or neither")
         if settings.poster_api_token is not None and len(settings.poster_api_token) < 32:

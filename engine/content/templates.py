@@ -462,5 +462,18 @@ TEMPLATES: dict[str, Template] = {t.id: t for t in (THREE_THINGS, CHAT_CARD, THR
                                                     FAIR_QUESTION, CALL_YOU_COULDNT_TAKE, FIRST_THING_CALLERS_HEAR,
                                                     MONDAY_MORNING, HELD_FOR_APPROVAL, QUESTIONS_NOBODY_ANSWERED,
                                                     COVERAGE_WEEK, PRICES_YOU_APPROVED, SETUP_FROM_WEBSITE)}
+# Pieces the brag agent designed (engine/content/brag_agent.py): their folder is in Piece.script, not in TEMPLATES.
+BRAG = "brag"  # a reel
+BRAG_STILL = "brag-still"  # a 4:5 image
+
+
+def extension_for(template_id: str | None) -> str:
+    """The file a piece renders to: a template's own, a brag still's JPG, else a reel's MP4."""
+    if template_id == BRAG_STILL:
+        return ".jpg"
+    template = TEMPLATES.get(template_id or "")
+    return template.extension if template else ".mp4"
+
+
 REEL_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "reel"]
 IMAGE_TEMPLATES = [t for t in TEMPLATES.values() if t.format == "image"]

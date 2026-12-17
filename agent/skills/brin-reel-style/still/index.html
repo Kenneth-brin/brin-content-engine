@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" data-composition-variables='[]'>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1350" />
+    <script src="assets/vendor/gsap-3.15.0.min.js"></script>
+    <style>
+      /* The Brin starter still: a 4:5 feed image (1080 x 1350), one frame, in the reel kit's style (SKILL.md, "Stills").
+         The "All paper" look: warm paper with mint and periwinkle washes. The headline, the product big and centred
+         on the frame's middle (x 540), the sign-off at the foot. Copy it to start; change the story, the look and the
+         subject. Every reading text stays inside x 72 to 1008 and y 72 to 1278; nothing smaller than 30 px. */
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; font-style: normal; }
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-Italic-wght.ttf") format("truetype"); font-weight: 100 900; font-style: italic; }
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-wght.ttf") format("truetype"); font-weight: 100 900; }
+      @font-face { font-family: "Geist Mono"; src: url("assets/fonts/GeistMono-wght.ttf") format("truetype"); font-weight: 100 900; }
+      :root {
+        --paper: #faf7f1;
+        --ink: #1e1810;
+        --peri: #4156cf;
+        --card: #ffffff;
+        --card-line: #e9e4dc;
+        --muted: #6b6257;
+        --mono-blue: #4a5bd0;
+        --button: #4f66d9;
+        --good: #1d9b55;
+        --good-wash: rgba(29, 155, 85, 0.12);
+        --mint: #17ead9;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1350px; overflow: hidden; background: var(--paper); font-family: "Geist", sans-serif; }
+      #root { position: relative; width: 1080px; height: 1350px; overflow: hidden; background: var(--paper); }
+      #still { position: absolute; inset: 0; }
+      /* The ground and its soft washes (decoration: no text). */
+      .ground { position: absolute; inset: 0; background: var(--paper); }
+      .glow { position: absolute; border-radius: 50%; filter: blur(70px); }
+      .g1 { left: -240px; top: -220px; width: 820px; height: 720px; background: rgba(23, 234, 217, 0.22); }
+      .g2 { right: -260px; bottom: -160px; width: 860px; height: 820px; background: rgba(96, 120, 234, 0.18); }
+      /* The headline: two lines, centred on x 540; line 2 in italic periwinkle. */
+      .hl { position: absolute; left: 90px; width: 900px; top: 110px; text-align: center; }
+      .hl .l1 { display: block; font-family: "Fraunces", serif; font-weight: 400; font-size: 84px; line-height: 1.04; letter-spacing: -0.025em; color: var(--ink); }
+      .hl .l2 { display: block; font-family: "Fraunces", serif; font-style: italic; font-weight: 400; font-size: 104px; line-height: 1.08; letter-spacing: -0.02em; color: var(--peri); }
+      /* The product, big: a white card 840 wide, centred. */
+      .card { position: absolute; left: 120px; width: 840px; background: var(--card); border-radius: 32px; box-shadow: 0 34px 80px -34px rgba(30, 24, 16, 0.45); }
+      .eyebrow { font-family: "Geist Mono", monospace; font-size: 30px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mono-blue); white-space: nowrap; }
+      #answer { top: 430px; padding: 40px 46px 46px; }
+      #answer .head { display: flex; justify-content: space-between; align-items: center; }
+      .pill-on { font-size: 30px; font-weight: 600; color: var(--good); background: var(--good-wash); border-radius: 999px; padding: 4px 20px; }
+      #answer .q { margin-top: 26px; font-size: 48px; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; }
+      #answer .a { margin-top: 16px; padding-right: 30px; font-size: 40px; line-height: 1.38; color: #3b342b; }
+      #answer .a span { background: rgba(96, 120, 234, 0.16); border-radius: 8px; box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 2px 6px; }
+      /* The sign-off: the lockup, the call to action and the address, centred at the foot. */
+      #foot { position: absolute; left: 90px; width: 900px; top: 1050px; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+      #brand { display: flex; align-items: center; gap: 18px; }
+      #lockup { height: 84px; }
+      #name { font-family: "Fraunces", serif; font-size: 52px; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
+      #ask { display: flex; align-items: center; gap: 24px; }
+      #cta { height: 80px; padding: 0 40px; border-radius: 40px; background: var(--button); color: #fff; font-size: 34px; font-weight: 600; display: flex; align-items: center; gap: 12px; box-shadow: 0 22px 46px -22px rgba(79, 102, 217, 0.8); }
+      #url { font-family: "Geist Mono", monospace; font-size: 32px; color: var(--ink); }
+    </style>
+  </head>
+  <body>
+    <!-- A still: one moment, held. The renderer takes its picture at 0.5 s. -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="1" data-width="1080" data-height="1350">
+      <div id="still" class="clip" data-start="0" data-duration="1" data-track-index="1" data-hold>
+        <div class="ground" data-layout-ignore><i class="glow g1"></i><i class="glow g2"></i></div>
+        <h1 class="hl"><span class="l1" data-text>Same facts.</span><span class="l2" data-text>Every caller.</span></h1>
+        <div id="answer" class="card">
+          <div class="head"><span class="eyebrow" data-label>Answers your line can give</span><span class="pill-on" data-label>On</span></div>
+          <div class="q" data-said>How much is a HydraFacial?</div>
+          <div class="a" data-said><span>A HydraFacial is one hundred and ninety five dollars for the signature treatment and two hundred and fifty for the deluxe.</span></div>
+        </div>
+        <div id="foot">
+          <div id="brand"><img id="lockup" src="assets/brand/lockup-frontdesk.png" alt="Brin" /><div id="name" data-label>Brin Front Desk</div></div>
+          <div id="ask">
+            <div id="cta"><span data-text>Try the live demo</span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+            <div id="url" data-text>brinfrontdesk.com/demo</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      // A still has no motion; HyperFrames still wants one registered, paused timeline.
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

@@ -467,7 +467,7 @@ def shown_of(template_id: str | None, variables: dict[str, str], script: str | N
     template = TEMPLATES.get(template_id or "")
     if template is not None:
         return shown_in_order(variables, template)
-    if template_id == "brag" and script:  # a reel the brag agent made: read its page (Piece.script holds the folder)
+    if template_id in ("brag", "brag-still") and script:  # the brag agent's page (Piece.script holds the folder)
         from .brag_agent import shown_texts
         try:
             return shown_texts(Path(json.loads(script)["folder"]))

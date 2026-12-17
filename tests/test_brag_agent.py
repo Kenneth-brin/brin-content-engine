@@ -213,3 +213,54 @@ def test_the_meter_counts_each_message_once_and_trips_at_the_ceiling():
     meter2 = SpendMeter(5.0, OPUS)
     meter2.settle(2.5)  # the SDK's own figure wins when it is higher
     assert meter2.total == 2.5 and meter2.add(None, None) == 2.5
+
+
+def test_the_fix_call_applies_exact_edits_and_reports_the_rest(services, tmp_path):
+    from engine.content.brag_agent import fix_page
+    reel = tmp_path / "reel"
+    reel.mkdir()
+    (reel / "index.html").write_text("<p data-detail>11:30 AM · free</p><p>x</p><p>x</p>", encoding="utf-8")
+    (reel / "captions.json").write_text("{}", encoding="utf-8")
+    fake = fc.FakeClient(fix=lambda kw: fc.answer({"edits": [
+        {"file": "index.html", "old": "<p data-detail>11:30 AM · free</p>", "new": "<p data-detail>11:30 AM</p>"},
+        {"file": "index.html", "old": "<p>x</p>", "new": "<p>y</p>"}]}))  # occurs twice: not applied
+    unapplied = fix_page(Claude(services, client=fake), reel, ["data-detail too long"])
+    assert (reel / "index.html").read_text(encoding="utf-8").startswith("<p data-detail>11:30 AM</p>")
+    assert unapplied == ["<p>x</p>"]
+
+
+def test_the_agent_sees_no_secret_from_the_server(tmp_path):
+    from engine.content.brag_agent import agent_env
+    env = agent_env("sk-test", {"PATH": "/usr/bin", "DATABASE_URL": "postgresql://u:p@h/db", "RESEND_API_KEY": "re_x",
+                                "GOOGLE_SERVICE_ACCOUNT_JSON": "{}", "HOME": "/home/app", "HYPERFRAMES_CMD": "hyperframes"})
+    assert env["DATABASE_URL"] == env["RESEND_API_KEY"] == env["GOOGLE_SERVICE_ACCOUNT_JSON"] == ""  # blanked
+    assert "HOME" not in env and "HYPERFRAMES_CMD" not in env  # kept as inherited
+    assert env["ANTHROPIC_API_KEY"] == "sk-test" and env["PATH"].endswith("/usr/bin") and env["PYTHONPATH"]
+
+
+def test_the_agent_can_run_codes_own_checks_on_its_page(tmp_path):
+    import shutil
+    import subprocess
+
+    from engine.content.brag_agent import STYLE_SKILL, locks_report
+    reel = tmp_path / "reel"
+    shutil.copytree(STYLE_SKILL / "still", reel)
+    texts = caption_texts(check_page(reel / "index.html")[1])
+    body = "\n".join(t for t in texts if t != "brinfrontdesk.com/demo")
+    (reel / "captions.json").write_text(json.dumps({"facebook": body + "\n{link}", "linkedin": body + "\n{link}",
+                                                    "instagram": body + "\nbrinfrontdesk.com/demo, link in bio."}),
+                                        encoding="utf-8")
+    assert locks_report(reel, still=True) == []
+    ran = subprocess.run([sys.executable, "-m", "engine.content.brag_agent", "locks", str(reel), "--still"],
+                         capture_output=True, text=True, cwd=Path(__file__).resolve().parents[1])
+    assert ran.returncode == 0 and ran.stdout.strip() == "clean", ran.stderr
+    page = (reel / "index.html").read_text(encoding="utf-8")
+    page = page.replace("<span data-text>Try the live demo</span>", "<span data-detail>Try the live demo</span>")
+    (reel / "index.html").write_text(page, encoding="utf-8")
+    assert any("data-detail" in p for p in locks_report(reel, still=True))
+
+
+def test_both_prompts_have_the_agent_run_codes_checks_before_it_stops():
+    from engine.content.brag_agent import PROMPT, STILL_PROMPT
+    for prompt in (PROMPT, STILL_PROMPT):
+        assert "python -m engine.content.brag_agent locks reel" in " ".join(prompt.split())

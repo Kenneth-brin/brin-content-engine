@@ -57,8 +57,10 @@ The rest have safe defaults: `RUN_DAYS` (Monday to Friday), `RESEARCH_PAIN_POINT
    Make one random secret of at least 32 characters, set it as `ENGINE_API_TOKEN` in the poster and as
    `POSTER_API_TOKEN` in the engine, plus `POSTER_URL` (the poster's https address) in the engine.
 
-7. **Reels by the brag agent.** Set `BRAG_ENABLED=1` (and, if wanted, `BRAG_REEL_MAX_USD`, default 3): every
-   reel is then designed by the brag agent and held to the same gate; images keep their templates. With 3 reels a
+7. **Reels and images by the brag agent.** Set `BRAG_ENABLED=1` (and, if wanted, `BRAG_REEL_MAX_USD`, default 3,
+   and `BRAG_IMAGE_MAX_USD`, default 2): every reel and every 4:5 image is then designed by the brag agent and held to
+   the same gate. The agent builds within the ceiling less $0.50; what the gate finds is fixed by one cheap Claude
+   call (up to two), never by reopening the agent. With 3 reels a
    week (`RUN_DAYS=mon,wed,fri`) expect about $2.30 a reel. The image carries the Agent SDK, the /brag skill
    (agent/skills/brag, licence in its SOURCE.md) and the HyperFrames skills; with `BRAG_ENABLED=1` the deploy log
    says "Settings problem: ... the server lacks ..." if any is missing. Unset to go back to the templates.

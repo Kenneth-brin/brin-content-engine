@@ -44,7 +44,7 @@ from . import captions as cap
 from .flow import MAX_WAIT, _aware, _failed, age, tell_left_for_marketing
 from .components import shown_of
 from .render import MAX_IMAGE_BYTES, MAX_SECONDS, MIN_SECONDS, sha256
-from .templates import TEMPLATES
+from .templates import extension_for
 
 log = logging.getLogger(__name__)
 
@@ -93,8 +93,7 @@ INSTAGRAM_MIN_RATIO, INSTAGRAM_MAX_RATIO = 0.8, 1.91  # the poster's: width / he
 
 
 def media_name(piece: Piece) -> str:
-    template = TEMPLATES.get(piece.template or "")
-    return video_name(piece.run_date, piece.template or "reel", piece.revision, template.extension if template else ".mp4")
+    return video_name(piece.run_date, piece.template or "reel", piece.revision, extension_for(piece.template))
 
 
 def post_text(captions: dict[str, str]) -> str:

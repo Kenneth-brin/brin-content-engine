@@ -1,8 +1,10 @@
 """A live trial of the brag agent: an Agent SDK session runs /brag with the brin-reel-style skill on one idea, then code
 checks the page, the captions (and the Opus review), and renders. Throwaway SQLite, nothing sent.
 
-Usage (from the repo root, PYTHONPATH=.): python agent/trial.py . <out-dir> <idea: holidays|clinical|callbacks> [budget-usd]
-Reads ANTHROPIC_API_KEY from <repo>/.env into this process only; never prints it.
+Usage (from the repo root, PYTHONPATH=.):
+    python agent/trial.py <repo with .env> <out-dir> <idea: holidays|clinical|callbacks> [ceiling-usd] [--still]
+--still makes a 4:5 feed image instead of a reel. It runs make_reel, exactly what the daily flow runs: the build,
+then the gate and the cheap fix rounds. Reads ANTHROPIC_API_KEY from <repo>/.env into this process only; never prints it.
 """
 
 import dataclasses
@@ -16,7 +18,9 @@ from pathlib import Path
 
 repo, out = Path(sys.argv[1]), Path(sys.argv[2])
 which = sys.argv[3]
-budget = float(sys.argv[4]) if len(sys.argv) > 4 else 8.0
+still = "--still" in sys.argv
+numbers = [a for a in sys.argv[4:] if a != "--still"]
+budget = float(numbers[0]) if numbers else (2.0 if still else 3.0)
 for line in (repo / ".env").read_text(encoding="utf-8").splitlines():
     line = line.strip()
     if line and not line.startswith("#") and "=" in line:
@@ -27,14 +31,15 @@ if not os.environ.get("ANTHROPIC_API_KEY"):
 
 from engine.config import Settings  # noqa: E402
 from engine.content.brag_agent import (  # noqa: E402
-    CLI, AgentLimits, caption_problems, check_page, make_gate, prepare, read_captions, run_session, template_for,
+    CLI, agent_env, make_reel, template_for,
 )
 from engine.content.render import HyperframesRenderer  # noqa: E402
 from engine.content.storyboard_writer import links_for  # noqa: E402
 from engine.db import Base  # noqa: E402
 from engine.knowledge import load_knowledge_base  # noqa: E402
-from engine.llm import OPUS, Claude  # noqa: E402
-from engine.models import Idea  # noqa: E402
+from engine.llm import Claude  # noqa: E402
+from engine.models import Idea, UsageEntry  # noqa: E402
+from sqlalchemy import select  # noqa: E402
 from engine.services import build_services  # noqa: E402
 
 out.mkdir(parents=True, exist_ok=True)
@@ -71,7 +76,6 @@ idea = IDEAS.get(which) or Idea(title="Closed for the holidays, the phone still 
 
 workspace = out / "ws"
 today = date(2026, 12, 15)
-prepare(workspace, kb, idea, today)
 log_file = (out / "log.txt").open("w", encoding="utf-8")
 started = time.time()
 
@@ -81,22 +85,18 @@ def on_log(line: str) -> None:
     log_file.flush()
 
 
-env = {"ANTHROPIC_API_KEY": os.environ["ANTHROPIC_API_KEY"], "DISABLE_TELEMETRY": "1", "HYPERFRAMES_NO_TELEMETRY": "1",
-       "DO_NOT_TRACK": "1", "HYPERFRAMES_NO_UPDATE_CHECK": "1"}
+claude = Claude(services)
 links = links_for(today, idea.stream, 0)
-gate = make_gate(Claude(services), kb, links, CLI)
-session = run_session(workspace, AgentLimits(budget_usd=budget), env=env, model=OPUS, on_log=on_log, gate=gate)
+made = make_reel(claude, kb, idea, workspace, today, links, budget, agent_env(os.environ["ANTHROPIC_API_KEY"]),
+                 on_log=on_log, cli=CLI, still=still)
 log_file.close()
-print(f"SESSION: {session.subtype} | error {session.is_error} | turns {session.turns} | ${session.cost_usd:.2f} | "
-      f"{(time.time() - started) / 60:.1f} min | gate {'PASSED' if session.passed else 'FAILED'} after {session.rounds} fix round(s)")
-print("LAST GATE:", session.gate_problems or "clean")
-
-reel = workspace / "reel"
-problems, marks = check_page(reel / "index.html")
-print("PAGE LOCKS:", problems or "clean")
-written = read_captions(reel)
-cap_problems, final = caption_problems(written, links, marks) if written else (["no captions.json"], {})
-print("CAPTIONS:", cap_problems or "clean")
-(out / "captions-final.json").write_text(json.dumps(final, indent=1, ensure_ascii=False), encoding="utf-8")
-result = HyperframesRenderer(CLI, 2)(template_for(reel, "brag-trial"), {}, out / "brag-trial.mp4", out / "render")
-print("RENDER problems:", result.problems or "none", "| notes:", len(result.notes), "| file:", out / "brag-trial.mp4")
+review = float(sum(u.cost_usd for u in services.sessions().scalars(select(UsageEntry))))  # the review and fixes
+print(f"{'IMAGE' if still else 'REEL'}: {made.status} | agent ${made.cost_usd:.2f} + review/fixes ${review:.2f} = "
+      f"${made.cost_usd + review:.2f} | {(time.time() - started) / 60:.1f} min")
+print("NOTES:", *made.notes, sep="\n  ")
+if made.status != "passed":
+    sys.exit("NOT MADE: " + made.reason)
+(out / "captions-final.json").write_text(json.dumps(made.captions, indent=1, ensure_ascii=False), encoding="utf-8")
+target = out / ("brag-trial.jpg" if still else "brag-trial.mp4")
+result = HyperframesRenderer(CLI, 2)(template_for(made.folder, "brag-trial", still), {}, target, out / "render")
+print("RENDER problems:", result.problems or "none", "| notes:", len(result.notes), "| file:", target)
