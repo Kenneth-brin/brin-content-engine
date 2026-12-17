@@ -14,7 +14,7 @@ from engine import costs, state
 from engine.config import Settings, SettingsError
 from engine.content import captions as cap
 from engine.content.flow import STUCK_AFTER, process_picks
-from engine.content.lines import BY_ID, LINES, TRIGGERS, gate_of, question_problem
+from engine.content.lines import BY_ID, LINES, SAID, TRIGGERS, gate_of, question_problem
 from engine.content.script import ReelScript, script_problems
 from engine.content.templates import THREE_THINGS, read_slots
 from engine.compliance import EM_DASH, check_text
@@ -139,6 +139,26 @@ def test_every_line_is_the_products_own_words(line):
     spoken = [s for s in _strings(ast.parse((PRODUCT / file).read_text(encoding="utf-8")))
               if s == line.text or (s.startswith(line.text + " ") and line.text.endswith("."))]
     assert spoken, f"{line.id}: not found word for word in {file}"
+
+
+@needs_product
+@pytest.mark.parametrize("said", SAID, ids=[s.id for s in SAID])
+def test_every_fixed_sentence_is_the_products_own_words(said):
+    file, name = said.source.split()
+    if not file.endswith(".py"):  # a page: the words as the page has them, however its lines are broken
+        page = " ".join((PRODUCT / file).read_text(encoding="utf-8").split())
+        assert said.text in page, f"{said.id}: not word for word in {file}"
+        return
+    found = _named(file, name) or _strings(ast.parse((PRODUCT / file).read_text(encoding="utf-8")))  # a constant, or
+    assert any(s == said.text or s.startswith(said.text + " ") for s in found), \
+        f"{said.id}: not word for word in {file} ({name})"  # a string inside a function, or its opening sentence
+
+
+@needs_product
+def test_every_lines_calls_list_labels_are_the_products_own():
+    labels = _named("models.py", "TICKET_KINDS", "OUTCOMES")
+    for line in LINES:
+        assert line.kind in labels and line.outcome in labels, line.id
 
 
 @needs_product
@@ -402,7 +422,10 @@ def test_an_idea_the_template_cannot_tell_is_not_forced_into_it(content_services
     process_picks(content_services, client=fake, now=NOW)
     p = piece(session)
     assert p.status == NO_TEMPLATE and "pricing pages" in p.detail and len(fake.calls) == 1
-    assert p.detail.startswith("It does not fit the reel template (three-things):")
+    from engine.content.templates import REEL_TEMPLATES
+
+    names = ", ".join(t.id for t in REEL_TEMPLATES)
+    assert names.startswith("three-things, ") and p.detail.startswith(f"It does not fit the reel templates ({names}):")
     assert "needs a template we do not have yet" in content_services.mailer.sent[-1].subject
 
 
@@ -425,11 +448,14 @@ def test_an_image_idea_is_made_as_the_image_the_writer_chooses(content_services,
     assert (p.status, p.template, p.format) == (SCRIPTED, "chat-card", "image")
     assert set(json.loads(p.variables)) == {"time", "q1", "a1", "tag1", "rule1", "cta", "url"}  # only its own slots
     first = calls(fake, "scenes")[0]
-    assert first["output_config"]["format"]["schema"]["properties"]["template"]["enum"] == [
-        "chat-card", "three-things-card", "pain-point-card"]
+    from engine.content.templates import IMAGE_TEMPLATES
+
+    offered = first["output_config"]["format"]["schema"]["properties"]["template"]["enum"]
+    assert offered == [t.id for t in IMAGE_TEMPLATES] and offered[:4] == [
+        "chat-card", "three-things-card", "pain-point-card", "monday-morning"]
     prompt = first["messages"][0]["content"]
     assert "Choose the template below that tells this idea best" in prompt
-    for name in ("chat-card", "three-things-card", "pain-point-card"):
+    for name in offered:
         assert f'Template "{name}" (image)' in prompt
 
 
@@ -507,6 +533,340 @@ def test_the_statements_are_only_asked_for_when_a_template_shows_them():
     assert not {"pain", "detail", "fix"} & set(reel["properties"]) and "closing" in reel["properties"]
     both = write_schema([CHAT_CARD, PAIN_POINT_CARD])
     assert {"pain", "detail", "fix"} <= set(both["required"]) and "closing" not in both["properties"]
+
+
+# ---------------------------------------------------------------- a template's own fields, choices, fixed and hidden slots
+
+
+def _own_fields_template(tmp_path):
+    """A template with its own fields: a hook, a choice of scene (steers a photo, never shown), and the product's own
+    opening line, filled by code."""
+    from engine.content.templates import Template
+
+    variables = [
+        {"id": "scene", "type": "string", "label": "Scene", "default": "closed-evening", "maxLength": 20},
+        {"id": "hook", "type": "string", "label": "Hook", "default": "Your desk is with a client.", "maxLength": 48},
+        {"id": "opening", "type": "string", "label": "The opening line", "default": "", "maxLength": 80},
+        {"id": "cta", "type": "string", "label": "Call to action", "default": "Hear it answer.", "maxLength": 40},
+        {"id": "url", "type": "string", "label": "Link", "default": "brinfrontdesk.com/demo", "maxLength": 32},
+    ]
+    folder = tmp_path / "own-fields"
+    folder.mkdir()
+    (folder / "index.html").write_text(
+        f"<html data-composition-variables='{json.dumps(variables)}'><body>"
+        '<div data-composition-id="main" data-duration="20"></div></body></html>', encoding="utf-8")
+    return Template(id="own-fields", format="reel", description="A test template.", folder=folder, scenes=0,
+                    choices=(("scene", ("treatment-room", "closed-evening")),),
+                    fixed=(("opening", "You are speaking with a virtual assistant."),), hidden=("scene",))
+
+
+def _own_fields_answer(**changes):
+    shown = "Your desk is with a client. You are speaking with a virtual assistant. Hear it answer."
+    answer = {"template": "own-fields", "fits": True, "why_not": "", "time": "", "scenes": [], "cta": "Hear it answer.",
+              "scene": "closed-evening", "hook": "Your desk is with a client.",
+              "captions": {"facebook": f"{shown} {{link}}", "instagram": f"{shown} brinfrontdesk.com/demo, link in bio.",
+                           "linkedin": f"{shown}\n\n{{link}}"}}
+    return {**answer, **changes}
+
+
+def test_a_templates_own_fields_are_written_checked_and_shown(tmp_path):
+    from engine.content.script import write_prompt, write_schema
+
+    template = _own_fields_template(tmp_path)
+    assert template.fields == ["scene", "hook"]  # not the fixed opening, the call to action or the link
+    schema = write_schema([template])
+    assert schema["properties"]["scene"]["enum"] == ["treatment-room", "closed-evening"]
+    assert {"scene", "hook"} <= set(schema["required"]) and "opening" not in schema["properties"]
+    script = ReelScript.from_answer(_own_fields_answer())
+    assert script_problems(script, template) == []
+    variables = script.variables(template)
+    assert variables["opening"] == "You are speaking with a virtual assistant."  # code's words, whatever was written
+    from engine.content.script import shown_in_order
+    assert shown_in_order(variables, template) == [  # the scene steers the photo: it is not text to repeat
+        "Your desk is with a client.", "You are speaking with a virtual assistant.", "Hear it answer.",
+        "brinfrontdesk.com/demo"]
+    prompt = write_prompt(KB_FOR_PROMPTS(), _idea(), template)
+    assert "exactly one of: treatment-room, closed-evening" in prompt and "filled by code with the product's own words" in prompt
+
+
+def test_a_field_outside_its_choices_or_trying_to_write_the_products_words_goes_back(tmp_path):
+    template = _own_fields_template(tmp_path)
+    off_list = ReelScript.from_answer(_own_fields_answer(scene="a beach"))
+    assert any("(scene) must be one of treatment-room, closed-evening" in p for p in script_problems(off_list, template))
+    forged = ReelScript.from_answer(_own_fields_answer(opening="I am a real person at the front desk."))
+    assert forged.variables(template)["opening"] == "You are speaking with a virtual assistant."
+    assert script_problems(forged, template) == []
+
+
+def test_own_fields_survive_being_stored_and_read_back(tmp_path):
+    script = ReelScript.from_answer(_own_fields_answer())
+    again = ReelScript.from_answer(json.loads(json.dumps(script.as_json())))
+    assert again.statements["hook"] == "Your desk is with a client." and again.statements["scene"] == "closed-evening"
+    template = _own_fields_template(tmp_path)
+    assert again.variables(template) == script.variables(template)
+
+
+# ---------------------------------------------------------------- "Fair question" (reels/fair-question)
+
+
+def test_fair_question_asks_for_three_doubts_and_answers_and_no_calls():
+    from engine.content.script import write_schema
+    from engine.content.templates import FAIR_QUESTION, REEL_TEMPLATES
+
+    assert FAIR_QUESTION in REEL_TEMPLATES and FAIR_QUESTION.scenes == 0 and FAIR_QUESTION.duration == 24.8
+    assert FAIR_QUESTION.fields == ["objection1", "answer1", "objection2", "answer2", "objection3", "answer3"]
+    assert {s.id: s.max_length for s in FAIR_QUESTION.slots.values()} == {
+        "objection1": 56, "answer1": 90, "objection2": 56, "answer2": 90, "objection3": 56, "answer3": 90,
+        "closing": 48, "cta": 40, "url": 32}
+    schema = write_schema(REEL_TEMPLATES)  # a reel idea is offered both reels; each asks only for what it shows
+    assert {"objection1", "answer3", "closing"} <= set(schema["required"])
+    assert script_problems(ReelScript.from_answer(fc.fair_question_script()), FAIR_QUESTION) == []
+
+
+def test_a_reel_idea_told_as_fair_question_is_scripted_with_it(content_services, session):
+    seed_pick(session)
+    fake = client(script=fc.script_writes(fc.fair_question_script()))
+    process_picks(content_services, client=fake, now=NOW)
+    p = piece(session)
+    assert p.status == SCRIPTED and p.template == "fair-question"
+    variables = json.loads(p.variables)
+    assert variables["objection1"] == fc.DOUBTS[0][0] and variables["answer3"] == fc.DOUBTS[2][1]
+    assert "a1" not in variables and variables["url"] == "brinfrontdesk.com/demo"
+    first = calls(fake, "scenes")[0]["messages"][0]["content"]
+    assert "Choose the template below" in first and 'Template "fair-question" (reel)' in first
+    assert "never by saying how good it sounds" in first and "there is no live transfer" in first
+
+
+def test_a_fair_question_answer_that_claims_too_much_goes_back():
+    from engine.content.templates import FAIR_QUESTION
+
+    doubts = (fc.DOUBTS[0], ("Will it double-book?", "It books every appointment for you."), fc.DOUBTS[2])
+    problems = script_problems(ReelScript.from_answer(fc.fair_question_script(doubts=doubts)), FAIR_QUESTION)
+    assert any("(answer2)" in p and "book or confirm appointments" in p for p in problems)
+    long = (("x " * 40, "y"), fc.DOUBTS[1], fc.DOUBTS[2])
+    assert any("(objection1) is" in p and "the most is 56" in p
+               for p in script_problems(ReelScript.from_answer(fc.fair_question_script(doubts=long)), FAIR_QUESTION))
+
+
+# ---------------------------------------------------------------- "The call you couldn't take" (reels/call-you-couldnt-take)
+
+
+def test_the_missed_call_reel_shows_one_call_and_the_products_calls_list():
+    from engine.content.lines import SAID_BY_ID
+    from engine.content.script import shown_in_order, write_schema
+    from engine.content.templates import CALL_YOU_COULDNT_TAKE as T
+    from engine.content.templates import REEL_TEMPLATES
+
+    assert T in REEL_TEMPLATES and T.scenes == 1 and T.duration == 26.6
+    assert T.fields == ["situation", "beat", "caller_name", "day"]  # no rule: this card has none
+    assert write_schema([T])["properties"]["scenes"]["items"]["properties"]["line_id"]["enum"] == ["clinical", "emergency"]
+    assert write_schema(REEL_TEMPLATES)["properties"]["scenes"]["items"]["properties"]["line_id"]["enum"] == [
+        li.id for li in LINES]  # offered beside three-things, which takes any line: checked per template instead
+    script = ReelScript.from_answer(fc.missed_call_script())
+    assert script_problems(script, T) == []
+    variables = script.variables(T)
+    assert (variables["kind1"], variables["outcome1"], variables["tag1"]) == (
+        "Clinical question", "Passed to your team", "Passed to your team")
+    assert variables["next"] == SAID_BY_ID["routed"].text and "rule1" not in variables
+    assert "Thu" not in shown_in_order(variables, T)  # the weekday is chrome, not a line the captions must repeat
+    emergency = ReelScript.from_answer(fc.missed_call_script(question="My lip went white after filler. Is that normal?",
+                                                             line_id="emergency"))
+    assert script_problems(emergency, T) == [] and emergency.variables(T)["kind1"] == "Emergency"
+
+
+def test_the_missed_call_reel_refuses_other_lines_and_days_outside_the_week():
+    from engine.content.templates import CALL_YOU_COULDNT_TAKE as T
+
+    ruled_out = ReelScript.from_answer(fc.missed_call_script(question="Can I get a discount on lip filler?",
+                                                             line_id="ruled-out"))
+    assert any("uses only the lines clinical, emergency (not ruled-out)" in p for p in script_problems(ruled_out, T))
+    someday = ReelScript.from_answer(fc.missed_call_script(day="Someday"))
+    assert any("(day) must be one of Mon, Tue" in p for p in script_problems(someday, T))
+
+
+def test_a_reel_idea_told_as_the_missed_call_is_scripted_with_it(content_services, session):
+    seed_pick(session)
+    fake = client(script=fc.script_writes(fc.missed_call_script()))
+    process_picks(content_services, client=fake, now=NOW)
+    p = piece(session)
+    assert p.status == SCRIPTED and p.template == "call-you-couldnt-take"
+    variables = json.loads(p.variables)
+    assert variables["caller_name"] == "Dana W." and variables["day"] == "Thu" and variables["kind1"] == "Clinical question"
+    first = calls(fake, "scenes")[0]["messages"][0]["content"]
+    assert "Its calls use only the lines clinical, emergency." in first
+    assert "filled by code with the product's own words" in first
+
+
+# ---------------------------------------------------------------- "The first thing every caller hears"
+
+
+def test_the_first_words_reel_shows_the_products_two_opening_sentences_exactly():
+    from engine.content.lines import SAID_BY_ID
+    from engine.content.script import shown_in_order
+    from engine.content.templates import FIRST_THING_CALLERS_HEAR as T
+
+    assert T.scenes == 0 and T.duration == 22 and T.fields == ["hook", "beat", "fact1", "fact2"]
+    script = ReelScript.from_answer(fc.first_words_script())
+    assert script_problems(script, T) == []
+    shown = shown_in_order(script.variables(T), T)
+    assert SAID_BY_ID["identity"].text in shown and SAID_BY_ID["transcribed"].text in shown
+    forged = ReelScript.from_answer({**fc.first_words_script(), "identity": "You are speaking with Maria at the desk."})
+    assert forged.variables(T)["identity"] == SAID_BY_ID["identity"].text  # the writer cannot reword the product
+    missing = ReelScript.from_answer(fc.first_words_script(instagram="The first thing every caller hears. link in bio"))
+    final = cap.fill_links(missing.captions, {"facebook": "https://x", "linkedin": "https://x"})
+    assert any("This call is transcribed" in p for p in cap.final_problems(final, shown))  # captions must repeat them
+
+
+def test_the_first_words_reel_makes_no_compliance_claim():
+    from engine.content.templates import FIRST_THING_CALLERS_HEAR as T
+
+    claim = ReelScript.from_answer(fc.first_words_script(fact2="It makes your line HIPAA compliant."))
+    assert any("(fact2)" in p and "HIPAA" in p for p in script_problems(claim, T))
+
+
+# ---------------------------------------------------------------- "Monday morning" (images/monday-morning)
+
+
+def test_monday_morning_holds_three_calls_with_the_products_outcome_labels():
+    from engine.content.script import shown_in_order
+    from engine.content.templates import IMAGE_TEMPLATES, MONDAY_MORNING as T
+
+    assert T in IMAGE_TEMPLATES and (T.width, T.height, T.still_at, T.scenes) == (1080, 1350, 0.5, 0)
+    script = ReelScript.from_answer(fc.monday_script())
+    assert script_problems(script, T) == []
+    shown = shown_in_order(script.variables(T), T)
+    assert "Alicia M." in shown and "Passed to your team" in shown
+    assert not {"7:40 PM", "Fri"} & set(shown)  # times and weekdays only steer the stamps
+
+
+def test_monday_morning_takes_only_the_products_outcomes_and_real_times():
+    from engine.content.templates import MONDAY_MORNING as T
+
+    calls = list(fc.WEEKEND)
+    calls[0] = ("7:40 PM", "Fri", "Alicia M.", "Do you have Saturday openings?", "Booked")
+    assert any("(r1_outcome) must be one of" in p for p in script_problems(ReelScript.from_answer(fc.monday_script(calls=calls)), T))
+    calls[0] = ("evening", "Fri", "Alicia M.", "Do you have Saturday openings?", "Appointment requested")
+    assert any('r1_time must look like "9:12 PM"' in p for p in script_problems(ReelScript.from_answer(fc.monday_script(calls=calls)), T))
+
+
+# ---------------------------------------------------------------- "Held for your approval" (reels/held-for-approval)
+
+
+def test_held_for_approval_builds_the_offer_in_the_products_own_shape():
+    from engine.content.lines import SAID_BY_ID
+    from engine.content.script import shown_in_order, write_schema
+    from engine.content.templates import HELD_FOR_APPROVAL as T
+
+    assert T.fields == ["hook", "ask", "t1", "t2", "t3", "offer_day", "offer_date", "beat", "caller_name", "service"]
+    assert {"offer", "reply", "held"}.isdisjoint(write_schema([T])["properties"])  # code writes those
+    script = ReelScript.from_answer(fc.held_script())
+    assert script_problems(script, T) == []
+    v = script.variables(T)
+    assert v["offer"] == "I have 10:30 AM, 11:00 AM or 11:30 AM on Saturday 19 December. Which would you like?"
+    assert (v["reply"], v["card_title"], v["asked"]) == (
+        "10:30 AM works for me.", "Dana · HydraFacial", "Asked for: Saturday 19 December at 10:30 AM")
+    assert (v["held"], v["approved"]) == (SAID_BY_ID["held"].text, SAID_BY_ID["approved"].text)
+    shown = shown_in_order(v, T)
+    assert "Dana" not in shown and "Saturday" not in shown and v["offer"] in shown  # inputs steer; sentences show
+
+
+def test_held_for_approval_holds_the_times_days_and_request_to_the_rules():
+    from engine.content.templates import HELD_FOR_APPROVAL as T
+
+    def problems(**changes):
+        return script_problems(ReelScript.from_answer(fc.held_script(**changes)), T)
+
+    assert any("must be different and in order" in p for p in problems(times=("11:00 AM", "10:30 AM", "11:30 AM")))
+    assert any("(t3) must be one of" in p for p in problems(times=("10:30 AM", "11:00 AM", "5:30 PM")))
+    assert any("(offer_day) must be one of" in p for p in problems(offer_day="Sunday"))  # the demo practice is closed
+    assert any("is not a real day" in p for p in problems(offer_date="31 November"))
+    assert any('offer_date must look like "19 December"' in p for p in problems(offer_date="Dec 19"))
+    assert any("ask trips the product's clinical refusal" in p
+               for p in problems(ask="Can I come in Saturday? Is it safe while pregnant?"))
+    assert any("(service) must be one of" in p for p in problems(service="Tattoo removal"))
+
+
+# ---------------------------------------------------------------- "Questions nobody answered" (images/...)
+
+
+def test_questions_nobody_answered_shows_the_products_own_list():
+    from engine.content.lines import SAID_BY_ID
+    from engine.content.templates import IMAGE_TEMPLATES, QUESTIONS_NOBODY_ANSWERED as T
+
+    assert T in IMAGE_TEMPLATES and T.fields == ["headline", "q1", "q2", "q3"]
+    script = ReelScript.from_answer(fc.gaps_script())
+    assert script_problems(script, T) == [] and script.variables(T)["lead"] == SAID_BY_ID["gaps_lead"].text
+    refused = ReelScript.from_answer(fc.gaps_script(questions=("Is Botox safe while pregnant?", "Is there parking?",
+                                                               "Do you take my insurance?")))
+    found = script_problems(refused, T)  # those are refused by the line, not missed
+    assert any("q1 trips the product's clinical refusal" in p for p in found)
+    assert any("q3 trips the product's prohibited refusal" in p for p in found)
+
+
+# ---------------------------------------------------------------- "Coverage week" (images/coverage-week)
+
+
+def test_coverage_week_draws_the_demo_hours_and_one_named_closure():
+    from engine.content.script import shown_in_order
+    from engine.content.templates import COVERAGE_WEEK as T
+
+    assert T.fields == ["headline", "subhead", "closure_day", "closure_label"]
+    script = ReelScript.from_answer(fc.coverage_script())
+    assert script_problems(script, T) == []
+    assert "Thu" not in shown_in_order(script.variables(T), T)
+    assert any("(closure_day) must be one of" in p
+               for p in script_problems(ReelScript.from_answer(fc.coverage_script(closure_day="Xmas")), T))
+    assert any("24/7" in p for p in script_problems(
+        ReelScript.from_answer(fc.coverage_script(subhead="Your Brin line answers 24/7 booking calls.")), T))
+    page = (T.folder / "index.html").read_text(encoding="utf-8")  # the demo practice's hours, Monday first
+    assert "[[10, 18], [10, 18], [10, 18], [10, 20], [10, 18], [10, 16], null]" in page
+
+
+# ---------------------------------------------------------------- "Only the prices you approved", "Set up from your website"
+
+
+def test_the_prices_reel_shows_the_owners_answer_and_the_products_cut_off_line_exactly():
+    from engine.content.lines import SAID_BY_ID
+    from engine.content.script import shown_in_order
+    from engine.content.templates import PRICES_YOU_APPROVED as T
+
+    assert T.fields == ["hook"] and T.duration == 26
+    script = ReelScript.from_answer(fc.prices_script())
+    assert script_problems(script, T) == []
+    shown = shown_in_order(script.variables(T), T)
+    assert SAID_BY_ID["unverified_price"].text in shown and SAID_BY_ID["answers_rule"].text in shown
+    short = cap.fill_links(ReelScript.from_answer(fc.prices_script(linkedin="It never makes up a price. {link}")).captions,
+                           {"facebook": "https://x", "linkedin": "https://x"})
+    assert any("someone from the team will confirm the price" in p for p in cap.final_problems(short, shown))
+
+
+def test_the_setup_reel_shows_the_review_screen_in_the_products_words():
+    from engine.content.lines import ACCEPTED_SHAPE, SAID_BY_ID
+    from engine.content.templates import SETUP_FROM_WEBSITE as T
+
+    assert T.fields == ["hook"] and T.duration == 28
+    script = ReelScript.from_answer(fc.setup_script())
+    assert script_problems(script, T) == []
+    variables = script.variables(T)
+    assert variables["accepted"] == ACCEPTED_SHAPE.format(question=SAID_BY_ID["price_question"].text)
+    assert variables["intro"] == SAID_BY_ID["scan_intro"].text
+    claim = ReelScript.from_answer(fc.setup_script(closing="Guaranteed revenue from day one."))
+    assert any("(closing)" in p for p in script_problems(claim, T))
+
+
+@needs_product
+def test_the_accepted_answer_line_is_the_products_own_shape():
+    assert 'f"\\u201c{question}\\u201d is now used on calls."' in (PRODUCT / "routes" / "onboarding.py").read_text(encoding="utf-8")
+
+
+def KB_FOR_PROMPTS():  # noqa: N802
+    from engine.knowledge import load_knowledge_base
+
+    return load_knowledge_base(ROOT / "docs" / "product-knowledge-base.md")
+
+
+def _idea():
+    return Idea(title="After hours", format="reel", stream="PP-04", hook="h", angle="a", cta="Try the live demo.")
 
 
 def test_once_chosen_the_template_is_kept_through_rewrites(content_services, session):

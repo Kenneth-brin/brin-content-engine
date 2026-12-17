@@ -1,0 +1,26 @@
+<style>
+      /* price-cut-off: a plain framing line, then the demo card with the fixed sentence the line says in place of a
+         reply that named a figure nobody approved. */
+      .c-price-cut-off .wrap { position: absolute; left: 120px; top: 300px; width: 768px; height: 940px; }
+      .c-price-cut-off .guard { width: 768px; font-size: 60px; line-height: 1.06; }
+      .c-price-cut-off .card { position: absolute; left: 0; top: 260px; width: 660px; padding: 26px 24px 28px; background: var(--card); border: 2px solid var(--line); border-radius: 44px; box-shadow: 0 28px 60px -24px rgba(30, 24, 16, 0.22); }
+      .c-price-cut-off .top { display: flex; align-items: center; gap: 14px; padding: 0 12px 20px; margin-bottom: 20px; border-bottom: 2px solid var(--line); font-size: 28px; font-weight: 500; color: var(--ink-2); }
+      .c-price-cut-off .top i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+      .c-price-cut-off .turn { max-width: 94%; padding: 14px 22px 18px; }
+      .c-price-cut-off .turn p { font-size: 32px; line-height: 1.38; }
+</style>
+<template data-part="body">
+        <div class="wrap">
+          <p class="guard big" data-var-text="__P__guard">A figure you never approved is cut off. It says this instead:</p>
+          <div class="card">
+            <div class="top"><i></i>Demo line</div>
+            <div class="turn line"><span class="who" data-layout-ignore>Brin</span><p data-var-text="__P__unverified">I do not want to give you the wrong figure, so I would rather not quote that. Let me take your details and someone from the team will confirm the price with you directly.</p></div>
+          </div>
+        </div>
+</template>
+<script data-part="timeline">
+      write("#__P__root .guard", (__S__ + 16) * F);
+      land("#__P__root .card", (__S__ + 28) * F);
+      grow("#__P__root .turn", (__S__ + 40) * F);
+      unwrite("#__P__root .wrap > *", __E__ * F);
+</script>

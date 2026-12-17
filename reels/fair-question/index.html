@@ -1,0 +1,156 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"objection1","type":"string","label":"Owner doubt 1 (the hook)","default":"What if a caller asks about a reaction?","maxLength":56},
+    {"id":"answer1","type":"string","label":"Answer 1","default":"Clinical questions are always refused and passed to your team.","maxLength":90},
+    {"id":"objection2","type":"string","label":"Owner doubt 2","default":"What if it quotes the wrong price?","maxLength":56},
+    {"id":"answer2","type":"string","label":"Answer 2","default":"It cannot quote a price you have not published.","maxLength":90},
+    {"id":"objection3","type":"string","label":"Owner doubt 3","default":"Will callers feel tricked?","maxLength":56},
+    {"id":"answer3","type":"string","label":"Answer 3","default":"Every call opens by telling the caller it is a virtual assistant.","maxLength":90},
+    {"id":"closing","type":"string","label":"Closing line","default":"Fair questions. Plain answers.","maxLength":48},
+    {"id":"cta","type":"string","label":"Call to action","default":"Hear it answer before you decide.","maxLength":40},
+    {"id":"url","type":"string","label":"Link","default":"brinfrontdesk.com/demo","maxLength":32}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <!-- GSAP 3.15.0, local so a render never depends on a CDN (the copy HyperFrames 0.10.22 bundles). -->
+    <script src="assets/vendor/gsap-3.15.0.min.js"></script>
+    <style>
+      /* The brand's own faces (OFL, from brin-social-poster/poster/static/fonts). */
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; }
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-wght.ttf") format("truetype"); font-weight: 100 900; }
+
+      /* BRAG-PLAN.md: the three-things reel's look. Safe area (every platform): y 288 to 1248, x 120 to 888. */
+      :root {
+        --ground: #faf7f1;
+        --ink: #1e1810;
+        --ink-2: #4a4036;
+        --accent: linear-gradient(135deg, #17ead9, #6078ea);
+        --link: #4356c9;
+        --lockup-text: #177087;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--ground); font-family: "Geist", sans-serif; color: var(--ink); }
+      #root { position: relative; width: 100%; height: 100%; background: var(--ground); }
+
+      /* ------------------------------------------------- a doubt and its answer */
+      .pair { position: absolute; left: 120px; top: 300px; width: 768px; height: 940px; }
+      .doubt {
+        font-family: "Fraunces", serif; font-weight: 400; font-size: 88px; line-height: 1.04; letter-spacing: -0.03em;
+        text-wrap: balance;
+      }
+      /* The owner's voice: curly quotes drawn by the page, so the words themselves stay plain. */
+      .doubt::before { content: "\201C"; }
+      .doubt::after { content: "\201D"; }
+      /* Below y 840 the right edge stays left of x 780 (the platforms' button rail), as in the three-things reel. */
+      .answer { position: absolute; left: 0; top: 460px; width: 660px; }
+      .answer .bar { display: block; width: 140px; height: 10px; margin-bottom: 30px; border-radius: 5px; background: var(--accent); }
+      .answer p { font-size: 50px; font-weight: 500; line-height: 1.3; color: var(--ink-2); text-wrap: pretty; }
+
+      /* ----------------------------------------------------- the closing line */
+      #closing-wrap { position: absolute; left: 120px; top: 640px; width: 660px; }
+      #closing-bar { display: block; width: 140px; height: 10px; margin-bottom: 36px; border-radius: 5px; background: var(--accent); }
+      #closing { font-family: "Fraunces", serif; font-weight: 400; font-size: 96px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+
+      /* ------------------------------------------------------ the end card */
+      #end { position: absolute; inset: 0; background: var(--ground); }
+      #end-mark { position: absolute; left: 120px; top: 300px; width: 200px; transform-origin: 0% 50%; }
+      #end-name { position: absolute; left: 120px; top: 596px; font-family: "Fraunces", serif; font-size: 64px; line-height: 1.1; color: var(--lockup-text); }
+      /* The landing page phone's own header: "Demo line" with its live dot. */
+      #end-live { position: absolute; left: 120px; top: 716px; display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 500; color: var(--ink-2); }
+      #end-live i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+      #end-cta { position: absolute; left: 120px; top: 800px; width: 660px; font-family: "Fraunces", serif; font-weight: 400; font-size: 88px; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+      #end-url { position: absolute; left: 120px; top: 1150px; font-size: 44px; font-weight: 500; color: var(--link); }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="24.8" data-width="1080" data-height="1920">
+      <!-- Scene 1: the hook. Frame 0 already shows the first doubt; its answer is written under it at 1.6 s. -->
+      <div id="p1" class="pair clip" data-start="0" data-duration="6.733" data-track-index="2" data-hold>
+        <h2 id="d1" class="doubt" data-var-text="objection1">What if a caller asks about a reaction?</h2>
+        <div class="answer"><i id="b1" class="bar"></i><p id="a1" data-var-text="answer1">Clinical questions are always refused and passed to your team.</p></div>
+      </div>
+      <!-- Scenes 2 and 3: the same grammar, on alternating lanes so a pair can wipe out while the next starts. -->
+      <div id="p2" class="pair clip" data-start="6.4" data-duration="6.733" data-track-index="3" data-hold>
+        <h2 id="d2" class="doubt" data-var-text="objection2">What if it quotes the wrong price?</h2>
+        <div class="answer"><i id="b2" class="bar"></i><p id="a2" data-var-text="answer2">It cannot quote a price you have not published.</p></div>
+      </div>
+      <div id="p3" class="pair clip" data-start="12.8" data-duration="6.733" data-track-index="2" data-hold>
+        <h2 id="d3" class="doubt" data-var-text="objection3">Will callers feel tricked?</h2>
+        <div class="answer"><i id="b3" class="bar"></i><p id="a3" data-var-text="answer3">Every call opens by telling the caller it is a virtual assistant.</p></div>
+      </div>
+
+      <!-- Scene 4: the closing line -->
+      <div id="closing-wrap" class="clip" data-start="19.2" data-duration="2.5" data-track-index="3">
+        <i id="closing-bar"></i>
+        <p id="closing" data-var-text="closing">Fair questions. Plain answers.</p>
+      </div>
+
+      <!-- Scene 5: the end card -->
+      <div id="end" class="clip" data-start="21.7" data-duration="3.1" data-track-index="1">
+        <img id="end-mark" src="assets/brand/lockup-frontdesk.png" alt="Brin" />
+        <div id="end-name">Front Desk</div>
+        <div id="end-live"><i></i><span id="end-live-text">Demo line</span></div>
+        <h1 id="end-cta" data-var-text="cta">Hear it answer before you decide.</h1>
+        <div id="end-url" data-var-text="url">brinfrontdesk.com/demo</div>
+      </div>
+
+      <!-- Sound (BRAG-PLAN.md): the series' piano bed; brag's CC0 key presses as each answer starts, a soft drop on the end card. -->
+      <audio id="bgm" class="clip" src="assets/bgm/track.mp3" data-start="0" data-duration="24.8" data-track-index="5"
+             data-volume="0.7" data-fade-out="1.6"></audio>
+      <audio id="sfx-a1" class="clip" src="assets/sfx/keypress-004.wav" data-start="1.6" data-duration="0.25" data-track-index="6" data-volume="0.55"></audio>
+      <audio id="sfx-a2" class="clip" src="assets/sfx/keypress-011.wav" data-start="7.733" data-duration="0.25" data-track-index="6" data-volume="0.55"></audio>
+      <audio id="sfx-a3" class="clip" src="assets/sfx/keypress-019.wav" data-start="14.133" data-duration="0.25" data-track-index="6" data-volume="0.55"></audio>
+      <audio id="sfx-closing" class="clip" src="assets/sfx/keypress-011.wav" data-start="19.8" data-duration="0.25" data-track-index="6" data-volume="0.5"></audio>
+      <audio id="sfx-end" class="clip" src="assets/sfx/drop_001.ogg" data-start="21.7" data-duration="0.11" data-track-index="7" data-volume="0.55"></audio>
+    </div>
+
+    <script>
+      // BRAG-PLAN.md, in frames at 30 fps. Everything is a function of timeline time; landed things hold still.
+      const F = 1 / 30;
+      const tl = gsap.timeline({ paused: true });
+
+      // Words are written left to right, not faded in; wiped out the same way.
+      const write = (sel, at) =>
+        tl.fromTo(sel, { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 14 * F, ease: "power2.inOut" }, at);
+      const unwrite = (sel, at) =>
+        tl.fromTo(sel, { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 100%)", duration: 10 * F, ease: "power2.in", immediateRender: false }, at);
+      const bar = (sel, at) =>
+        tl.fromTo(sel, { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 10 * F, ease: "power2.out" }, at);
+
+      // Scene 1 (f0 to f192): the doubt is the hook, already drawn at frame 0; the answer is written at f48.
+      bar("#b1", 42 * F);
+      write("#a1", 48 * F);
+
+      // Scene 2 (f192 to f384): pair 1 wipes out; the second doubt is written, then its answer.
+      unwrite("#p1 > *", 192 * F);
+      write("#d2", 204 * F);
+      bar("#b2", 226 * F);
+      write("#a2", 232 * F);
+
+      // Scene 3 (f384 to f576)
+      unwrite("#p2 > *", 384 * F);
+      write("#d3", 396 * F);
+      bar("#b3", 418 * F);
+      write("#a3", 424 * F);
+
+      // Scene 4 (f576 to f651): the closing line, under its bar.
+      unwrite("#p3 > *", 576 * F);
+      bar("#closing-bar", 588 * F);
+      write("#closing", 594 * F);
+
+      // Scene 5 (f651 to f744): the end card. The mark is carried in, then the name, the demo line and the lines are written.
+      tl.fromTo("#end-mark", { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 16 * F, ease: "power3.out" }, 651 * F);
+      write("#end-name", 657 * F);
+      write("#end-live", 661 * F);
+      write("#end-cta", 665 * F);
+      write("#end-url", 669 * F);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

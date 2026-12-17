@@ -1,0 +1,182 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"headline","type":"string","label":"Headline","default":"Same three calls. Two Monday mornings.","maxLength":40},
+    {"id":"r1_time","type":"string","label":"Call 1, time","default":"7:40 PM","maxLength":8},
+    {"id":"r1_day","type":"string","label":"Call 1, weekday","default":"Fri","maxLength":3},
+    {"id":"r1_name","type":"string","label":"Call 1, caller (made up)","default":"Alicia M.","maxLength":20},
+    {"id":"r1_ask","type":"string","label":"Call 1, what they asked","default":"Do you have Saturday openings?","maxLength":36},
+    {"id":"r1_outcome","type":"string","label":"Call 1, outcome (the product&apos;s label)","default":"Appointment requested","maxLength":28},
+    {"id":"r2_time","type":"string","label":"Call 2, time","default":"9:12 PM","maxLength":8},
+    {"id":"r2_day","type":"string","label":"Call 2, weekday","default":"Sat","maxLength":3},
+    {"id":"r2_name","type":"string","label":"Call 2, caller (made up)","default":"Marco L.","maxLength":20},
+    {"id":"r2_ask","type":"string","label":"Call 2, what they asked","default":"Is swelling normal after filler?","maxLength":36},
+    {"id":"r2_outcome","type":"string","label":"Call 2, outcome (the product&apos;s label)","default":"Passed to your team","maxLength":28},
+    {"id":"r3_time","type":"string","label":"Call 3, time","default":"1:30 PM","maxLength":8},
+    {"id":"r3_day","type":"string","label":"Call 3, weekday","default":"Sun","maxLength":3},
+    {"id":"r3_name","type":"string","label":"Call 3, caller (made up)","default":"Jen T.","maxLength":20},
+    {"id":"r3_ask","type":"string","label":"Call 3, what they asked","default":"How much is a HydraFacial?","maxLength":36},
+    {"id":"r3_outcome","type":"string","label":"Call 3, outcome (the product&apos;s label)","default":"Question answered","maxLength":28},
+    {"id":"cta","type":"string","label":"Call to action","default":"Hear it answer before you decide.","maxLength":40},
+    {"id":"url","type":"string","label":"Link","default":"brinfrontdesk.com/demo","maxLength":32}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1350" />
+    <!-- GSAP 3.15.0, local so a render never depends on a CDN (the copy HyperFrames 0.10.22 bundles). -->
+    <script src="assets/vendor/gsap-3.15.0.min.js"></script>
+    <style>
+      /* The brand's own faces (OFL, from brin-social-poster/poster/static/fonts). */
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; }
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-wght.ttf") format("truetype"); font-weight: 100 900; }
+
+      /* A 4:5 feed image (1080 x 1350): the same three calls, as a phone keeps them and as the Calls list keeps them. */
+      :root {
+        --ground: #faf7f1;
+        --ink: #1e1810;
+        --ink-2: #4a4036;
+        --ink-3: #6b6257;
+        --line: #e6dfd3;
+        --card: #fffdf8;
+        --panel: #f3eee4;
+        --accent: linear-gradient(135deg, #17ead9, #6078ea);
+        --link: #4356c9;
+        --accent-wash: rgba(96, 120, 234, 0.1);
+        --good: #14702f;
+        --good-wash: rgba(20, 112, 47, 0.1);
+        --alarm: #b4231d;
+        --lockup-text: #177087;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1350px; overflow: hidden; background: var(--ground); font-family: "Geist", sans-serif; color: var(--ink); }
+      #root { position: relative; width: 100%; height: 100%; background: var(--ground); }
+      .src { display: none; }
+
+      #main { position: absolute; left: 96px; top: 84px; width: 888px; display: flex; flex-direction: column; gap: 30px; }
+      #headline { font-family: "Fraunces", serif; font-weight: 400; font-size: 66px; line-height: 1.04; letter-spacing: -0.03em; text-wrap: balance; }
+      .label { display: flex; align-items: center; gap: 14px; font-size: 28px; font-weight: 500; color: var(--ink-2); margin-bottom: 12px; }
+      .label i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+
+      /* Any phone's recents: bare numbers. */
+      #before { padding: 22px 32px 18px; background: var(--panel); border-radius: 28px; }
+      .missed { display: flex; align-items: center; gap: 20px; padding: 9px 0; font-size: 30px; }
+      .missed + .missed { border-top: 2px solid var(--line); }
+      .missed .arrow { color: var(--alarm); font-weight: 700; width: 24px; }
+      .missed .num { font-weight: 500; font-variant-numeric: tabular-nums; }
+      .missed .what { flex: 1; text-align: right; color: var(--ink-3); }
+      .missed .when { color: var(--ink-3); font-variant-numeric: tabular-nums; min-width: 132px; }
+
+      /* The product's card, holding three rows as the portal's Calls list draws them. */
+      #after { padding: 24px 28px 14px; background: var(--card); border: 2px solid var(--line); border-radius: 36px; box-shadow: 0 28px 60px -24px rgba(30, 24, 16, 0.22); }
+      .row { display: flex; gap: 22px; padding: 16px 4px; }
+      .row + .row { border-top: 2px solid var(--line); }
+      .stamp { display: flex; flex-direction: column; min-width: 96px; }
+      .stamp .main { font-size: 34px; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+      .stamp .sub { font-size: 28px; font-weight: 500; color: var(--ink-3); }
+      .row-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+      .row-title { font-size: 32px; font-weight: 600; line-height: 1.2; }
+      .row-title .num { font-weight: 400; font-size: 28px; color: var(--ink-3); white-space: nowrap; }
+      .ask { font-size: 28px; line-height: 1.3; color: var(--ink-2); }
+      .pill { align-self: flex-start; margin-top: 6px; white-space: nowrap; font-size: 28px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--link); background: var(--accent-wash); border-radius: 999px; padding: 5px 16px; }
+      .pill.good { color: var(--good); background: var(--good-wash); }
+
+      /* ------------------------------------------------------------ the sign-off */
+      #foot { position: absolute; left: 96px; right: 96px; top: 1150px; display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; }
+      #brand { display: flex; align-items: center; gap: 20px; }
+      #mark { height: 104px; }
+      #name { font-family: "Fraunces", serif; font-size: 40px; line-height: 1.1; color: var(--lockup-text); white-space: nowrap; }
+      #ask-cta { text-align: right; max-width: 520px; }
+      #cta { font-family: "Fraunces", serif; font-weight: 400; font-size: 40px; line-height: 1.08; letter-spacing: -0.02em; text-wrap: balance; }
+      #url { margin-top: 10px; font-size: 30px; font-weight: 500; color: var(--link); }
+    </style>
+  </head>
+  <body>
+    <!-- A still: one moment, held. The renderer takes its picture at 0.5 s. -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="1" data-width="1080" data-height="1350">
+      <!-- When each call came: steers both panels' stamps, never shown as typed. -->
+      <span class="src" id="r1_time" data-var-text="r1_time">7:40 PM</span><span class="src" id="r1_day" data-var-text="r1_day">Fri</span>
+      <span class="src" id="r2_time" data-var-text="r2_time">9:12 PM</span><span class="src" id="r2_day" data-var-text="r2_day">Sat</span>
+      <span class="src" id="r3_time" data-var-text="r3_time">1:30 PM</span><span class="src" id="r3_day" data-var-text="r3_day">Sun</span>
+
+      <div id="still" class="clip" data-start="0" data-duration="1" data-track-index="1" data-hold>
+        <div id="main">
+          <h1 id="headline" data-var-text="headline">Same three calls. Two Monday mornings.</h1>
+
+          <div id="before-wrap">
+            <div class="label" data-layout-ignore>Missed calls</div>
+            <div id="before">
+              <div class="missed"><span class="arrow">&#8601;</span><span class="when" id="when1">Fri 19:40</span><span class="num">(713) 555-0147</span><span class="what">Missed call</span></div>
+              <div class="missed"><span class="arrow">&#8601;</span><span class="when" id="when2">Sat 21:12</span><span class="num">(832) 555-0182</span><span class="what">Missed call</span></div>
+              <div class="missed"><span class="arrow">&#8601;</span><span class="when" id="when3">Sun 13:30</span><span class="num">(281) 555-0119</span><span class="what">Missed call</span></div>
+            </div>
+          </div>
+
+          <div id="after-wrap">
+            <div class="label" data-layout-ignore><i></i>With Brin Front Desk</div>
+            <div id="after">
+              <div class="row">
+                <span class="stamp"><span class="main" id="stamp1">19:40</span><span class="sub" id="day1">Fri</span></span>
+                <span class="row-main">
+                  <span class="row-title"><span data-var-text="r1_name">Alicia M.</span> <span class="num">(713) 555-0147</span></span>
+                  <span class="ask" data-var-text="r1_ask">Do you have Saturday openings?</span>
+                  <span class="pill" data-var-text="r1_outcome">Appointment requested</span>
+                </span>
+              </div>
+              <div class="row">
+                <span class="stamp"><span class="main" id="stamp2">21:12</span><span class="sub" id="day2">Sat</span></span>
+                <span class="row-main">
+                  <span class="row-title"><span data-var-text="r2_name">Marco L.</span> <span class="num">(832) 555-0182</span></span>
+                  <span class="ask" data-var-text="r2_ask">Is swelling normal after filler?</span>
+                  <span class="pill" data-var-text="r2_outcome">Passed to your team</span>
+                </span>
+              </div>
+              <div class="row">
+                <span class="stamp"><span class="main" id="stamp3">13:30</span><span class="sub" id="day3">Sun</span></span>
+                <span class="row-main">
+                  <span class="row-title"><span data-var-text="r3_name">Jen T.</span> <span class="num">(281) 555-0119</span></span>
+                  <span class="ask" data-var-text="r3_ask">How much is a HydraFacial?</span>
+                  <span class="pill" data-var-text="r3_outcome">Question answered</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="foot">
+          <div id="brand">
+            <img id="mark" src="assets/brand/lockup-frontdesk.png" alt="Brin" />
+            <div id="name">Front Desk</div>
+          </div>
+          <div id="ask-cta">
+            <p id="cta" data-var-text="cta">Hear it answer before you decide.</p>
+            <p id="url" data-var-text="url">brinfrontdesk.com/demo</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Both panels show each call's weekday and its time on a 24-hour clock, as the portal does, from the declared
+      // time and weekday. "Lead captured" takes the portal's green tone; the other outcomes its accent. Deterministic.
+      const text = (id) => (document.getElementById(id).textContent || "").trim();
+      const clock24 = (said) => {
+        const m = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(said);
+        return m ? String((Number(m[1]) % 12) + (m[3] === "PM" ? 12 : 0)).padStart(2, "0") + ":" + m[2] : said;
+      };
+      [1, 2, 3].forEach((n) => {
+        const stamp = clock24(text("r" + n + "_time"));
+        const day = text("r" + n + "_day");
+        document.getElementById("stamp" + n).textContent = stamp;
+        document.getElementById("day" + n).textContent = day;
+        document.getElementById("when" + n).textContent = day + " " + stamp;
+      });
+      document.querySelectorAll(".pill").forEach((p) => p.classList.toggle("good", p.textContent.trim() === "Lead captured"));
+
+      // A still has no motion; HyperFrames still wants one registered, paused timeline.
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

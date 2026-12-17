@@ -278,6 +278,77 @@ migration (the first migration installs its schema at the pinned version).
   conversation sends the same tools, with max_uses fixed at 4 searches and 3 fetches per
   request; the 8-search limit is checked between requests. Counting max_uses down made the
   API refuse every second turn, because Claude's earlier thinking is bound to the tool list.
+- More templates (branch more-templates, 2026-12-15). Research: docs/research/template-market-research.md picks seven
+  template shapes; docs/research/product-material.md holds the product's exact words and screens each may show (from
+  brinfd origin/main a58152f), with what each cannot show yet (texting is off by default; no law pegs). The script model
+  now takes any template's own fields: Template.fields are the slots beyond calls, time, closing, cta and url, written
+  by the writer and asked for in the schema; Template.choices limits a field to fixed values; Template.fixed fills a
+  slot with the product's words (lines.SAID: the two opening sentences and the demo's held line, checked against the
+  product source); Template.hidden slots steer the composition and are never shown or repeated in captions. The
+  compositions themselves are designed next with the brag skill (/brag --full: brag-slim drops HyperFrames).
+  - Reel template "Fair question" (reels/fair-question, made with /brag --full; BRAG-PLAN.md and COMPOSITION-BRIEF.md
+    beside it): three owner doubts, each answered with Features facts, a closing line and an end card with the
+    landing page's "Demo line" header. 24.8 s, scenes=0, fields objection1..3 (56) and answer1..3 (90). Checked at the
+    defaults and at every slot's longest text (no layout warning); the dry run reached the stand-in Inbox. Reel ideas
+    now offer the writer both reels. Sample: reels/fair-question/renders/fair-question-v1.mp4 (not in git).
+  - Reel template "The call you couldn't take" (reels/call-you-couldnt-take, /brag --full): the busy desk at a given
+    time, the call on the demo card (one call, clinical or emergency line only: Template.lines), then the owner's
+    Calls row as the portal draws it (24-hour stamp worked out in the page from the time, a hidden weekday choice, a
+    made-up caller name, the kind and outcome labels code takes from the line: Line.kind and Line.outcome, checked
+    against models.py) and the product's recommended next step (lines.SAID "routed", fixed). 26.6 s: over brag's 25 s
+    so the emergency script and the closing line can be read. Ruled-out topics are kept out because the product gives
+    them the same "clinical or emergency" next step. Sample: renders/call-you-couldnt-take-v1.mp4 (not in git).
+  - Reel template "The first thing every caller hears" (reels/first-thing-callers-hear, /brag --full): the demo line
+    types the product's two fixed opening sentences word by word (Template.fixed from lines.SAID identity and
+    transcribed; the page builds the words from the declared text, so nothing else can be typed), underlining
+    "virtual assistant" and "transcribed"; then two facts from the Features. 22 s. No law, no news peg, no compliance
+    claim (the research's peg waits for legal review). Sample: renders/first-thing-callers-hear-v1.mp4 (not in git).
+  - Image template "Monday morning" (images/monday-morning): the same three weekend calls as a phone's bare recents
+    list and as the owner's Calls rows (made-up name, what they asked, the product's outcome label: one of
+    templates.OUTCOMES). Each call's time and weekday are hidden choices that set the 24-hour stamps in both panels; any
+    slot named *_time is now held to the "9:12 PM" form. Sample: renders/monday-morning-v1.jpg (not in git).
+  - Reel template "Held for your approval" (reels/held-for-approval, /brag --full): the caller asks for a time (an
+    ungated field: Template.ungated, it may trip no refusal), the demo line offers three times in the product's own
+    shape (lines.OFFER_SHAPE, from scheduling.py) and holds the first (SAID "held"), then the Calendar request card
+    (SAID "held_note") and Approve (SAID "approved"). Template.composed builds the offer, the caller's reply, the card
+    title and "Asked for:" from hidden choices: half-hour times that fit every open demo day, Monday to Saturday, the
+    demo's services, a "19 December" date that must be a real day for the weekday (any year in the next ten). The times
+    must be distinct and in order. No text step: texting is off by default. 27.6 s. Sample:
+    renders/held-for-approval-v1.mp4 (not in git).
+  - Image template "Questions nobody answered" (images/questions-nobody-answered): the Assistant page's "From your
+    callers" panel with its own lead paragraph (SAID gaps_lead, from assistant.html; the source check compares pages
+    with their line breaks folded) and three caller questions (ungated: a refused question is not a missed one), each
+    with "Save as a draft answer". No "asked n times" lines. Sample: renders/questions-nobody-answered-v1.jpg (not in
+    git).
+  - Image template "Coverage week" (images/coverage-week): a Monday to Sunday grid, 7 AM to 10 PM, drawn by the page
+    from the demo practice's hours (seed.py default_hours(spa=True)): open hours "Your desk" with a midday busy band,
+    every other hour "Your Brin line", and one closed day the writer picks (hidden choice) and names. Sample:
+    renders/coverage-week-v1.jpg (not in git).
+  - All seven templates from the research are built: 4 reels (fair-question, call-you-couldnt-take,
+    first-thing-callers-hear, held-for-approval) and 3 images (monday-morning, questions-nobody-answered,
+    coverage-week), each checked at its defaults and longest text and through the dry run. Next: marketing judges the
+    samples in each folder's renders/; carousels (a poster change) would most help fair-question, monday-morning and
+    questions-nobody-answered.
+  - Second round, two more reels (branch more-reels):
+    - "Only the prices you approved" (reels/prices-you-approved): the owner's approved price answer (shown as the
+      owner's, because the line paraphrases answers and only its figures are enforced), the setup screen's rule (SAID
+      answers_rule), and the fixed sentence the line says when a reply names an unapproved figure (SAID
+      unverified_price, from grounding.py). The framing line between them is the reel's own (templates.GUARD_LINE).
+      26 s; the writer writes only the hook.
+    - "Set up from your website" (reels/setup-from-website): the setup screen's website field, "Read it now" and the
+      product's progress lines, then the review screen's intro (SAID scan_intro), one found answer, Accept and the
+      product's "... is now used on calls." (lines.ACCEPTED_SHAPE, checked against onboarding.py), and the closing line
+      (the approved "Setting it up takes about five minutes."). 28 s.
+  - Components and the composer (docs/PLAN.md Topic 9, step 1; branch components-composer): 14 scene components in
+    reels/components/ (each file: scoped styles, markup and timeline, with __P__ prefix, __S__ start, __E__ exit and
+    __C_name__ cue placeholders) on a shared page (base.html: tokens, the demo card and bubbles, the motion helpers).
+    engine/content/components.py holds the catalog (slots, the product words code fills, reading floors per element,
+    sound), the storyboard rules (opener first, end card last, a product-proof scene, 3 to 6 scenes, 15 to 30 s) and
+    compose(), which writes an ordinary Template for the one piece. engine/content/storyboards.py has two rebuilds
+    (call-you-couldnt-take, first-thing-callers-hear) and a catalog using every component; render-test renders them
+    all. Nothing uses components for posts yet (step 2: the storyboard writer).
+  - Local note: in a folder whose path has spaces, the render tests fail (the fake CLI's path is split at spaces); run
+    them from a substituted drive (subst R: "<repo>"). Three idea-bank tests fail on main as well, unrelated.
 - Commands: python -m engine research-now [--again], research-report --days 7,
   check-settings (start.sh runs it first).
 - Next: Kenneth sets ANTHROPIC_API_KEY, MONTHLY_SPEND_CAP_USD and

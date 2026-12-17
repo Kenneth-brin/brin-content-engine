@@ -1,0 +1,14 @@
+<style>
+      /* rule: one short line in big serif type under its bar: a rule, a closing line. */
+      .c-rule .wrap { position: absolute; left: 120px; top: 640px; width: 660px; }
+      .c-rule .bar { margin-bottom: 36px; }
+      .c-rule .line { font-size: 88px; line-height: 1.02; }
+</style>
+<template data-part="body">
+        <div class="wrap"><i class="bar"></i><p class="line big" data-var-text="__P__line">Nothing is booked until you approve it.</p></div>
+</template>
+<script data-part="timeline">
+      bar("#__P__root .bar", (__S__ + 10) * F);
+      write("#__P__root .line", (__S__ + 16) * F);
+      unwrite("#__P__root .wrap > *", __E__ * F);
+</script>
