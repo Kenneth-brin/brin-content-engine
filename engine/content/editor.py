@@ -40,7 +40,7 @@ from ..models import Idea
 from . import captions as cap
 from .components import COMPONENTS_DIR, FPS, MAX_SECONDS, MIN_SECONDS, read_frames
 from .lines import ACCEPTED_SHAPE, LINES, OFFER_SHAPE, SAID
-from .render import CHECK_TIMEOUT_S, _run, check_could_not_run, check_problems, command_line
+from .render import CHECK_TIMEOUT_S, SAFE_ZONE, _run, check_could_not_run, check_problems, command_line
 from .script import (
     REVIEW_EFFORT, REVIEW_SCHEMA, REVIEW_SYSTEM, _idea_block, _lines_block, _pain_point_block, _product_facts, _section,
     _tidy, review_prompt,
@@ -336,7 +336,7 @@ class Studio:
     command: str = "hyperframes"
 
     def check(self, template: Template) -> tuple[list[str], list[str]]:
-        done = _run([*command_line(self.command), "check", ".", "--json"], template.folder, CHECK_TIMEOUT_S)
+        done = _run([*command_line(self.command), "check", ".", "--json", f"--safe-zone={SAFE_ZONE}"], template.folder, CHECK_TIMEOUT_S)
         try:
             report = json.loads(done.stdout)
         except json.JSONDecodeError:

@@ -29,23 +29,29 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import tempfile
+import time
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from .. import notices, state
+from .. import costs, notices, state
 from ..costs import SpendCapReached
 from ..knowledge import load_knowledge_base
-from ..llm import Claude
+from ..llm import OPUS, Claude
 from ..models import (
     FAILED, HANDING_OFF, NO_TEMPLATE, RENDERED, RENDERING, SCRIPTED, SCRIPTING, WAITING, WITH_MARKETING, DayPick,
     Idea, Piece, utcnow,
 )
 from ..schedule import today as central_today
 from ..services import Services
+from . import brag_agent
+from . import captions as cap
+from .brag_agent import BRAG
 from .components import STORYBOARD, compose, scenes_from_json
 from .render import HyperframesRenderer, RenderError
 from .script import ReelScript, links_for, write_script
@@ -115,6 +121,15 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
             return None
         piece = session.get(Piece, piece_id)
         idea = session.get(Idea, piece.idea_id)
+        # Decided before anything below rewrites piece.template: a brag reel's new version stays a brag reel.
+        brag_again = bool(piece.revision) and piece.template == BRAG
+        if idea.format == "reel" and (services.settings.brag_enabled or brag_again):
+            def brag_alive() -> None:
+                with services.sessions() as s:
+                    s.execute(update(Piece).where(Piece.id == piece_id, Piece.status == SCRIPTING)
+                              .values(updated_at=utcnow()))
+                    s.commit()
+            return _make_with_brag(services, session, piece, idea, client, brag_alive)
         storyboard_again = bool(piece.revision) and piece.template == STORYBOARD  # a new version keeps its form
         choices = list({"reel": REEL_TEMPLATES, "image": IMAGE_TEMPLATES}.get(idea.format) or [])
         if piece.revision and piece.template in TEMPLATES:  # a new version keeps the template the founder saw
@@ -131,6 +146,7 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
             with services.sessions() as s:
                 s.execute(update(Piece).where(Piece.id == piece_id, Piece.status == SCRIPTING).values(updated_at=utcnow()))
                 s.commit()
+
 
         outcome, story = None, None
         try:
@@ -187,6 +203,69 @@ def _make(services: Services, client, piece_id: int, now: datetime | None) -> st
             return f"Piece {piece.id}: does not fit {names}."
         _failed(services, session, piece, idea, outcome.reason)
         return f"Piece {piece.id}: {outcome.reason}"
+
+
+def brag_links(run_date, stream: str, piece_id: int) -> dict[str, str]:
+    return {p: cap.utm_link(p, run_date, stream, BRAG, piece_id) for p in cap.LINKED_PLATFORMS}
+
+
+def brag_workspace(services: Services, piece: Piece) -> Path:
+    """Where the agent works and its reel stays until the render: on the renders disk, one folder per version."""
+    return (Path(services.settings.renders_dir) / "brag" / f"piece-{piece.id}-r{piece.revision}").resolve()
+
+
+def _make_with_brag(services: Services, session, piece: Piece, idea: Idea, client, alive, runner=None) -> str:
+    """A reel made by the brag agent (Kenneth, 17 Dec 2026: every reel): the same gate as every post, its cost in the
+    month's ledger, never started with less than one reel's ceiling left this month."""
+    settings = services.settings
+    ceiling = float(settings.brag_reel_max_usd)
+    budget = costs.ensure_budget(session, settings, services.mailer)  # raises at the cap
+    if budget.cap is not None and budget.cap - budget.spent < settings.brag_reel_max_usd:
+        _back_to_waiting(session, piece, "Waiting: less than one reel's ceiling is left this month.", count_attempt=False)
+        raise SpendCapReached(f"Less than ${ceiling:.2f} (one reel) is left of the {costs.usd(budget.cap)} cap.")
+    last = [0.0]
+
+    def heartbeat(_line: str) -> None:  # the session runs for minutes: tell the stuck check it is alive
+        if time.monotonic() - last[0] > 60:
+            last[0] = time.monotonic()
+            alive()
+
+    env = {"ANTHROPIC_API_KEY": os.environ.get("ANTHROPIC_API_KEY", ""), "DISABLE_TELEMETRY": "1",
+           "HYPERFRAMES_NO_TELEMETRY": "1", "DO_NOT_TRACK": "1", "HYPERFRAMES_NO_UPDATE_CHECK": "1"}
+    try:
+        kb = load_knowledge_base(settings.knowledge_base_path)
+        made = brag_agent.make_reel(
+            Claude(services, client), kb, idea, brag_workspace(services, piece), central_today(utcnow()),
+            brag_links(piece.run_date, idea.stream, piece.id), ceiling, env,
+            feedback=piece.feedback if piece.revision else None, on_log=heartbeat, runner=runner)
+    except SpendCapReached:
+        _back_to_waiting(session, piece, "Waiting: the monthly spend cap is reached.", count_attempt=False)
+        raise
+    except Exception as exc:
+        log.exception("Piece %s: the video agent broke", piece.id)
+        _failed(services, session, piece, idea, "Something broke in the engine while the video agent made the reel.",
+                f"{type(exc).__name__}: {exc}")
+        return f"Piece {piece.id} failed: {exc}"
+    if made.cost_usd:
+        costs.record_external(session, step="content.brag", provider="anthropic", model=OPUS,
+                              cost_usd=Decimal(str(round(made.cost_usd, 4))))
+    values = {"gate_notes": "\n".join(made.notes), "updated_at": utcnow(), "template": BRAG}
+    if made.status == "passed":
+        values.update(status=SCRIPTED, detail=None, variables="{}",
+                      script=json.dumps({"folder": str(made.folder), "cost_usd": round(made.cost_usd, 2)}),
+                      captions=json.dumps(made.captions, ensure_ascii=False))
+    written = session.execute(  # only if nobody failed it meanwhile as stuck
+        update(Piece).where(Piece.id == piece.id, Piece.status == SCRIPTING).values(**values)
+    ).rowcount
+    session.commit()
+    session.refresh(piece)
+    if written != 1:
+        log.warning("Piece %s finished after it was failed as stuck; left failed", piece.id)
+        return f"Piece {piece.id} finished too late: it had already been reported as failed."
+    if made.status == "passed":
+        return f"Piece {piece.id}: the video agent made \"{idea.title}\" (${made.cost_usd:.2f}); it passed the gate."
+    _failed(services, session, piece, idea, made.reason)
+    return f"Piece {piece.id}: {made.reason}"
 
 
 def _settle_storyboard(services: Services, session, piece: Piece, idea: Idea, outcome, story) -> str:
@@ -417,6 +496,12 @@ def _render(services: Services, renderer, piece_id: int, now: datetime | None) -
             return f"Piece {piece_id}: {reason}"
 
         template = TEMPLATES.get(piece.template or "")
+        if template is None and piece.template == BRAG:
+            folder = Path(json.loads(piece.script or "{}").get("folder") or "")
+            if not (folder / "index.html").is_file():
+                return fail("The reel's page is no longer on the server (a redeploy may have cleared it).",
+                            f"Missing: {folder / 'index.html'}")
+            template = brag_agent.template_for(folder, f"piece-{piece_id}")
         if template is None and piece.template != STORYBOARD:
             return fail("Its video template is no longer in the engine.", f"Template {piece.template!r} is unknown.")
         try:

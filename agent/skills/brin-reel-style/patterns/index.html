@@ -35,16 +35,16 @@
       #panel .g1 { left: -260px; top: -200px; width: 900px; height: 800px; background: rgba(23, 234, 217, 0.22); }
       #panel .g2 { right: -300px; bottom: 200px; width: 900px; height: 900px; background: rgba(96, 120, 234, 0.16); }
 
-      .hl { position: absolute; left: 120px; width: 720px; top: 330px; text-align: center; }
+      .hl { position: absolute; left: 180px; width: 720px; top: 330px; text-align: center; }
       .hl .l1 { display: block; font-family: "Fraunces", serif; font-size: 76px; line-height: 1.04; letter-spacing: -0.025em; color: var(--on-navy); }
       .hl .l2 { display: block; font-family: "Fraunces", serif; font-style: italic; font-size: 96px; line-height: 1.1; letter-spacing: -0.02em; color: var(--peri-light); }
       .hl.on-cream .l1 { color: var(--ink); }
       .hl.on-cream .l2 { color: var(--peri); }
-      .card { position: absolute; left: 120px; width: 720px; background: var(--card); border-radius: 28px; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.55); }
+      .card { position: absolute; filter: blur(0px) brightness(1); left: 180px; width: 720px; background: var(--card); border-radius: 28px; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.55); }
       .eyebrow { font-family: "Geist Mono", monospace; font-size: 28px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mono-blue); white-space: nowrap; }
 
       /* P1 notifications: lock-screen cards that drop in from the top and stack downward. */
-      .note { position: absolute; left: 140px; width: 680px; height: 128px; border-radius: 30px; background: rgba(255, 255, 255, 0.94); display: flex; align-items: center; gap: 24px; padding: 0 28px; box-shadow: 0 24px 50px -24px rgba(0, 0, 0, 0.6); }
+      .note { position: absolute; left: 200px; width: 680px; height: 128px; border-radius: 30px; background: rgba(255, 255, 255, 0.94); display: flex; align-items: center; gap: 24px; padding: 0 28px; box-shadow: 0 24px 50px -24px rgba(0, 0, 0, 0.6); }
       .note .icon { flex: none; width: 72px; height: 72px; border-radius: 18px; background: linear-gradient(135deg, var(--mint), #6078ea); display: grid; place-items: center; }
       .note .icon svg { width: 36px; height: 36px; }
       .note .what { font-size: 32px; font-weight: 600; color: var(--ink); }
@@ -94,7 +94,7 @@
       #site .done { position: absolute; left: 0; right: 30px; top: 6px; font-size: 30px; line-height: 1.3; font-weight: 600; color: var(--good); }
 
       /* P6 end card B. */
-      #endB { position: absolute; left: 120px; width: 720px; top: 520px; text-align: center; }
+      #endB { position: absolute; left: 180px; width: 720px; top: 520px; text-align: center; }
       #endB img { width: 200px; }
       #endB .l1 { display: block; margin-top: 40px; font-family: "Fraunces", serif; font-size: 80px; line-height: 1.04; color: var(--ink); }
       #endB .l2 { display: block; font-family: "Fraunces", serif; font-style: italic; font-size: 88px; line-height: 1.1; color: var(--peri); }
@@ -134,7 +134,7 @@
           <div class="title" data-label>Calls</div>
           <div id="row" class="row">
             <div class="stamp"><b data-detail>14:40</b><span data-detail>Thu</span></div>
-            <div><div class="name" data-ui>Dana W.</div><div class="kind" data-label>Clinical question</div><span class="pill" data-label>Passed to your team</span></div>
+            <div><div class="name" data-ui>New caller</div><div class="kind" data-label>Clinical question</div><span class="pill" data-label>Passed to your team</span></div>
           </div>
           <div id="next" class="next"><b data-label>Recommended next step</b><p data-said>Call the caller back. A clinical or emergency question was refused and routed to the team.</p></div>
         </div>
@@ -165,11 +165,11 @@
     <script>
       const tl = gsap.timeline({ paused: true });
       const $ = (s) => document.querySelector(s);
-      const lineIn = (sel, at) => tl.fromTo(sel, { y: 30, opacity: 0, filter: "blur(12px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.5, ease: "power3.out" }, at);
-      const lineOut = (sel, at) => tl.to(sel, { y: -24, opacity: 0, filter: "blur(10px)", duration: 0.35, ease: "power2.in", immediateRender: false }, at);
+      const lineIn = (sel, at) => tl.fromTo(sel, { y: 30, opacity: 0, filter: "blur(12px) brightness(1)" }, { y: 0, opacity: 1, filter: "blur(0px) brightness(1)", duration: 0.5, ease: "power3.out" }, at);
+      const lineOut = (sel, at) => tl.to(sel, { y: -24, opacity: 0, filter: "blur(10px) brightness(1)", duration: 0.35, ease: "power2.in", immediateRender: false }, at);
       const headline = (id, at, out) => { lineIn(id + " .l1", at); lineIn(id + " .l2", at + 0.18); if (out !== undefined) lineOut(id + " .l1, " + id + " .l2", out); };
       const pop = (sel, at) => tl.fromTo(sel, { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: "back.out(1.8)" }, at);
-      const gone = (sel, at, d) => tl.to(sel, { opacity: 0, scale: 0.92, filter: "blur(8px)", duration: d || 0.35, ease: "power2.in", immediateRender: false }, at);
+      const gone = (sel, at, d) => tl.to(sel, { opacity: 0, scale: 0.92, filter: "blur(8px) brightness(1)", duration: d || 0.35, ease: "power2.in", immediateRender: false }, at);
       // Words appear one by one (the text stays the element's own; spans only reveal it).
       const typeWords = (sel, at, wps) => {
         const el = $(sel), words = el.textContent.trim().split(/\s+/);
@@ -180,17 +180,17 @@
 
       // P1 Opener: missed calls drop in from the top, each pushing the last one down (a springy landing).
       headline("#h1", 0.0);
-      tl.set("#h1 .l1", { opacity: 1, y: 0, filter: "blur(0px)" }, 0);  // the hook is on screen at frame 0
+      tl.set("#h1 .l1", { opacity: 1, y: 0, filter: "blur(0px) brightness(1)" }, 0);  // the hook is on screen at frame 0
       tl.fromTo("#n1", { y: -260, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "back.out(1.4)" }, 0.5);
       tl.fromTo("#n2", { y: -390, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "back.out(1.4)" }, 1.2);
       tl.fromTo("#n3", { y: -520, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "back.out(1.4)" }, 1.9);
       // Zoom-through transition: the front card grows past the camera while everything else falls away.
       lineOut("#h1 .l1, #h1 .l2", 4.2);
       gone("#n2, #n3", 4.2, 0.3);
-      tl.to("#n1", { scale: 3.2, opacity: 0, filter: "blur(14px)", duration: 0.6, ease: "power3.in" }, 4.3);
+      tl.to("#n1", { scale: 3.2, opacity: 0, filter: "blur(14px) brightness(1)", duration: 0.6, ease: "power3.in" }, 4.3);
 
       // P2 The clinical refusal: the demo card rises, the question, then the line's own sentence and its tag.
-      tl.fromTo("#demo", { y: 140, opacity: 0, filter: "blur(10px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.55, ease: "power3.out" }, 5.0);
+      tl.fromTo("#demo", { y: 140, opacity: 0, filter: "blur(10px) brightness(1)" }, { y: 0, opacity: 1, filter: "blur(0px) brightness(1)", duration: 0.55, ease: "power3.out" }, 5.0);
       tl.fromTo("#q", { x: 60, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45, ease: "back.out(1.6)" }, 5.5);
       tl.fromTo("#a", { x: -60, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45, ease: "back.out(1.6)" }, 6.4);
       pop("#tag", 7.1);
@@ -218,7 +218,7 @@
 
       // P5 Website review: the found answer, Accept pressed, the product's line.
       gone("#open", 23.7, 0.3);
-      tl.fromTo("#site", { y: 140, opacity: 0, filter: "blur(10px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.55, ease: "power3.out" }, 24.0);
+      tl.fromTo("#site", { y: 140, opacity: 0, filter: "blur(10px) brightness(1)" }, { y: 0, opacity: 1, filter: "blur(0px) brightness(1)", duration: 0.55, ease: "power3.out" }, 24.0);
       tl.fromTo("#found", { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4 }, 24.4);
       tl.fromTo("#acts", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 24.8);
       headline("#h5", 24.1, 31.4);

@@ -26,7 +26,7 @@ def test_the_kit_and_the_pattern_reel_keep_their_own_rules():
         assert {m.kind for m in marks} >= {"text", "said", "label"}
     texts = caption_texts(check_page(KIT)[1])
     assert "Again." in texts and "Approved and on your calendar." in texts
-    assert "Lip filler with Maya R." not in texts  # made-up screen text (data-ui) is not repeated in captions
+    assert "Lip filler · 2:00 PM" not in texts  # made-up screen text (data-ui) is not repeated in captions
 
 
 def _page(tmp_path, body, style="", script=""):
@@ -114,9 +114,10 @@ def test_the_gate_passes_a_clean_reel_and_names_every_problem_otherwise(services
     assert any("captions.json is missing" in p for p in gate(_reel(tmp_path / "b", None)))
     assert not fake.calls  # no review is paid for while code still finds problems
 
-    short = {**_captions(), "instagram": "Try the live demo. brinfrontdesk.com/demo link in bio"}
+    # A reel's caption need not repeat the screen (17 Dec 2026), but it may never invent a quote.
+    invented = {**_captions(), "instagram": 'The line says "We can fit you in tonight." brinfrontdesk.com/demo link in bio'}
     gate, _ = _gate(services, FakeStudio())
-    assert any(p.startswith("captions:") and "Missing" in p for p in gate(_reel(tmp_path / "c", short)))
+    assert any(p.startswith("captions:") and "quotes words" in p for p in gate(_reel(tmp_path / "c", invented)))
 
     gate, fake = _gate(services, FakeStudio(["layout outside_safe_zone .a: off the column"]))
     assert gate(_reel(tmp_path / "d", _captions())) == ["check: layout outside_safe_zone .a: off the column"]
@@ -144,3 +145,58 @@ def test_the_workspace_has_everything_the_session_reads(tmp_path, monkeypatch):
         assert (ws / part).is_file(), part
     assert sorted(Path(ws / "reference").glob("*.jpg"))
     assert "That's held for you and sent to the team to confirm." in (ws / "BRIEF.md").read_text(encoding="utf-8")
+
+
+def test_the_brand_colours_are_allowed_so_reels_can_vary_their_look():
+    # Kenneth, 17 Dec 2026: reels flexible, not only navy to cream, but always Brin's character.
+    from engine.content.brag_agent import BRAND_COLOURS, _css_problems
+    assert {"#4356c9", "#0a1220", "#faf7f1"} <= BRAND_COLOURS
+    assert _css_problems(".g { background: #0a1220; } .h { color: #4356c9; } .p { background: #faf7f1; }") == []
+    assert any("not in the palette" in p for p in _css_problems(".a { color: #ff0066; }"))
+
+
+def test_a_fix_round_only_gets_what_is_left_of_the_ceiling():
+    # Round 1, 17 Dec 2026: $4.40 spent against a $3 ceiling, because the fix round started with a fresh $3.
+    from engine.content.brag_agent import AgentLimits, fix_budget
+    limits = AgentLimits(budget_usd=3.0)
+    assert fix_budget(2.10, limits) == 0.9
+    assert fix_budget(2.70, limits) is None  # too little left to fix anything
+    assert fix_budget(3.40, limits) is None
+
+
+def test_reel_captions_need_not_repeat_the_screen():
+    from engine.content.brag_agent import caption_problems
+    links = {"facebook": "https://brinfrontdesk.com/demo?f", "linkedin": "https://brinfrontdesk.com/demo?l"}
+    marks = check_page(KIT)[1]
+    written = {"facebook": "Your phone, handled the way you approved. Try it: {link}",
+               "instagram": "Your phone, handled the way you approved. brinfrontdesk.com/demo, link in bio. #medspa",
+               "linkedin": "Your phone, handled the way you approved. Try it: {link}"}
+    problems, _ = caption_problems(written, links, marks)
+    assert not any("must repeat" in p for p in problems), problems
+
+
+def test_a_filter_without_brightness_is_refused_when_the_page_dims():
+    # Round 2, 17 Dec 2026: a card stepping back from blur(0px) to blur() brightness() flashed black.
+    from engine.content.brag_agent import filter_problems
+    mixed = 'tl.to("#a", { filter: "blur(2px) brightness(0.9)" }); tl.to("#b", { filter: "blur(0px)" });'
+    assert any("has no brightness()" in p for p in filter_problems(mixed))
+    clean = ('tl.to("#a", { filter: "blur(" + (1.6 * d) + "px) brightness(" + (1 - d) + ")" }); '
+             'tl.to("#b", { filter: "blur(0px) brightness(1)" });')
+    assert filter_problems(clean) == []
+    assert filter_problems('tl.to("#b", { filter: "blur(4px)" });') == []  # no dimming at all: nothing to mix
+
+
+def test_the_meter_counts_each_message_once_and_trips_at_the_ceiling():
+    from engine.content.brag_agent import SpendMeter
+    from engine.llm import OPUS
+    meter = SpendMeter(1.0, OPUS)
+    big = {"input_tokens": 200_000, "output_tokens": 20_000}
+    first = meter.add("m1", big)
+    assert first > 0 and meter.add("m1", big) == first  # a message streamed twice is counted once
+    assert not meter.over or first >= 1.0
+    while not meter.over:
+        meter.add(f"m{meter.total}", big)
+    assert meter.over
+    meter2 = SpendMeter(5.0, OPUS)
+    meter2.settle(2.5)  # the SDK's own figure wins when it is higher
+    assert meter2.total == 2.5 and meter2.add(None, None) == 2.5

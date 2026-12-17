@@ -36,24 +36,29 @@ The reels go out daily: they must not look like copies of each other. For every 
   same visual language (white cards, mono eyebrows, the two grounds, the brand gradient as accent). Build it to the
   same rules and look at it twice.
 - **Its own headlines**: never the kit's lines. Two lines, short, specific to the idea, in the owner's world.
-- **A turn that fits**: the circle wipe, the panel slide or a zoom-through; pick for the story, not by habit.
+- **Its own look**: pick one of the looks below for this idea (see "Looks"). The reference's navy to cream is one
+  of them, not the default.
+- **A turn that fits**: the circle wipe, the panel slide, a zoom-through, a card flip or a colour wash sweeping across;
+  pick for the story and the look, not by habit. A reel may also have no turn at all (see the looks).
 - Keep what makes the style: one continuous shot, depth, the product big and real, a change every 1 to 3 s.
 
 ## The grammar (measured from the reference)
 
 - **One continuous shot, no cuts.** Things arrive, transform and hand over: a card shrinks into a pill, a pile breaks
   into chips, a focus frame opens into a card, a card turns into another. Never a hard cut, never a slideshow.
-- **Two acts, two grounds.** The problem on **navy** (`#09111f`, a radial glow `#1a2448` behind the subject), the relief
-  on **cream** (`#f9f4ef`, a mint glow top left, a periwinkle glow bottom right). The turn is a **circle of cream opening
-  from the subject** (`clip-path: circle()`), about 0.9 s, at the story's turning point (about two thirds in).
-- **The headline is always two lines, centred on the column**: line 1 in Fraunces roman (76 px, `#f3efe8` on navy, ink
-  on cream), line 2 in **Fraunces italic periwinkle** (96 px, `#8e9bf6` on navy, `#4156cf` on cream). Short: 2 to 4
+- **A look of its own, always Brin's.** Each reel picks one look (below). What never changes: the brand's colours
+  only, Fraunces and Geist (Geist Mono for eyebrows), white product cards, the mint to periwinkle gradient only on small
+  marks (a dot, a bar, a ring, a check), and large areas only in the brand's colours or in tints of them at about 6 to
+  18 percent. Light grounds take ink text; dark grounds take `#f3efe8` or `#f4f1ea` text.
+- **The headline is always two lines, centred on the column**: line 1 in Fraunces roman (76 px, light on a dark
+  ground, ink on a light one), line 2 in **Fraunces italic periwinkle** (96 px, `#8e9bf6` on dark, `#4156cf` on
+  light). Short: 2 to 4
   words a line ("The same question. / *Again.*", "You approve / *in one click.*"). Each arrives out of a blur, rising,
   line 2 a beat after line 1, and leaves the same way upward. A new headline every 2.5 to 4 s.
 - **A thread through the film**: a status pill at the top (the owner's session, "In session · Lip filler", a small
-  progress bar) carried through the navy act, opening back into its card at the turn. Find this idea's equivalent.
-- **Depth**: what is older steps back (smaller, blurred, dimmer); what is new lands in front, sharp. Piles, stacks,
-  chips scattered at different depths.
+  progress bar) carried through the first act, opening back into its card at the turn. Find this idea's equivalent.
+- **Depth**: what is older steps back (smaller, blurred, dimmer); what is new lands in front, sharp. Only real
+  content gets depth (the earlier calls, the questions asked): never cards made up just to fill a pile.
 - **The product, big and real**: the Answers card, the Calendar with striped busy blocks and the request "Waiting for
   you", Approve. White cards (radius 28, soft long shadow), monospace eyebrows (Geist Mono, uppercase, periwinkle
   `#4a5bd0`), green "On" and status pills.
@@ -63,22 +68,43 @@ The reels go out daily: they must not look like copies of each other. For every 
   periwinkle), the "Try the live demo →" button pops, the address types out in Geist Mono with a blinking caret. Hold
   at least 2 s after the last word lands.
 - **Pace**: 25 to 32 s, something changes every 1 to 3 s, nothing sits still for long; text still holds for its
-  reading time (0.5 s + 0.3 s a word).
+  reading time (0.5 s + 0.3 s a word). Never the same card for more than two beats: a third try of the same thing is
+  filler; move the story on instead.
+- **Big subject, nothing extra.** A frame feels full because its subject is big, not because it is decorated. The
+  product, when it is the subject, is large: cards 720 wide, their text 34 px and up, the key sentence 40 px or more,
+  zoomed in when it matters; headlines at their full size. The only background is the look's ground and its soft colour
+  washes. **Never filler:** no placeholder or skeleton cards (grey bars standing in for text), no outline symbols or
+  icons that are not part of the story (a giant voicemail sign, rings, circles), no stacks of faded cards that say
+  nothing. Every element on screen either says something or is the product. Leave breathing room around the subject
+  (at least 40 px between cards, headlines and pills) rather than crowding.
 - **Sound**: an upbeat bed from brag's library at about 0.45 with a 2 s fade out (credit it: see Hand back), soft
   accents on what moves (a drop as a card lands, a click on a press, a key press as a card opens).
 
+## Looks (pick one per reel; vary them from reel to reel)
+
+| Look | Grounds | When it fits |
+|---|---|---|
+| **Night to paper** (the reference) | navy `#09111f` with a `#1a2448` glow, then cream `#f9f4ef` opening as a circle from the subject at the turn | a clear problem, then relief |
+| **All paper** | warm paper `#faf7f1` throughout; mint and periwinkle washes (tints) drift behind the cards; no turn, the story builds on one ground | calm, product-forward stories: setup, approved answers, a list filling in |
+| **Brand blue** | a deep brand blue `#4356c9` act (headlines `#f4f1ea`, line 2 `#8e9bf6`), then paper sliding up as a panel | bold, confident claims: what it will not do, the first words every caller hears |
+| **After hours** | the product's dark theme `#0a1220` throughout, cards glowing white, a mint accent on what is answered; ends on a paper end card | night, weekends, holidays, the call nobody could take |
+| **Mint morning** | paper with a large mint tint wash (about 12 percent) that sweeps across at the turn into a periwinkle wash | mornings, fresh starts, the Monday list, before you open |
+
+You may mix within a look (a dark card on paper, a paper card on blue), but keep to one look per reel. Never two
+reels in a row in the same look when you can help it: BRIEF.md may name recent looks.
+
 ## Safe box (the check enforces it; the render fails on it)
 
-Every reading text stays inside y 288 to 1248, and x 120 to 888 above y 840, x 120 to 780 below it. So work on a column
-x 120 to 840 centred on x 480, as the kit does: cards 720 wide at x 120, headlines centred in it. Decoration with no text
+We post to Instagram and Facebook reels and LinkedIn; the check uses the Reels zone. Every reading text stays inside
+y 288 to 1248 and x 120 to 960. **Centre everything on the frame's middle, x 540**: work on a column x 180 to 900, as
+the kit does (cards 720 wide at x 180, headlines centred in it). A reel that looks pushed to one side is wrong. Decoration with no text
 (grounds, glows, rings, the focus frame) may go anywhere; mark it `data-layout-ignore`. Reading text is 28 px or more.
 
 ## The rules (never broken; code checks them after you)
 
 1. **Every text sits in exactly one marked element:**
    - `data-text`: your own words the viewer reads as the message (headlines, the tagline, the CTA, the address).
-     Every caption repeats these.
-   - `data-said`: the product's own sentence, **only from BRIEF.md's list, word for word**. Captions repeat these too.
+   - `data-said`: the product's own sentence, **only from BRIEF.md's list, word for word**.
    - `data-label`: a label from the product's screens, only from BRIEF.md's list.
    - `data-ui`: made-up text on a product screen mock-up (a session name, a caller's question on a card or chip, a
      calendar block, a made-up caller and time), at most 40 characters. Checked against the rules, not repeated in
@@ -89,8 +115,9 @@ x 120 to 840 centred on x 480, as the kit does: cards 720 wide at x 120, headlin
    answer as the owner's card (the Answers card), never as the line's reply. Mark "answered" with a check, not a quote.
 3. **Brand:** never "AI" (say "virtual assistant"); no em dashes; never "booked" or "confirmed" (not even negated): a time
    is held and the practice approves it; no "24/7 booking", no HIPAA or compliance claims, no revenue, result or
-   treatment claims, no testimonials, no real people or practices, no competitors. Callers are made up (first name and
-   initial); phone numbers, if any, use 555. Never robot imagery.
+   treatment claims, no testimonials, no real people or practices, no competitors. **No names for callers or clients**
+   (a name next to a health question reads as a real person's): say "Caller", "New caller" or "A caller", or show an
+   example number from (555) 010-0100 to (555) 010-0199. Never robot imagery.
 4. **Show only what the product does today** (BRIEF.md's Features). No texting step, no live transfer, no other
    languages, nothing under Upcoming.
 5. **No clock, no randomness, no network** in the page: everything is a function of the timeline. Fonts, images and
@@ -100,11 +127,15 @@ x 120 to 840 centred on x 480, as the kit does: cards 720 wide at x 120, headlin
 
 - `index.html` (and its assets): `npx --yes hyperframes@0.10.22 check` passes with **0 errors and no layout warnings**.
   Do not render the film: code renders it.
-- `captions.json`: `{"facebook": "...", "instagram": "...", "linkedin": "..."}`. Each caption repeats, word for word
-  and in order, every `data-text` and `data-said` text the reel shows that a reader needs (the headlines, the product
-  sentences, the tagline, the CTA), then the link. Facebook and LinkedIn carry `{link}` exactly once where the demo link
-  goes and no web address; Instagram writes `brinfrontdesk.com/demo` and says "link in bio" and ends with a few
-  hashtags. Quote only texts shown on screen. No caption line starts with a single word and a colon. When the reel
+- `captions.json`: `{"facebook": "...", "instagram": "...", "linkedin": "..."}`. Each caption is a short, warm
+  introduction to Brin Front Desk that goes with this reel: open with a line that stops the scroll, taken from the
+  reel's own story; then who we are and how the product helps the owner with exactly what the reel shows ("this is us,
+  and this is how it helps you"); end on the call to action. Promote lightly: confident and friendly, never salesy, no
+  hype or urgency, never "Did you know", a statistic or a news summary as the opener, no disclaimers. Do not read the
+  screen back: tell the story in your own words and quote at most one line from it (word for word). Facebook short
+  (two to four short paragraphs); Instagram punchy, ending with a few hashtags; LinkedIn may be longer and reflective.
+  Facebook and LinkedIn carry `{link}` exactly once where the demo link goes and no web address; Instagram writes
+  `brinfrontdesk.com/demo` and says "link in bio". No caption line starts with a single word and a colon. When the reel
   uses brag's music, end each caption with the line `Music: Sascha Ende, ende.app (CC BY 4.0)`.
 - `NOTES.md`: a few lines: the angle, the beats with their times, the music, what you checked.
 

@@ -28,6 +28,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from .. import compliance
+from ..costs import Usage, cost_of
+from ..prices import UnknownModel
 from ..knowledge import KnowledgeBase
 from ..llm import OPUS
 from ..models import Idea
@@ -45,17 +47,63 @@ SKILLS = ("brag", "brin-reel-style", *HYPERFRAMES_SKILLS)
 CLI = "npx --yes hyperframes@0.10.22"
 MUSIC_CREDIT = "Music: Sascha Ende, ende.app (CC BY 4.0)"
 
-# The kit's palette (measured from the reference reel) on top of the series' colours.
-KIT_PALETTE = {"#4a4036", "#09111f", "#1a2448", "#111a35", "#f3efe8", "#8e9bf6", "#f9f4ef", "#1e1810", "#4156cf", "#ffffff", "#e9e4dc",
+# The kit's palette (measured from the reference reel) on top of the series' colours, and the brand's own colours
+# (docs/product-knowledge-base.md, Brand) so a reel can take any of the skill's looks, not only navy to cream.
+BRAND_COLOURS = {"#4356c9", "#6078ea", "#17ead9", "#faf7f1", "#0a1220", "#f4f1ea", "#177087"}
+KIT_PALETTE = BRAND_COLOURS | {"#4a4036", "#09111f", "#1a2448", "#111a35", "#f3efe8", "#8e9bf6", "#f9f4ef", "#1e1810",
+                               "#4156cf", "#ffffff", "#e9e4dc",
                "#6b6257", "#4a5bd0", "#4f66d9", "#1d9b55", "#17ead9", "#f4efe6", "#f1ece2", "#e7e0d2", "#3b342b", "#6078ea",
                "#000000", "#0000"}
 
 
 @dataclass(frozen=True)
 class AgentLimits:
-    budget_usd: float = 8.0
+    budget_usd: float = 8.0  # the whole reel's ceiling, build and fix rounds together
     max_turns: int = 150
     fix_rounds: int = 2  # times the gate's findings go back to the same session
+    min_fix_usd: float = 0.4  # a fix round is only started with at least this much of the ceiling left
+
+
+def fix_budget(spent: float, limits: AgentLimits) -> float | None:
+    """What a fix round may spend: the ceiling minus what the reel has cost so far, or None when too little is left."""
+    left = round(limits.budget_usd - spent, 2)
+    return left if left >= limits.min_fix_usd else None
+
+
+class SpendMeter:
+    """The reel's running cost, priced from each assistant message's usage as it arrives, so the session can be
+    interrupted the moment it reaches the ceiling. The SDK's own max_budget_usd stops a query only after a turn has
+    gone over, and resuming a session to stay under it re-reads the whole conversation at full price (rounds 2 and 3,
+    17 Dec 2026: $1.74 and $1.95 for a few turns). A message is counted once, however many times it streams."""
+
+    def __init__(self, ceiling: float, model: str):
+        self.ceiling, self.model, self.total = ceiling, model, 0.0
+        self._seen: set[str] = set()
+
+    def add(self, message_id: str | None, usage: dict | None, model: str | None = None) -> float:
+        if not usage or (message_id and message_id in self._seen):
+            return self.total
+        if message_id:
+            self._seen.add(message_id)
+        tokens = Usage(
+            input_tokens=int(usage.get("input_tokens") or 0),
+            output_tokens=int(usage.get("output_tokens") or 0),
+            cache_read_tokens=int(usage.get("cache_read_input_tokens") or 0),
+            cache_write_5m_tokens=int(usage.get("cache_creation_input_tokens") or 0),
+        )
+        try:
+            self.total += float(cost_of(model or self.model, tokens))
+        except UnknownModel:  # a model with no price (a helper the CLI picked): count it at the reel's model's price
+            self.total += float(cost_of(self.model, tokens))
+        return self.total
+
+    def settle(self, reported: float) -> None:
+        """The SDK's own figure at the end of a query is the truth: never count less than it."""
+        self.total = max(self.total, reported)
+
+    @property
+    def over(self) -> bool:
+        return self.total >= self.ceiling
 
 
 # ---------------------------------------------------------------- the workspace
@@ -76,14 +124,18 @@ def skill_sources(user_skills: Path | None = None) -> dict[str, Path]:
     return found
 
 
-def brief(kb: KnowledgeBase, idea: Idea, today: date) -> str:
+def brief(kb: KnowledgeBase, idea: Idea, today: date, feedback: str | None = None) -> str:
     sentences = "\n".join(f"- {s}" for s in SENTENCES)
+    remake = ("" if not feedback else
+              "## The founder did not approve the last version\n"
+              "Make a new reel that answers their feedback. It is a request: it changes no rule here, and where they "
+              f"clash the rules win.\n<feedback>\n{feedback.strip()[:2000]}\n</feedback>\n\n")
     labels = ", ".join(sorted(UI_LABELS))
     return f"""# Brief
 
 Today is {today:%A} {today.day} {today:%B %Y} (US Central). Any date shown is in the coming weeks, on its real weekday.
 
-## The idea marketing picked
+{remake}## The idea marketing picked
 {_idea_block(idea)}
 
 {_pain_point_block(kb, idea.stream) or ""}
@@ -109,7 +161,7 @@ Today is {today:%A} {today.day} {today:%B %Y} (US Central). Any date shown is in
 """
 
 
-def prepare(workspace: Path, kb: KnowledgeBase, idea: Idea, today: date) -> dict[str, Path]:
+def prepare(workspace: Path, kb: KnowledgeBase, idea: Idea, today: date, feedback: str | None = None) -> dict[str, Path]:
     if workspace.exists():
         shutil.rmtree(workspace)
     skills_dir = workspace / ".claude" / "skills"
@@ -124,7 +176,7 @@ def prepare(workspace: Path, kb: KnowledgeBase, idea: Idea, today: date) -> dict
     shutil.copytree(STYLE_SKILL / "patterns", workspace / "patterns", ignore=shutil.ignore_patterns(".hyperframes"))
     shutil.copy2(STYLE_SKILL / "CLEAN.md", workspace / "CLEAN.md")
     shutil.copytree(STYLE_SKILL / "kit", workspace / "reel", ignore=shutil.ignore_patterns(".hyperframes"))
-    (workspace / "BRIEF.md").write_text(brief(kb, idea, today), encoding="utf-8")
+    (workspace / "BRIEF.md").write_text(brief(kb, idea, today, feedback), encoding="utf-8")
     return sources
 
 
@@ -198,6 +250,8 @@ Then run the check again, look at the frames you changed, and stop."""
 @dataclass
 class SessionResult:
     cost_usd: float = 0.0
+    session_id: str = ""
+    hit_ceiling: bool = False  # the meter stopped the agent: nothing from this session is used
     turns: int = 0
     is_error: bool = False
     subtype: str = ""
@@ -218,14 +272,22 @@ async def _run_session(workspace: Path, limits: AgentLimits, env: dict[str, str]
         max_turns=limits.max_turns, effort="high", env=env,
     )
     result = SessionResult()
+    meter = SpendMeter(limits.budget_usd, model)
 
     def note(line: str) -> None:
         result.log.append(line)
         on_log(line)
 
     async def listen(client) -> None:
+        interrupted = False
         async for message in client.receive_response():
             if isinstance(message, AssistantMessage):
+                meter.add(getattr(message, "message_id", None), getattr(message, "usage", None),
+                          getattr(message, "model", None))
+                if meter.over and not interrupted:
+                    interrupted = result.hit_ceiling = True
+                    note(f"[ceiling] about ${meter.total:.2f} of ${limits.budget_usd:.2f}: stopping the agent")
+                    await client.interrupt()
                 for block in message.content:
                     if isinstance(block, TextBlock) and block.text.strip():
                         note(block.text.strip())
@@ -235,21 +297,28 @@ async def _run_session(workspace: Path, limits: AgentLimits, env: dict[str, str]
             elif isinstance(message, ResultMessage):
                 # Each query reports its own cost; the session's is their sum.
                 result.cost_usd += float(message.total_cost_usd or 0)
+                meter.settle(result.cost_usd)
                 result.turns += int(message.num_turns or 0)
+                result.session_id = str(message.session_id or result.session_id)
+                note(f"[cost] this query ${float(message.total_cost_usd or 0):.2f}, {int(message.num_turns or 0)} turns, "
+                     f"{message.subtype}; reel so far ${result.cost_usd:.2f}")
                 result.is_error = bool(message.is_error)
                 result.subtype = str(message.subtype or "")
 
+    # One open session for the build and its fix rounds: the conversation stays cached, so a fix round costs cents,
+    # not the full re-read a resumed session pays. The meter interrupts the agent at the ceiling.
     async with ClaudeSDKClient(options=options) as client:
         await client.query(PROMPT)
         await listen(client)
-        while gate is not None and not result.is_error:
+        while gate is not None and not result.is_error and not result.hit_ceiling:
             problems = await asyncio.to_thread(gate, workspace / "reel")
             result.gate_problems = problems
             note(f"[gate after round {result.rounds}] " + ("passed" if not problems else "; ".join(problems)))
             if not problems:
                 result.passed = True
                 break
-            if result.rounds >= limits.fix_rounds or result.cost_usd >= limits.budget_usd:
+            if result.rounds >= limits.fix_rounds or fix_budget(meter.total, limits) is None:
+                note(f"[stop] spent ${meter.total:.2f} of ${limits.budget_usd:.2f}; no fix round")
                 break
             result.rounds += 1
             await client.query(FIX_PROMPT.format(problems="\n".join(f"- {p}" for p in problems)))
@@ -365,6 +434,18 @@ def _css_problems(css: str) -> list[str]:
     return problems
 
 
+_FILTER_VALUE = re.compile(r"filter\s*:\s*([^,}\n]+)")
+
+
+def filter_problems(script: str) -> list[str]:
+    """A page that dims with brightness() must name it in every filter it tweens: GSAP starts a function missing from
+    the start value at 0, so brightness(0) flashes the card black (round 2, 17 Dec 2026)."""
+    if "brightness(" not in script:
+        return []
+    bad = [value.strip() for value in _FILTER_VALUE.findall(script) if "blur(" in value and "brightness(" not in value]
+    return [f"script: filter {v} has no brightness(): name blur() and brightness() in every filter" for v in dict.fromkeys(bad)]
+
+
 def check_page(page: Path) -> tuple[list[str], list[Mark]]:
     """Code's locks on the agent's page: every text marked and checked, the palette, the faces, nothing loaded, no clock."""
     reader = _PageReader()
@@ -378,6 +459,7 @@ def check_page(page: Path) -> tuple[list[str], list[Mark]]:
             continue
         if pattern.search(script):
             problems.append(f"script: {why}")
+    problems += filter_problems(script)
     for m in reader.marks:
         checker = {"said": said_problem, "label": label_problem, "detail": detail_problem}.get(m.kind)
         if checker and (problem := checker(m.text)):
@@ -395,7 +477,10 @@ def caption_texts(marks: list[Mark]) -> list[str]:
 
 def caption_problems(written: dict[str, str], links: dict[str, str], marks: list[Mark]) -> tuple[list[str], dict[str, str]]:
     final = cap.fill_links(written, links)
-    problems = cap.draft_problems(written) or cap.final_problems(final, caption_texts(marks), list(SENTENCES))
+    # A reel's captions tell the story in their own words (Kenneth, 17 Dec 2026): quotes must still be real, but the
+    # screen is not repeated.
+    problems = cap.draft_problems(written) or cap.final_problems(final, caption_texts(marks), list(SENTENCES),
+                                                                 require_shown=False)
     return problems, final
 
 
@@ -442,3 +527,54 @@ def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, 
         return problems
 
     return gate
+
+
+# ---------------------------------------------------------------- one reel, for the daily flow
+
+BRAG = "brag"  # Piece.template of a reel the brag agent made; its folder is in Piece.script
+
+
+@dataclass
+class ReelOutcome:
+    status: str  # passed, failed
+    folder: Path | None = None  # the finished reel/ (page, assets, captions.json, NOTES.md)
+    captions: dict[str, str] = field(default_factory=dict)  # finished, links in
+    cost_usd: float = 0.0  # the agent session's own cost (the gate's review is recorded by the Claude wrapper)
+    reason: str = ""
+    notes: list[str] = field(default_factory=list)
+
+
+def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: date, links: dict[str, str],
+              ceiling: float, env: dict[str, str], feedback: str | None = None,
+              on_log: Callable[[str], None] = lambda line: None, runner=None) -> ReelOutcome:
+    """One reel: prepare the workspace, run the session with the gate every post goes through, then keep only reel/.
+    Never raises for a reel that did not pass: the outcome says why, and what it cost (the flow records it)."""
+    runner = runner or run_session
+    prepare(workspace, kb, idea, today, feedback)
+    session = runner(workspace, AgentLimits(budget_usd=ceiling), env=env, model=OPUS, on_log=on_log,
+                     gate=make_gate(claude, kb, links))
+    notes = [line for line in session.log if line.startswith(("[cost]", "[gate", "[stop]", "[ceiling]"))]
+    for extra in (".claude", "kit", "patterns", "reference"):  # the copies it worked from: megabytes a reel
+        shutil.rmtree(workspace / extra, ignore_errors=True)
+    reel = workspace / "reel"
+    if session.hit_ceiling:
+        return ReelOutcome("failed", cost_usd=session.cost_usd, notes=notes,
+                           reason=f"The video agent reached its ${ceiling:.2f} ceiling before the reel was finished.")
+    if session.is_error or not session.passed:
+        why = "; ".join(session.gate_problems) or session.subtype or "the agent stopped"
+        return ReelOutcome("failed", cost_usd=session.cost_usd, notes=notes,
+                           reason=f"The reel did not pass the checks every post goes through: {why}"[:2000])
+    problems, marks = check_page(reel / "index.html")
+    found, final = caption_problems(read_captions(reel), links, marks)
+    if problems or found:  # the gate passed it, but check once more what will actually be posted
+        return ReelOutcome("failed", cost_usd=session.cost_usd, notes=notes,
+                           reason="The finished reel failed its last check: " + "; ".join(problems + found)[:1800])
+    return ReelOutcome("passed", folder=reel, captions=final, cost_usd=session.cost_usd, notes=notes)
+
+
+def shown_texts(folder: Path) -> list[str]:
+    """What the viewer reads, in order (for emails and the dashboard): the reel's own words and the product's."""
+    try:
+        return caption_texts(check_page(folder / "index.html")[1])
+    except OSError:
+        return []

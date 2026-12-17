@@ -22,13 +22,18 @@ reels. Follow them while you build; then look for each one in your frames before
 5. **Time only.** No `tl.add(fn)`, no `setTimeout`, no `Math.random`, no `Date`. A "random" rhythm is a formula
    (`24 + ((i * 37 + step * 13) % 60)`).
 6. **Plain selectors.** No template literals; build selectors with `+`.
+7a. **Filters keep the same functions.** Every `filter` a tween writes names `blur()` and `brightness()`, in that
+   order (`"blur(0px) brightness(1)"`, never `"blur(0px)"` alone), and cards start with
+   `filter: blur(0px) brightness(1)` in the stylesheet. A tween from `blur(0px)` to `blur(2px) brightness(0.9)`
+   starts brightness at 0: the card flashes black (round 2, 17 Dec 2026). Code refuses a page that mixes them.
 7. **One thing moves at a time where the eye is.** A card may not travel through a headline that is still on screen:
    take the headline out first.
 
 ## Layout
 
-8. **The safe column.** Reading text in x 120 to 840 (centre x 480), y 288 to 1248. Below y 840 nothing readable past
-   x 780: cards are 720 wide at x 120 and their text keeps `padding-right: 30px` or more.
+8. **The safe column, centred.** Reading text in x 180 to 900 (centre x 540, the frame's middle), y 288 to 1248, never
+   past x 120 or 960. Cards are 720 wide at x 180 and their text keeps `padding-right: 30px` or more. Anything centred
+   is centred on x 540.
 9. **Headlines never take three lines.** Line 1 (76 px) at most about 20 characters, line 2 (96 px italic) at most
    about 17. Longer: shorten the words (best) or step the size down to 84 / 64 px, never wrap.
 10. **Sentences wrap; labels don't.** `white-space: nowrap` only on labels of four words or fewer. A product sentence
@@ -53,7 +58,8 @@ reels. Follow them while you build; then look for each one in your frames before
     own appointment); a date is a real weekday in the coming weeks; the slot a time flies into matches it.
 17. **Say what the product says.** "Held until you decide" (the product's words), not "held until you're back" or
     any promise of how long. Approved answers appear as the owner's card, never as the line's reply.
-18. **Colours from the palette only** (the kit's `:root`), tints as `rgba()` of them. No new hex values.
+18. **Colours from the brand palette only** (the kit's `:root` plus the brand's own: `#4356c9`, `#6078ea`, `#17ead9`,
+    `#faf7f1`, `#0a1220`, `#f4f1ea`, `#177087`), tints as `rgba()` of them. No new hex values; code refuses them.
 
 ## Check, look, fix (before you hand back)
 
@@ -61,7 +67,8 @@ reels. Follow them while you build; then look for each one in your frames before
     are fine; on a settled frame they are not.
 20. `npx --yes hyperframes@0.10.22 snapshot --review`: look at every scene sheet and every seam strip. Hunt for: a
     leak at frame 0 or a ghost of something that should be hidden; clipped or overflowing text; a headline on three
-    lines; a card crossing text; an empty or dead frame longer than a second; anything off the column.
+    lines; a card crossing text; an empty or dead frame longer than a second; anything off the column or not centred
+    on x 540; any filler (placeholder bars, decorative symbols, rings, faded cards that say nothing): delete it.
 21. Then `snapshot --at` each headline's settled moment and the last frame. Fix, check again, look again.
-22. Read your captions against the rules once more (every `data-text` and `data-said` text, in order; the link; the
-    music credit).
+22. Read your captions against the rules once more (a scroll-stopping first line from the reel's story; at most one
+    quote, word for word; the link; the music credit), and look again for any name next to a caller or client.

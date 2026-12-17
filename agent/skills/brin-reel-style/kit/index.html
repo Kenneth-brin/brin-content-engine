@@ -9,9 +9,9 @@
          product's real words. One continuous shot, no cuts: a navy act (the problem: you are busy, the calls pile up)
          hands over to a cream act (the relief) through a circle wipe. Copy any piece; keep the grammar (SKILL.md).
 
-         Every reading text stays in the 9:16 safe box the check enforces (TikTok, Reels and Shorts together):
-         y 288 to 1248, x 120 to 888 above y 840 and x 120 to 780 below it. So the column is x 120 to 840, centred on
-         x 480: cards are 720 wide, headlines centre on the same axis. */
+         Every reading text stays in the safe box of the platforms we post to (Instagram and Facebook reels; LinkedIn
+         draws nothing over the video; the check runs with --safe-zone=reels): y 288 to 1248, x 120 to 960. The column
+         is x 180 to 900, centred on the frame's middle, x 540: cards are 720 wide, headlines centre on the same axis. */
       @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; font-style: normal; }
       @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-Italic-wght.ttf") format("truetype"); font-weight: 100 900; font-style: italic; }
       @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-wght.ttf") format("truetype"); font-weight: 100 900; }
@@ -52,7 +52,7 @@
       #cream .g2 { right: -300px; bottom: 200px; width: 900px; height: 900px; background: rgba(96, 120, 234, 0.16); }
 
       /* The headline: two lines on the column's axis; line 2 in italic periwinkle. */
-      .hl { position: absolute; left: 120px; width: 720px; top: 360px; text-align: center; }
+      .hl { position: absolute; left: 180px; width: 720px; top: 360px; text-align: center; }
       .hl.low { top: 320px; }
       .hl .l1 { display: block; font-family: "Fraunces", serif; font-weight: 400; font-size: 76px; line-height: 1.04; letter-spacing: -0.025em; color: var(--on-navy); }
       .hl .l2 { display: block; font-family: "Fraunces", serif; font-style: italic; font-weight: 400; font-size: 96px; line-height: 1.1; letter-spacing: -0.02em; color: var(--peri-light); }
@@ -60,7 +60,7 @@
       .hl.on-cream .l2 { color: var(--peri); }
 
       /* Cards: white, rounded, a soft long shadow; monospace eyebrows. */
-      .card { position: absolute; left: 120px; width: 720px; background: var(--card); border-radius: 28px; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.55); }
+      .card { position: absolute; filter: blur(0px) brightness(1); left: 180px; width: 720px; background: var(--card); border-radius: 28px; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.55); }
       .eyebrow { font-family: "Geist Mono", monospace; font-size: 28px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mono-blue); white-space: nowrap; }
       .dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--good); margin-right: 14px; vertical-align: 3px; }
 
@@ -77,7 +77,7 @@
       .call .quote { margin-top: 4px; font-size: 34px; font-weight: 500; color: var(--ink); white-space: nowrap; }
 
       /* The status pill: the session card, shrunk to the top, carried through the navy act. */
-      #pill { position: absolute; left: 240px; top: 300px; width: 480px; height: 64px; border-radius: 32px; background: var(--card); display: flex; align-items: center; padding: 0 26px; box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.6); }
+      #pill { position: absolute; left: 300px; top: 300px; width: 480px; height: 64px; border-radius: 32px; background: var(--card); display: flex; align-items: center; padding: 0 26px; box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.6); }
       #pill .txt { font-size: 28px; font-weight: 500; color: var(--ink); white-space: nowrap; }
       #pill .mini { margin-left: auto; width: 70px; height: 8px; border-radius: 4px; background: var(--card-line); overflow: hidden; position: relative; }
 
@@ -86,7 +86,7 @@
       .badge { position: absolute; right: -12px; top: -12px; width: 40px; height: 40px; }
 
       /* The focus frame: a gradient square that scans, then opens into the card it finds. */
-      #focus { position: absolute; left: 150px; top: 1000px; width: 150px; height: 150px; border: 5px solid; border-image: linear-gradient(135deg, var(--mint), #6078ea) 1; }
+      #focus { position: absolute; left: 210px; top: 1000px; width: 150px; height: 150px; border: 5px solid; border-image: linear-gradient(135deg, var(--mint), #6078ea) 1; }
 
       /* The owner's approved answer, as the Answers page draws it. */
       #answer { top: 590px; padding: 30px 34px 34px; }
@@ -114,19 +114,19 @@
       #cal .req .ok { position: absolute; left: 0; bottom: 6px; font-size: 28px; font-weight: 600; color: #ffffff; }
       #cal .req .approve { font-size: 28px; font-weight: 600; color: #ffffff; background: var(--button); border-radius: 999px; padding: 10px 26px; }
 
-      #ask { position: absolute; left: 180px; width: 600px; top: 1084px; padding: 10px 24px; border-radius: 22px; background: var(--chip); text-align: center; box-shadow: 0 16px 34px -18px rgba(0, 0, 0, 0.6); }
+      #ask { position: absolute; left: 240px; width: 600px; top: 1084px; padding: 10px 24px; border-radius: 22px; background: var(--chip); text-align: center; box-shadow: 0 16px 34px -18px rgba(0, 0, 0, 0.6); }
       #ask .quote { font-size: 30px; font-weight: 500; color: var(--ink); }
       .time { position: absolute; top: 1180px; padding: 10px 24px; border-radius: 999px; background: var(--button); color: #fff; font-size: 28px; font-weight: 600; white-space: nowrap; }
-      .tap { position: absolute; left: 710px; top: 878px; width: 110px; height: 110px; border-radius: 50%; background: rgba(23, 234, 217, 0.45); opacity: 0; }
+      .tap { position: absolute; left: 770px; top: 878px; width: 110px; height: 110px; border-radius: 50%; background: rgba(23, 234, 217, 0.45); opacity: 0; }
 
       /* The end: the lockup, the name, the line, the button, the address typed in mono. */
-      #lockup { position: absolute; left: 370px; top: 440px; width: 220px; }
-      #name { position: absolute; left: 120px; width: 720px; top: 740px; text-align: center; font-family: "Fraunces", serif; font-size: 88px; letter-spacing: -0.03em; color: var(--ink); white-space: nowrap; }
-      #tag { position: absolute; left: 120px; width: 720px; top: 870px; text-align: center; }
+      #lockup { position: absolute; left: 430px; top: 440px; width: 220px; }
+      #name { position: absolute; left: 180px; width: 720px; top: 740px; text-align: center; font-family: "Fraunces", serif; font-size: 88px; letter-spacing: -0.03em; color: var(--ink); white-space: nowrap; }
+      #tag { position: absolute; left: 180px; width: 720px; top: 870px; text-align: center; }
       #tag .l1 { display: block; font-family: "Fraunces", serif; font-size: 58px; line-height: 1.1; color: var(--ink); }
       #tag .l2 { display: block; font-family: "Fraunces", serif; font-style: italic; font-size: 62px; line-height: 1.1; color: var(--peri); }
-      #cta { position: absolute; left: 230px; width: 500px; top: 1040px; height: 92px; border-radius: 46px; background: var(--button); color: #fff; font-size: 36px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 14px; box-shadow: 0 24px 50px -24px rgba(79, 102, 217, 0.8); }
-      #url { position: absolute; left: 120px; width: 660px; top: 1170px; text-align: center; font-family: "Geist Mono", monospace; font-size: 32px; letter-spacing: 0.02em; color: var(--ink); }
+      #cta { position: absolute; left: 290px; width: 500px; top: 1040px; height: 92px; border-radius: 46px; background: var(--button); color: #fff; font-size: 36px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 14px; box-shadow: 0 24px 50px -24px rgba(79, 102, 217, 0.8); }
+      #url { position: absolute; left: 210px; width: 660px; top: 1170px; text-align: center; font-family: "Geist Mono", monospace; font-size: 32px; letter-spacing: 0.02em; color: var(--ink); }
       #caret { display: inline-block; width: 3px; height: 36px; background: var(--ink); vertical-align: -6px; margin-left: 2px; }
 
       /* Hidden until their entrance (authored here, so frame 0 is right). */
@@ -152,7 +152,7 @@
 
         <!-- The owner's session, then the calls that pile up in front of it, each one lower -->
         <div id="pile" data-layout-allow-overlap>
-          <div id="session" class="card"><div class="eyebrow"><span class="dot"></span><span id="s-state" data-ui>In session · Room 2</span><span id="s-done" data-ui>Session complete</span></div><div class="title" data-ui>Lip filler with Maya R.</div><div class="track"><div id="s-fill" class="fill"></div></div></div>
+          <div id="session" class="card"><div class="eyebrow"><span class="dot"></span><span id="s-state" data-ui>In session · Room 2</span><span id="s-done" data-ui>Session complete</span></div><div class="title" data-ui>Lip filler · 2:00 PM</div><div class="track"><div id="s-fill" class="fill"></div></div></div>
           <div id="c1" class="card call" style="top: 790px"><div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="#4a5bd0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></div><div><div class="eyebrow" data-ui>Incoming call · 2:14 PM</div><div class="quote" data-ui>“How much is a HydraFacial?”</div></div></div>
           <div id="c2" class="card call" style="top: 870px"><div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="#4a5bd0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></div><div><div class="eyebrow" data-ui>Incoming call · 2:21 PM</div><div class="quote" data-ui>“What does it cost?”</div></div></div>
           <div id="c3" class="card call" style="top: 950px"><div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="#4a5bd0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></div><div><div class="eyebrow" data-ui>Incoming call · 2:29 PM</div><div class="quote" data-ui>“HydraFacial price?”</div></div></div>
@@ -163,9 +163,9 @@
 
         <!-- What callers ask, under the answer card, with the focus frame that finds the answer -->
         <div id="scatter" data-layout-allow-overlap>
-          <div id="k1" class="chip" style="left: 120px; top: 1010px;" data-ui>“How much is a HydraFacial?”</div>
-          <div id="k2" class="chip" style="left: 470px; top: 1092px;" data-ui>“HydraFacial price?”</div>
-          <div id="k3" class="chip" style="left: 150px; top: 1174px;" data-ui>“What does it cost?”</div>
+          <div id="k1" class="chip" style="left: 180px; top: 1010px;" data-ui>“How much is a HydraFacial?”</div>
+          <div id="k2" class="chip" style="left: 530px; top: 1092px;" data-ui>“HydraFacial price?”</div>
+          <div id="k3" class="chip" style="left: 210px; top: 1174px;" data-ui>“What does it cost?”</div>
           <div id="focus" data-layout-ignore></div>
           <div id="answer" class="card">
             <div class="head"><span class="eyebrow" data-label>Answers your line can give</span><span class="pill-on" data-label>On</span></div>
@@ -186,16 +186,16 @@
             <div class="blk own" style="top: 100px; height: 60px" data-ui>10:00 · Your own appointment</div>
             <div class="blk free" style="top: 170px; height: 140px" data-layout-ignore></div>
             <div id="req" class="blk req" style="top: 196px; height: 104px">
-              <div class="lines"><div class="who" data-ui>Dana W. · 11:00 AM</div><div id="r-wait" class="state" data-label>Waiting for you</div><div id="r-ok" class="ok" data-said>Approved and on your calendar.</div></div>
+              <div class="lines"><div class="who" data-ui>New caller · 11:00 AM</div><div id="r-wait" class="state" data-label>Waiting for you</div><div id="r-ok" class="ok" data-said>Approved and on your calendar.</div></div>
               <span id="approve" class="approve" data-label>Approve</span>
             </div>
             <div class="blk busy" style="top: 312px; height: 52px" data-ui><b>Busy,</b> from your calendar</div>
           </div>
         </div>
         <div id="ask"><div class="quote" data-ui>“Can I come in Thursday morning?”</div></div>
-        <div id="t1" class="time" style="left: 160px" data-detail>10:30 AM</div>
-        <div id="t2" class="time" style="left: 360px" data-detail>11:00 AM</div>
-        <div id="t3" class="time" style="left: 560px" data-detail>11:30 AM</div>
+        <div id="t1" class="time" style="left: 220px" data-detail>10:30 AM</div>
+        <div id="t2" class="time" style="left: 420px" data-detail>11:00 AM</div>
+        <div id="t3" class="time" style="left: 620px" data-detail>11:30 AM</div>
         <i id="tap" class="tap" data-layout-ignore></i>
 
         <!-- The end -->
@@ -225,19 +225,19 @@
 
       // --- The kit's moves -------------------------------------------------------------------------------------------
       // A line arrives out of a blur, rising; leaves the same way, upward.
-      const lineIn = (sel, at) => tl.fromTo(sel, { y: 30, opacity: 0, filter: "blur(12px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.5, ease: "power3.out" }, at);
-      const lineOut = (sel, at) => tl.to(sel, { y: -24, opacity: 0, filter: "blur(10px)", duration: 0.35, ease: "power2.in", immediateRender: false }, at);
+      const lineIn = (sel, at) => tl.fromTo(sel, { y: 30, opacity: 0, filter: "blur(12px) brightness(1)" }, { y: 0, opacity: 1, filter: "blur(0px) brightness(1)", duration: 0.5, ease: "power3.out" }, at);
+      const lineOut = (sel, at) => tl.to(sel, { y: -24, opacity: 0, filter: "blur(10px) brightness(1)", duration: 0.35, ease: "power2.in", immediateRender: false }, at);
       // A headline: line 1, then line 2 a beat later; both leave together.
       const headline = (id, at, out) => {
         lineIn(id + " .l1", at); lineIn(id + " .l2", at + 0.18);
         if (out !== undefined) lineOut(id + " .l1, " + id + " .l2", out);
       };
       // A card rises into place from below, out of a blur.
-      const rise = (sel, at, from) => tl.fromTo(sel, { y: from || 140, opacity: 0, filter: "blur(10px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.55, ease: "power3.out" }, at);
+      const rise = (sel, at, from) => tl.fromTo(sel, { y: from || 140, opacity: 0, filter: "blur(10px) brightness(1)" }, { y: 0, opacity: 1, filter: "blur(0px) brightness(1)", duration: 0.55, ease: "power3.out" }, at);
       // Pushed back: smaller, softer, dimmer (depth).
       const recede = (sel, at, depth) => tl.to(sel, { y: -12 * depth, scale: 1 - 0.035 * depth, filter: "blur(" + (1.6 * depth) + "px) brightness(" + (1 - 0.12 * depth) + ")", duration: 0.45, ease: "power3.inOut" }, at);
       const pop = (sel, at) => tl.fromTo(sel, { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: "back.out(1.8)" }, at);
-      const gone = (sel, at, d) => tl.to(sel, { opacity: 0, scale: 0.92, filter: "blur(8px)", duration: d || 0.35, ease: "power2.in", immediateRender: false }, at);
+      const gone = (sel, at, d) => tl.to(sel, { opacity: 0, scale: 0.92, filter: "blur(8px) brightness(1)", duration: d || 0.35, ease: "power2.in", immediateRender: false }, at);
       // A green check pops on a chip's corner (a drawn shape, no text).
       const check = (chip, at) => {
         const b = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -260,7 +260,7 @@
 
       // --- Navy act --------------------------------------------------------------------------------------------------
       // 0.0 The hook is on screen from frame 0: line 1 and the session card are there; line 2 lands at once.
-      tl.fromTo("#h1 .l2", { opacity: 0, y: 20, filter: "blur(10px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.45, ease: "power3.out" }, 0.1);
+      tl.fromTo("#h1 .l2", { opacity: 0, y: 20, filter: "blur(10px) brightness(1)" }, { opacity: 1, y: 0, filter: "blur(0px) brightness(1)", duration: 0.45, ease: "power3.out" }, 0.1);
       tl.fromTo("#s-fill", { scaleX: 0.18 }, { scaleX: 0.42, duration: 18, ease: "none" }, 0);
       // 1.2 The first call slides in under the session.
       rise("#c1", 1.2);
@@ -270,7 +270,7 @@
       recede("#session", 3.05, 2); recede("#c1", 3.05, 2); recede("#c2", 3.05, 1); rise("#c3", 3.1);
       recede("#session", 3.4, 3); recede("#c1", 3.4, 3); recede("#c2", 3.4, 2); recede("#c3", 3.4, 1); rise("#c4", 3.45);
       // 4.8 The session shrinks into the pill at the top; the pile breaks up into what callers asked.
-      tl.to("#session", { opacity: 0, scale: 0.6, y: -250, filter: "blur(6px)", duration: 0.55, ease: "power3.inOut" }, 4.8);
+      tl.to("#session", { opacity: 0, scale: 0.6, y: -250, filter: "blur(6px) brightness(1)", duration: 0.55, ease: "power3.inOut" }, 4.8);
       tl.fromTo("#pill", { opacity: 0, scale: 1.4, y: 160 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: "power3.inOut" }, 4.85);
       tl.fromTo("#p-fill", { scaleX: 0.42 }, { scaleX: 0.7, duration: 13, ease: "none" }, 4.85);
       gone("#c1, #c2, #c3, #c4", 5.0, 0.4);
@@ -289,7 +289,7 @@
       check("#k1", 10.5); check("#k2", 11.0); check("#k3", 11.5);
       // 13.9 The answer turns into the calendar; a new call asks for a time.
       gone("#answer", 13.9, 0.4); gone("#k1, #k2, #k3", 13.85, 0.4);
-      tl.fromTo("#cal", { opacity: 0, scale: 0.96, filter: "blur(8px)" }, { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.5, ease: "power3.out" }, 14.05);
+      tl.fromTo("#cal", { opacity: 0, scale: 0.96, filter: "blur(8px) brightness(1)" }, { opacity: 1, scale: 1, filter: "blur(0px) brightness(1)", duration: 0.5, ease: "power3.out" }, 14.05);
       headline("#h5", 14.1, 18.4);
       rise("#ask", 14.5, 60);
       // 15.2 It finds the free time and offers only times inside it (10:30 to 12:00: the owner is busy at 10:00).
@@ -316,7 +316,7 @@
 
       // --- Cream act -------------------------------------------------------------------------------------------------
       headline("#h6", 20.6, 23.0);
-      tl.to("#session", { y: -60, opacity: 0, filter: "blur(8px)", duration: 0.45, ease: "power2.in" }, 23.0);
+      tl.to("#session", { y: -60, opacity: 0, filter: "blur(8px) brightness(1)", duration: 0.45, ease: "power2.in" }, 23.0);
       tl.to("#cal", { y: 0, scale: 1, duration: 0.6, ease: "power3.inOut" }, 23.1);
       headline("#h7", 23.25, 26.4);
       pop("#approve", 23.7);
@@ -329,7 +329,7 @@
       tl.fromTo("#r-ok", { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.3 }, 24.8);
 
       // --- The end ---------------------------------------------------------------------------------------------------
-      tl.to("#cal", { scale: 0.26, y: -200, opacity: 0, filter: "blur(6px)", duration: 0.6, ease: "power3.inOut" }, 26.5);
+      tl.to("#cal", { scale: 0.26, y: -200, opacity: 0, filter: "blur(6px) brightness(1)", duration: 0.6, ease: "power3.inOut" }, 26.5);
       tl.fromTo("#lockup", { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.6, ease: "back.out(1.6)" }, 26.75);
       tl.to("#name", { opacity: 1, duration: 0.01 }, 27.1);
       typeOut("#name", 27.1, 26);

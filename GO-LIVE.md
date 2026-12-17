@@ -57,7 +57,12 @@ The rest have safe defaults: `RUN_DAYS` (Monday to Friday), `RESEARCH_PAIN_POINT
    Make one random secret of at least 32 characters, set it as `ENGINE_API_TOKEN` in the poster and as
    `POSTER_API_TOKEN` in the engine, plus `POSTER_URL` (the poster's https address) in the engine.
 
-7. **Storyboards (optional, later).** Set `STORYBOARDS_ENABLED=1` once marketing has judged the component reels
+7. **Reels by the brag agent.** Set `BRAG_ENABLED=1` (and, if wanted, `BRAG_REEL_MAX_USD`, default 3): every
+   reel is then designed by the brag agent and held to the same gate; images keep their templates. With 3 reels a
+   week (`RUN_DAYS=mon,wed,fri`) expect about $2.30 a reel. Needs the Agent SDK and the skills in the image
+   (agent/README.md). Unset to go back to the templates.
+
+8. **Storyboards (optional, later).** Set `STORYBOARDS_ENABLED=1` once marketing has judged the component reels
    (`python -m engine render-test` makes samples of every component). A reel idea no template fits is then made as a
    storyboard instead of being left unmade; it goes to the founder like any other post. Unset to stop.
 

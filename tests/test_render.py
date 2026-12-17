@@ -119,7 +119,8 @@ def test_a_render_runs_check_render_and_probe_on_the_copy(tmp_path, fake_env, mo
     assert result.problems == [] and out.is_file() and result.sha256 == rd.sha256(out)
     check, render, probe = fake_env()
     project = str((tmp_path / "work" / "project").resolve())
-    assert check["args"] == ["check", ".", "--json"] and Path(check["cwd"]).resolve() == Path(project)
+    # the platforms we post to: Instagram and Facebook reels (not TikTok, whose rail pushed reels off centre)
+    assert check["args"] == ["check", ".", "--json", "--safe-zone=reels"] and Path(check["cwd"]).resolve() == Path(project)
     assert render["args"][:3] == ["render", ".", "--output"] and Path(render["cwd"]).resolve() == Path(project)
     for flag in ("--strict-variables", "--strict"):
         assert flag in render["args"]
