@@ -33,6 +33,7 @@ COMPONENTS_DIR = Path(__file__).resolve().parents[2] / "reels" / "components"
 FPS = 30
 MIN_SECONDS, MAX_SECONDS = 15, 30
 MIN_SCENES, MAX_SCENES = 3, 6
+DATE_WINDOW_DAYS = 60  # a storyboard written for today shows dates in the coming weeks, never a past one
 _TIME = re.compile(r"^(?:1[0-2]|[1-9]):[0-5]\d (?:AM|PM)$")
 _DATE = re.compile(r"^([1-9]|[12]\d|3[01]) (January|February|March|April|May|June|July|August|September|October|"
                    r"November|December)$")
@@ -299,6 +300,8 @@ CATALOG: tuple[Component, ...] = (
 
 BY_COMPONENT: dict[str, Component] = {c.id: c for c in CATALOG}
 PROOF = tuple(c.id for c in CATALOG if c.kind == "proof")
+OPENERS = tuple(c.id for c in CATALOG if c.kind == "opener")
+STORYBOARD = "storyboard"  # Piece.template of a reel composed from components; the scenes are in Piece.script
 
 
 # ---------------------------------------------------------------- the storyboard
@@ -334,13 +337,27 @@ def resolve(component: Component, written: dict[str, str]) -> dict[str, str]:
     return values
 
 
-def _date_problem(value: str, weekday: str | None) -> str | None:
+def _date_problem(value: str, weekday: str | None, today: date | None = None) -> str | None:
+    """With today (a storyboard written for a post), the date must fall in the coming DATE_WINDOW_DAYS and on its
+    weekday. Without it (a sample storyboard, a template's own text), any year in the next ten counts, so it never goes
+    stale."""
     match = _DATE.match(value)
     if match is None:
         return f'must look like "19 December" (it is "{value}")'
+    day, month = int(match.group(1)), _MONTHS.index(match.group(2)) + 1
+    if today is not None:
+        for year in (today.year, today.year + 1):
+            try:
+                when = date(year, month, day)
+            except ValueError:
+                continue
+            if 0 <= (when - today).days <= DATE_WINDOW_DAYS:
+                if weekday is not None and _DAYS[when.weekday()] != weekday:
+                    return f"{value} {when.year} is a {_DAYS[when.weekday()]}, not a {weekday}"
+                return None
+        return f"{value} is not in the coming {DATE_WINDOW_DAYS} days (today is {today.day} {_MONTHS[today.month - 1]})"
     if weekday is None:
         return None
-    day, month = int(match.group(1)), _MONTHS.index(match.group(2)) + 1
     for year in range(date.today().year, date.today().year + 11):
         try:
             if _DAYS[date(year, month, day).weekday()] == weekday:
@@ -350,7 +367,7 @@ def _date_problem(value: str, weekday: str | None) -> str | None:
     return f"{weekday} {value} is not a real day"
 
 
-def scene_problems(n: int, scene: Scene) -> list[str]:
+def scene_problems(n: int, scene: Scene, today: date | None = None) -> list[str]:
     """What code can check for certain in one scene."""
     where = f"Scene {n} ({scene.component})"
     component = BY_COMPONENT.get(scene.component)
@@ -374,7 +391,7 @@ def scene_problems(n: int, scene: Scene) -> list[str]:
             problems.append(f'{where}: {s.id} must look like "9:12 PM" (it is "{value}").')
         if s.form == "date":
             weekday = values.get("offer_day") if s.id == "offer_date" else values.get("day")
-            if problem := _date_problem(value, weekday if weekday in _DAYS else None):
+            if problem := _date_problem(value, weekday if weekday in _DAYS else None, today):
                 problems.append(f"{where}: {s.id} {problem}.")
         if s.ungated and (gate := gate_of(value)):
             problems.append(f"{where}: {s.id} trips the product's {gate} refusal: reword it ({value!r}).")
@@ -393,20 +410,20 @@ def scene_problems(n: int, scene: Scene) -> list[str]:
     return problems
 
 
-def storyboard_problems(scenes: list[Scene]) -> list[str]:
-    """The storyboard's rules (docs/PLAN.md Topic 9), then every scene's own checks."""
+def storyboard_problems(scenes: list[Scene], today: date | None = None) -> list[str]:
+    """The storyboard's rules (docs/PLAN.md Topic 9), then every scene's own checks. today: dates must be upcoming."""
     problems = []
     kinds = [BY_COMPONENT[s.component].kind if s.component in BY_COMPONENT else "?" for s in scenes]
     if not MIN_SCENES <= len(scenes) <= MAX_SCENES:
         problems.append(f"A storyboard has {MIN_SCENES} to {MAX_SCENES} scenes (this one has {len(scenes)}).")
     if kinds and kinds[0] != "opener":
-        problems.append("The first scene must open the reel: hook, busy-desk or doubt-answer.")
+        problems.append(f"The first scene must open the reel: {', '.join(OPENERS)}.")
     if not kinds or kinds[-1] != "end" or kinds.count("end") != 1:
         problems.append("The end card comes once, as the last scene.")
     if not any(s.component in PROOF for s in scenes):
         problems.append(f"At least one scene must show the real product: {', '.join(PROOF)}.")
     for n, scene in enumerate(scenes, start=1):
-        problems += scene_problems(n, scene)
+        problems += scene_problems(n, scene, today)
     if not problems:
         seconds = timing(scenes)[-1][0] + timing(scenes)[-1][1]
         seconds /= FPS
@@ -414,6 +431,54 @@ def storyboard_problems(scenes: list[Scene]) -> list[str]:
             problems.append(f"The reel would last {seconds:.1f} s; it must be {MIN_SECONDS} to {MAX_SECONDS} s. "
                             + ("Use fewer or shorter scenes." if seconds > MAX_SECONDS else "Add a scene."))
     return problems
+
+
+def scenes_to_json(scenes: list[Scene]) -> list[dict]:
+    return [{"component": s.component, "slots": dict(s.slots)} for s in scenes]
+
+
+def scenes_from_json(data: list[dict]) -> list[Scene]:
+    return [Scene(str(d.get("component", "")), {str(k): str(v) for k, v in (d.get("slots") or {}).items()})
+            for d in data or []]
+
+
+def layout(scenes: list[Scene]) -> tuple[dict[str, str], list[str], float]:
+    """Without writing anything: every slot's value (prefixed per scene), the texts the viewer reads in order, and the
+    length in seconds. The storyboard must already have passed storyboard_problems()."""
+    values, shown = {}, []
+    for n, scene in enumerate(scenes, start=1):
+        component = BY_COMPONENT[scene.component]
+        scene_values = resolve(component, scene.slots)
+        for s in component.slots:
+            value = scene_values.get(s.id, "")
+            values[f"s{n}_{s.id}"] = value
+            if not s.hidden and value.strip():
+                shown.append(value)
+    schedule = timing(scenes)
+    return values, shown, (schedule[-1][0] + schedule[-1][1]) / FPS
+
+
+def shown_of(template_id: str | None, variables: dict[str, str], script: str | None) -> list[str]:
+    """The texts a piece shows, in order, for the email to marketing and the feedback reader: a template's in its slot
+    order, a storyboard's scene by scene (hidden choices left out)."""
+    from .script import shown_in_order
+    from .templates import TEMPLATES
+
+    template = TEMPLATES.get(template_id or "")
+    if template is not None:
+        return shown_in_order(variables, template)
+    if template_id == "brag" and script:  # a reel the brag agent made: read its page (Piece.script holds the folder)
+        from .brag_agent import shown_texts
+        try:
+            return shown_texts(Path(json.loads(script)["folder"]))
+        except (KeyError, ValueError, TypeError):
+            pass
+    if template_id == STORYBOARD and script:
+        try:
+            return layout(scenes_from_json(json.loads(script).get("storyboard")))[1]
+        except (KeyError, ValueError, TypeError, AttributeError):
+            pass
+    return [v for v in variables.values() if str(v).strip()]
 
 
 def timing(scenes: list[Scene]) -> list[tuple[int, int, int]]:

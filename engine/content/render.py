@@ -35,6 +35,9 @@ from .templates import Template
 HYPERFRAMES_VERSION = "0.10.22"  # the same pin as reels/*/package.json
 RENDER_TIMEOUT_S = 25 * 60
 CHECK_TIMEOUT_S = 10 * 60
+# The platforms we post to: Instagram and Facebook reels (LinkedIn draws nothing over the video). TikTok's wider
+# right rail is not ours, so its zone (which pushed every reel 60 px left of centre) is not checked.
+SAFE_ZONE = "reels"
 PROBE_TIMEOUT_S = 60
 # What a template folder holds that a render needs; previews, renders and caches stay behind.
 COPIED = ("index.html", "hyperframes.json", "meta.json", "package.json", "assets")
@@ -239,7 +242,7 @@ class HyperframesRenderer:
         out, work = Path(out).resolve(), Path(work).resolve()
         cli = command_line(self.command)
         project = prepare(template, values, work)
-        checked = _run([*cli, "check", ".", "--json"], project, CHECK_TIMEOUT_S, self.extra_env)
+        checked = _run([*cli, "check", ".", "--json", f"--safe-zone={SAFE_ZONE}"], project, CHECK_TIMEOUT_S, self.extra_env)
         try:
             report = json.loads(checked.stdout)
         except json.JSONDecodeError:

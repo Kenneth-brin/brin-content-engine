@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en" data-composition-variables='[]'>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="assets/vendor/gsap-3.15.0.min.js"></script>
+    <style>
+      /* The pattern reel: more pieces in the kit's style, one after another, each checked. Not a film to copy whole:
+         lift the pattern a story needs (with its CSS and its timeline block) into reel/index.html.
+           P1  0.0-5.0   Opener: missed-call notifications drop in and stack; zoom-through transition out.
+           P2  5.0-11.6  The clinical refusal on the demo card: the caller's question, the line's own sentence, its tag.
+           P3 11.6-17.6  Card flip into the Calls list: a row, its kind and outcome, the product's next step.
+           P4 17.6-24.0  Cream panel slides up: the line's two opening sentences, typed word by word over a voice wave.
+           P5 24.0-31.4  Website review: an answer found, Accept pressed, the product's line that it is now used.
+           P6 31.4-35.0  End card B: a single line, the button, the address.
+         Same tokens, faces, safe column (x 120 to 840, centred on x 480) and moves as the kit. */
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; font-style: normal; }
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-Italic-wght.ttf") format("truetype"); font-weight: 100 900; font-style: italic; }
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-wght.ttf") format("truetype"); font-weight: 100 900; }
+      @font-face { font-family: "Geist Mono"; src: url("assets/fonts/GeistMono-wght.ttf") format("truetype"); font-weight: 100 900; }
+      :root {
+        --navy: #09111f; --navy-glow: #1a2448; --on-navy: #f3efe8; --peri-light: #8e9bf6;
+        --cream: #f9f4ef; --ink: #1e1810; --peri: #4156cf;
+        --card: #ffffff; --card-line: #e9e4dc; --muted: #6b6257; --mono-blue: #4a5bd0; --button: #4f66d9;
+        --good: #1d9b55; --good-wash: rgba(29, 155, 85, 0.12); --mint: #17ead9; --chip: #f4efe6;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--navy); font-family: "Geist", sans-serif; }
+      #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: var(--navy); }
+      #stage { position: absolute; inset: 0; }
+      .ground { position: absolute; inset: 0; }
+      #navy { background: radial-gradient(ellipse 80% 55% at 45% 50%, var(--navy-glow) 0%, #111a35 38%, var(--navy) 78%); }
+      #panel { background: var(--cream); }
+      #panel .glow { position: absolute; border-radius: 50%; filter: blur(60px); }
+      #panel .g1 { left: -260px; top: -200px; width: 900px; height: 800px; background: rgba(23, 234, 217, 0.22); }
+      #panel .g2 { right: -300px; bottom: 200px; width: 900px; height: 900px; background: rgba(96, 120, 234, 0.16); }
+
+      .hl { position: absolute; left: 180px; width: 720px; top: 330px; text-align: center; }
+      .hl .l1 { display: block; font-family: "Fraunces", serif; font-size: 76px; line-height: 1.04; letter-spacing: -0.025em; color: var(--on-navy); }
+      .hl .l2 { display: block; font-family: "Fraunces", serif; font-style: italic; font-size: 96px; line-height: 1.1; letter-spacing: -0.02em; color: var(--peri-light); }
+      .hl.on-cream .l1 { color: var(--ink); }
+      .hl.on-cream .l2 { color: var(--peri); }
+      .card { position: absolute; filter: blur(0px) brightness(1); left: 180px; width: 720px; background: var(--card); border-radius: 28px; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.55); }
+      .eyebrow { font-family: "Geist Mono", monospace; font-size: 28px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mono-blue); white-space: nowrap; }
+
+      /* P1 notifications: lock-screen cards that drop in from the top and stack downward. */
+      .note { position: absolute; left: 200px; width: 680px; height: 128px; border-radius: 30px; background: rgba(255, 255, 255, 0.94); display: flex; align-items: center; gap: 24px; padding: 0 28px; box-shadow: 0 24px 50px -24px rgba(0, 0, 0, 0.6); }
+      .note .icon { flex: none; width: 72px; height: 72px; border-radius: 18px; background: linear-gradient(135deg, var(--mint), #6078ea); display: grid; place-items: center; }
+      .note .icon svg { width: 36px; height: 36px; }
+      .note .what { font-size: 32px; font-weight: 600; color: var(--ink); }
+      .note .who { font-size: 28px; color: var(--muted); margin-top: 2px; }
+      .note .when { margin-left: auto; align-self: flex-start; margin-top: 24px; font-size: 28px; color: var(--muted); }
+
+      /* P2 the demo card: the caller's bubble (ink, right) and the line's bubble (cream, left), the tag under it. */
+      #demo { top: 600px; padding: 26px 30px 30px; }
+      #demo .top { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; border-bottom: 2px solid var(--card-line); font-size: 28px; font-weight: 500; color: #4a4036; }
+      #demo .top i { width: 14px; height: 14px; border-radius: 50%; background: linear-gradient(135deg, var(--mint), #6078ea); }
+      .bubble { max-width: 86%; margin-top: 20px; padding: 16px 24px 18px; border-radius: 28px; font-size: 32px; line-height: 1.34; }
+      .bubble.caller { margin-left: auto; background: var(--ink); color: var(--cream); border-bottom-right-radius: 10px; width: fit-content; }
+      .bubble.line { background: var(--chip); color: var(--ink); border: 2px solid var(--card-line); border-bottom-left-radius: 10px; }
+      .tag { display: flex; align-items: center; gap: 12px; margin-top: 18px; font-size: 28px; font-weight: 500; color: #4a4036; }
+      .tag::before { content: ""; width: 10px; height: 32px; border-radius: 5px; background: linear-gradient(135deg, var(--mint), #6078ea); }
+
+      /* P3 the Calls list: a row as the portal draws it, then the recommended next step. */
+      #calls { top: 600px; padding: 28px 30px 32px; transform-origin: 50% 50%; }
+      #calls .title { font-family: "Fraunces", serif; font-size: 56px; color: var(--ink); }
+      #calls .row { display: flex; gap: 24px; margin-top: 20px; padding: 22px 24px; border: 2px solid var(--card-line); border-radius: 22px; }
+      #calls .stamp { min-width: 104px; }
+      #calls .stamp b { display: block; font-size: 40px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+      #calls .stamp span { font-size: 28px; color: var(--muted); }
+      #calls .name { font-size: 36px; font-weight: 600; color: var(--ink); }
+      #calls .kind { font-size: 28px; color: #4a4036; margin-top: 4px; }
+      .pill { display: inline-block; margin-top: 10px; font-size: 28px; font-weight: 600; color: var(--button); background: rgba(96, 120, 234, 0.12); border-radius: 999px; padding: 4px 18px; }
+      #calls .next { margin-top: 24px; }
+      #calls .next b { display: block; font-size: 28px; font-weight: 500; color: var(--muted); }
+      #calls .next p { margin-top: 8px; font-size: 32px; line-height: 1.36; color: var(--ink); padding-right: 40px; }
+
+      /* P4 the opening words: a call in progress, a voice wave, the line's sentences typed word by word. */
+      #open { top: 600px; padding: 28px 30px 34px; }
+      #open .top { display: flex; align-items: center; justify-content: space-between; font-size: 28px; font-weight: 500; color: #4a4036; }
+      .wave { display: flex; align-items: center; gap: 8px; height: 90px; margin: 22px 0 10px; }
+      .wave i { width: 10px; height: 30px; border-radius: 5px; background: linear-gradient(180deg, var(--mint), #6078ea); }
+      #open .said { margin-top: 14px; font-size: 36px; line-height: 1.36; color: var(--ink); padding-right: 30px; }
+
+      /* P5 the website review: what was found, Accept, the product's line. */
+      #site { top: 600px; padding: 28px 30px 32px; }
+      #site .found { margin-top: 18px; padding: 20px 22px; border-radius: 20px; background: rgba(96, 120, 234, 0.08); border: 2px solid rgba(74, 91, 208, 0.4); }
+      #site .q { font-size: 34px; font-weight: 600; color: var(--ink); }
+      #site .a { margin-top: 8px; font-size: 30px; line-height: 1.36; color: #3b342b; padding-right: 30px; }
+      #site .acts { position: relative; display: flex; gap: 16px; margin-top: 22px; min-height: 64px; }
+      .btn { font-size: 28px; font-weight: 600; border-radius: 999px; padding: 12px 30px; white-space: nowrap; }
+      .btn.go { color: #fff; background: var(--button); }
+      .btn.no { color: #4a4036; border: 2px solid var(--card-line); }
+      #site .done { position: absolute; left: 0; right: 30px; top: 6px; font-size: 30px; line-height: 1.3; font-weight: 600; color: var(--good); }
+
+      /* P6 end card B. */
+      #endB { position: absolute; left: 180px; width: 720px; top: 520px; text-align: center; }
+      #endB img { width: 200px; }
+      #endB .l1 { display: block; margin-top: 40px; font-family: "Fraunces", serif; font-size: 80px; line-height: 1.04; color: var(--ink); }
+      #endB .l2 { display: block; font-family: "Fraunces", serif; font-style: italic; font-size: 88px; line-height: 1.1; color: var(--peri); }
+      #endB .cta { display: inline-flex; margin-top: 50px; height: 92px; padding: 0 44px; border-radius: 46px; background: var(--button); color: #fff; font-size: 36px; font-weight: 600; align-items: center; }
+      #endB .url { margin-top: 30px; font-family: "Geist Mono", monospace; font-size: 32px; color: var(--ink); }
+
+      /* Hidden until their entrance. */
+      #n1, #n2, #n3, #demo, #q, #a, #tag, #calls, #row, #next, #panel, #open, #s1, #s2, #site, #found, #acts, #done, #endB,
+      #h1 .l1, #h1 .l2, #h2 .l1, #h2 .l2, #h3 .l1, #h3 .l2, #h4 .l1, #h4 .l2, #h5 .l1, #h5 .l2 { opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="35" data-width="1080" data-height="1920">
+      <div id="stage" class="clip" data-start="0" data-duration="35" data-track-index="2" data-hold>
+        <div id="navy" class="ground"></div>
+
+        <!-- P1 -->
+        <h2 id="h1" class="hl"><span class="l1" data-text>Nine calls.</span><span class="l2" data-text>Nobody free.</span></h2>
+        <div id="notes" data-layout-allow-overlap>
+          <div id="n3" class="note" style="top: 860px"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></span><div><div class="what" data-ui>Missed call</div><div class="who" data-ui>(512) 555-0188</div></div><span class="when" data-detail>2:51 PM</span></div>
+          <div id="n2" class="note" style="top: 730px"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></span><div><div class="what" data-ui>Missed call</div><div class="who" data-ui>(512) 555-0131</div></div><span class="when" data-detail>2:37 PM</span></div>
+          <div id="n1" class="note" style="top: 600px"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></span><div><div class="what" data-ui>Missed call</div><div class="who" data-ui>(512) 555-0147</div></div><span class="when" data-detail>2:14 PM</span></div>
+        </div>
+
+        <!-- P2 -->
+        <h2 id="h2" class="hl"><span class="l1" data-text>Clinical questions</span><span class="l2" data-text>go to your team.</span></h2>
+        <div id="demo" class="card">
+          <div class="top"><i></i><span data-label>Demo line</span></div>
+          <div id="q" class="bubble caller" data-ui>Is Botox safe while I'm pregnant?</div>
+          <div id="a" class="bubble line" data-said>That's something your provider should advise you on. I can pass your question along to the team.</div>
+          <div id="tag" class="tag" data-label>Passed to your team</div>
+        </div>
+
+        <!-- P3 -->
+        <h2 id="h3" class="hl"><span class="l1" data-text>Every call</span><span class="l2" data-text>has a next step.</span></h2>
+        <div id="calls" class="card">
+          <div class="title" data-label>Calls</div>
+          <div id="row" class="row">
+            <div class="stamp"><b data-detail>14:40</b><span data-detail>Thu</span></div>
+            <div><div class="name" data-ui>New caller</div><div class="kind" data-label>Clinical question</div><span class="pill" data-label>Passed to your team</span></div>
+          </div>
+          <div id="next" class="next"><b data-label>Recommended next step</b><p data-said>Call the caller back. A clinical or emergency question was refused and routed to the team.</p></div>
+        </div>
+
+        <!-- P4 -->
+        <div id="panel" class="ground" data-layout-allow-overflow><i class="glow g1" data-layout-ignore></i><i class="glow g2" data-layout-ignore></i></div>
+        <h2 id="h4" class="hl on-cream"><span class="l1" data-text>Callers know</span><span class="l2" data-text>who is speaking.</span></h2>
+        <div id="open" class="card">
+          <div class="top"><span data-label>Demo line</span><span data-detail>00:04</span></div>
+          <div class="wave" data-layout-ignore><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <p id="s1" class="said" data-said>You are speaking with a virtual assistant.</p>
+          <p id="s2" class="said" data-said>This call is transcribed so we can take your message accurately.</p>
+        </div>
+
+        <!-- P5 -->
+        <h2 id="h5" class="hl on-cream"><span class="l1" data-text>Set up</span><span class="l2" data-text>from your website.</span></h2>
+        <div id="site" class="card">
+          <div class="eyebrow" data-label>What we found on your website</div>
+          <div id="found" class="found"><div class="q" data-said>How much is a HydraFacial?</div><div class="a" data-said>A HydraFacial is one hundred and ninety five dollars for the signature treatment and two hundred and fifty for the deluxe.</div></div>
+          <div id="acts" class="acts"><span id="accept" class="btn go" data-label>Accept</span><span id="skip" class="btn no" data-label>Skip</span><span id="done" class="done" data-said>“How much is a HydraFacial?” is now used on calls.</span></div>
+        </div>
+
+        <!-- P6 -->
+        <div id="endB"><img src="assets/brand/lockup-frontdesk.png" alt="Brin" /><span class="l1" data-text>Hear it answer</span><span class="l2" data-text>before you decide.</span><div class="cta"><span data-text>Try the live demo</span></div><div class="url" data-text>brinfrontdesk.com/demo</div></div>
+      </div>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      const $ = (s) => document.querySelector(s);
+      const lineIn = (sel, at) => tl.fromTo(sel, { y: 30, opacity: 0, filter: "blur(12px) brightness(1)" }, { y: 0, opacity: 1, filter: "blur(0px) brightness(1)", duration: 0.5, ease: "power3.out" }, at);
+      const lineOut = (sel, at) => tl.to(sel, { y: -24, opacity: 0, filter: "blur(10px) brightness(1)", duration: 0.35, ease: "power2.in", immediateRender: false }, at);
+      const headline = (id, at, out) => { lineIn(id + " .l1", at); lineIn(id + " .l2", at + 0.18); if (out !== undefined) lineOut(id + " .l1, " + id + " .l2", out); };
+      const pop = (sel, at) => tl.fromTo(sel, { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: "back.out(1.8)" }, at);
+      const gone = (sel, at, d) => tl.to(sel, { opacity: 0, scale: 0.92, filter: "blur(8px) brightness(1)", duration: d || 0.35, ease: "power2.in", immediateRender: false }, at);
+      // Words appear one by one (the text stays the element's own; spans only reveal it).
+      const typeWords = (sel, at, wps) => {
+        const el = $(sel), words = el.textContent.trim().split(/\s+/);
+        el.replaceChildren(...words.map((w, i) => { const s = document.createElement("span"); s.append(i ? " " + w : w); return s; }));
+        tl.fromTo(el.querySelectorAll("span"), { opacity: 0 }, { opacity: 1, duration: 0.08, stagger: 1 / wps }, at);
+        return words.length / wps;
+      };
+
+      // P1 Opener: missed calls drop in from the top, each pushing the last one down (a springy landing).
+      headline("#h1", 0.0);
+      tl.set("#h1 .l1", { opacity: 1, y: 0, filter: "blur(0px) brightness(1)" }, 0);  // the hook is on screen at frame 0
+      tl.fromTo("#n1", { y: -260, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "back.out(1.4)" }, 0.5);
+      tl.fromTo("#n2", { y: -390, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "back.out(1.4)" }, 1.2);
+      tl.fromTo("#n3", { y: -520, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "back.out(1.4)" }, 1.9);
+      // Zoom-through transition: the front card grows past the camera while everything else falls away.
+      lineOut("#h1 .l1, #h1 .l2", 4.2);
+      gone("#n2, #n3", 4.2, 0.3);
+      tl.to("#n1", { scale: 3.2, opacity: 0, filter: "blur(14px) brightness(1)", duration: 0.6, ease: "power3.in" }, 4.3);
+
+      // P2 The clinical refusal: the demo card rises, the question, then the line's own sentence and its tag.
+      tl.fromTo("#demo", { y: 140, opacity: 0, filter: "blur(10px) brightness(1)" }, { y: 0, opacity: 1, filter: "blur(0px) brightness(1)", duration: 0.55, ease: "power3.out" }, 5.0);
+      tl.fromTo("#q", { x: 60, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45, ease: "back.out(1.6)" }, 5.5);
+      tl.fromTo("#a", { x: -60, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45, ease: "back.out(1.6)" }, 6.4);
+      pop("#tag", 7.1);
+      headline("#h2", 5.2, 11.2);
+
+      // P3 Card flip into the Calls list: the demo card turns away on Y, the Calls card turns in.
+      tl.to("#demo", { rotationY: 90, opacity: 0, duration: 0.35, ease: "power2.in" }, 11.3);
+      tl.fromTo("#calls", { rotationY: -90, opacity: 0 }, { rotationY: 0, opacity: 1, duration: 0.4, ease: "power2.out" }, 11.65);
+      tl.fromTo("#row", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, ease: "power3.out" }, 12.0);
+      tl.fromTo("#next", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, ease: "power3.out" }, 12.4);
+      headline("#h3", 11.7, 17.2);
+
+      // P4 A cream panel slides up over the navy (a second way to change acts), carrying the opening words.
+      gone("#calls", 17.3, 0.3);
+      tl.fromTo("#panel", { yPercent: 100, opacity: 1 }, { yPercent: 0, opacity: 1, duration: 0.6, ease: "power3.inOut", immediateRender: false }, 17.4);  // immediateRender: false, or its start state shows from frame 0
+      tl.fromTo("#open", { y: 160, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "power3.out" }, 18.0);
+      headline("#h4", 18.0, 23.6);
+      tl.set("#s1, #s2", { opacity: 1 }, 18.5);
+      const t1 = typeWords("#s1", 18.6, 6);
+      typeWords("#s2", 18.6 + t1 + 0.3, 6);
+      // The voice wave moves with the speaking (a fixed rhythm per bar: no randomness).
+      document.querySelectorAll(".wave i").forEach((bar, i) => {
+        for (let t = 18.6; t < 23.4; t += 0.4) tl.to(bar, { height: 24 + ((i * 37 + Math.round(t * 10) * 13) % 60), duration: 0.4, ease: "sine.inOut" }, t);
+      });
+
+      // P5 Website review: the found answer, Accept pressed, the product's line.
+      gone("#open", 23.7, 0.3);
+      tl.fromTo("#site", { y: 140, opacity: 0, filter: "blur(10px) brightness(1)" }, { y: 0, opacity: 1, filter: "blur(0px) brightness(1)", duration: 0.55, ease: "power3.out" }, 24.0);
+      tl.fromTo("#found", { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4 }, 24.4);
+      tl.fromTo("#acts", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 24.8);
+      headline("#h5", 24.1, 31.4);
+      tl.to("#accept", { scale: 0.9, duration: 0.1, yoyo: true, repeat: 1 }, 27.6);
+      tl.to("#accept, #skip", { opacity: 0, duration: 0.2 }, 27.85);
+      tl.fromTo("#done", { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.3 }, 28.0);
+
+      // P6 End card B.
+      gone("#site", 31.6, 0.3);
+      tl.fromTo("#endB", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 31.9);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

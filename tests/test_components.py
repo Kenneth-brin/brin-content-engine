@@ -78,6 +78,23 @@ def test_each_scene_keeps_its_source_reels_rules():
     assert any("No HIPAA claims" in p for p in problems("rule", line="It is HIPAA compliant."))
 
 
+def test_a_storyboard_written_for_today_shows_only_upcoming_dates_on_their_weekday():
+    from datetime import date
+
+    booking = SAMPLES["booking"]  # Saturday 19 December
+
+    def problems(today, **changes):
+        scenes = [booking[0], type(booking[1])(booking[1].component, {**booking[1].slots, **changes}), *booking[2:]]
+        return [p for p in storyboard_problems(scenes, today=today) if "offer_date" in p]
+
+    assert problems(date(2026, 12, 15)) == []  # four days ahead, and a Saturday in 2026
+    assert any("not in the coming 60 days" in p for p in problems(date(2027, 3, 1)))  # long past, a year off
+    assert any("is a Sunday, not a Saturday" in p for p in problems(date(2027, 12, 1)))  # 19 December 2027
+    assert any("6 January 2027 is a Wednesday, not a Tuesday" in p  # the live trial's mistake, now caught by code
+               for p in problems(date(2026, 12, 15), offer_day="Tuesday", offer_date="6 January"))
+    assert storyboard_problems(booking) == []  # no today (a sample): any year in the next ten counts
+
+
 def test_timing_holds_every_line_for_its_reading_floor_and_lanes_never_clash():
     scenes = SAMPLES["call-you-couldnt-take"]
     schedule = timing(scenes)

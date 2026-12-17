@@ -20,7 +20,7 @@ _Living document, updated as decisions are made. Started 2026-12-03._
 | 6 | Social poster contract | Decided |
 | 7 | Running costs, monitoring, failures | Decided (Claude: $100 key limit, engine cap $95, 2026-12-10) |
 | 8 | Roadmap and task split | Decided |
-| 9 | Components and the video editor agent | Agreed 2026-12-15; step 1 (components and composer) built |
+| 9 | Components and the video editor agent | Agreed 2026-12-15; steps 1 (components, composer) and 2 (storyboard writer) built |
 
 ---
 
@@ -415,6 +415,24 @@ scene's lines; "Fair question" cannot be rebuilt exactly, because a storyboard m
 a "doubts" storyboard instead; "call-you-couldnt-take" rebuilt comes out at 25.2 s (26.6 s by hand) and
 "first-thing-callers-hear" at 19.8 s (22 s).
 
+Step 2 built the same day: with STORYBOARDS_ENABLED=1, a reel idea no template fits is written as a storyboard by one
+Opus call (Kenneth chose Opus over Sonnet for it, 2026-12-15; storyboards are rare, so the cost difference is small) and
+goes through the same gate (code checks, then the Opus review), render, QA and hand-off; a rejected one
+is rewritten as a storyboard from the founder's feedback. Off by default.
+
+Step 3, changed and prototyped the same day. Kenneth judged the composed holiday trial "bland", then a brag-styled
+"lively" version of the components "trash" (kept off, on the unmerged `lively-components` branch; the calm theme stays).
+A storyboard-only agent would look the same as the composer, so **the editor agent now designs each reel itself**
+(Kenneth agreed, 2026-12-15): `engine/content/editor.py`. It writes the page's CSS, scenes, timeline and sound accents;
+code wraps them in the series' page (theme, fonts, music bed) and holds every build to locks (palette, faces, no text
+written by script, no clock or randomness, every text marked as the reel's words, the product's exact sentence, a real
+screen label or a small detail, each checked; reading floors; 15 to 30 s; the HyperFrames check). It builds, looks at
+frames as images, revises, and finishes through the same gate as every piece (caption rules, compliance, Opus review).
+Plain tool use over the API (no Agent SDK), Opus, prompt caching. Live trials on the holiday idea: run 1 passed in 12
+turns for $1.07 but copied the old reels' small scale; run 2, with a design direction (fill the safe box, 44 px and up,
+one message per shot), passed in 14 turns for $1.92 and looks clearly better. Not wired into the flow yet; ceiling to
+set from more trials (about $2 to $2.50 a reel so far).
+
 ### Why
 Eleven templates (eight reels, three images as of 2026-12-15) cover the ideas research has found so far, but a fixed
 template repeats, and an idea that fits none of them is not made today (status `no_template`). Kenneth asked for
@@ -426,7 +444,8 @@ components as a supplement, with an editor that makes the videos "clean and love
 - **Reels only.** Images are single stills and gain little from this.
 - **The agent follows `docs/REEL-BLUEPRINT.md`**, the blueprint written from the /brag workflow. The brag skill
   itself is not copied into the repo (its licence was not checked, and it does not need to be).
-- **Model: Sonnet 5.5**, with the real cost per video measured in dry runs before it is switched on.
+- **Model: Opus 5.5** for the storyboard writer (changed from Sonnet 5.5 at Kenneth's request, 2026-12-15), with the
+  real cost per video measured before it is switched on. The agent's model is decided at step 3.
 
 ### What a component is
 A scene of a reel, full-screen and on its own, built once and checked once: its HTML, its slots with their lengths, the
@@ -462,10 +481,8 @@ Each component keeps the rules of its source reel: allowed lines, ungated fields
    music bed trimmed to the length with its fade, the accents placed on each scene's entrances, the end card's link held
    2 s. The result is an ordinary engine template for that one piece, so the existing renderer, QA and hand-off are
    reused unchanged.
-3. **Editor agent (Sonnet 5.5, Claude Agent SDK, in the worker).** Given the idea, the knowledge base, the blueprint
-   and the component catalog, it plans the storyboard, asks the composer to build it, runs `hyperframes check`, takes
-   snapshots of each scene's settled frame and looks at them, and revises the storyboard (order, which components,
-   slot text) until it is clean. It never writes HTML or CSS: only storyboards and slot text.
+3. **Editor agent (Opus, plain tool use, in the worker).** Superseded on 2026-12-15 (see the step 3 note above): it
+   designs the reel's page itself inside code's locks, instead of only writing storyboards and slot text.
 4. **Gate.** The same as for templates, and one more: after the composer builds the page, code extracts every piece of
    text the viewer will see and runs it, with the captions, through the compliance checks and the LLM review. A word on
    screen that is not in every caption, or breaks a rule, sends the piece back.
@@ -484,7 +501,7 @@ every paid call, inside the monthly cap ($95 today). Over any limit, or after 3 
 ### Build order (each step usable on its own)
 1. **Components and the composer.** Cut the library from the reels; rebuild two existing reels as storyboards and
    check the composed versions match the hand-made ones closely. Nothing changes for posts yet.
-2. **A one-call storyboard writer.** For an idea no template fits, one Sonnet call writes the storyboard; the
+2. **A one-call storyboard writer.** For an idea no template fits, one Opus call writes the storyboard; the
    composer, gate, render and hand-off do the rest. Cheap, and may already be good enough.
 3. **The editor agent.** Adds the look-and-revise loop with snapshots, for the polish /brag gave the hand-made reels.
 4. **Cost test, then switch on.** Dry runs on ten or so past `no_template` ideas: cost per video, time per video, and

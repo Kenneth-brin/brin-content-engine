@@ -77,10 +77,11 @@ class FakeClient:
     script_review and feedback (content)."""
 
     def __init__(self, plan=None, judge=None, gather=None, generate=None, review=None, rewrite=None,
-                 script=None, script_review=None, feedback=None):
+                 script=None, script_review=None, feedback=None, storyboard=None):
         self.plan, self.judge, self.gather = plan, judge, gather
         self.generate, self.review, self.rewrite = generate, review, rewrite
         self.script, self.script_review, self.feedback = script, script_review, feedback
+        self.storyboard = storyboard
         self.calls: list[dict] = []
         self.messages = self
 
@@ -95,6 +96,8 @@ class FakeClient:
         if "tools" in kwargs:
             return self._next(self.gather, kwargs)
         props = kwargs["output_config"]["format"]["schema"]["properties"]
+        if "component" in props.get("scenes", {}).get("items", {}).get("properties", {}):  # the storyboard writer
+            return self._next(self.storyboard, kwargs)
         for key, source in (("queries", self.plan), ("themes", self.judge), ("verdicts", self.review),
                             ("rewrites", self.rewrite), ("ideas", self.generate), ("scenes", self.script),
                             ("problems", self.script_review), ("decision", self.feedback)):
@@ -453,6 +456,36 @@ def setup_script(hook="Your website already has the answers.", closing="Setting 
     captions.update(caption_overrides)
     return {"template": "setup-from-website", "fits": True, "why_not": "", "time": "", "scenes": [],
             "closing": closing, "pain": "", "detail": "", "fix": "", "hook": hook, "cta": cta, "captions": captions}
+
+
+STORYBOARD = (  # a busy-desk call storyboard: the opener, two product scenes, a rule, the end card
+    ("busy-desk", {"time": "8:40 PM", "situation": "You closed at six. The phone still rings."}),
+    ("demo-call", {"time": "8:40 PM", "q": "Is it normal to have swelling two days after filler?", "line_id": "clinical",
+                   "rule": "No medical advice."}),
+    ("calls-row", {"time": "8:40 PM", "day": "Tue", "caller_name": "Rosa P.", "line_id": "clinical"}),
+    ("rule", {"line": "Leaves your team a message, not a voicemail."}),
+    ("end-card", {"cta": "Hear it answer before you decide."}),
+)
+
+
+def storyboard_answer(scenes=STORYBOARD, fits=True, why_not="", **caption_overrides):
+    """A storyboard the writer might return, with captions that repeat every text it shows (so it passes every check)."""
+    from engine.content import captions as cap
+    from engine.content.components import Scene, layout, storyboard_problems
+
+    built = [Scene(c, dict(s)) for c, s in scenes]
+    told = ""
+    if fits and not storyboard_problems(built):
+        told = " ".join(t for t in layout(built)[1] if t != cap.SHOWN_URL)
+    captions = {
+        "facebook": f"{told} Try it: {{link}}",
+        "instagram": f"{told} brinfrontdesk.com/demo, link in bio.\n\n#medspa #frontdesk",
+        "linkedin": f"{told}\n\nTry it: {{link}}",
+    }
+    captions.update(caption_overrides)
+    return {"fits": fits, "why_not": why_not,
+            "scenes": [{"component": c, "slots": [{"slot": k, "value": v} for k, v in s.items()]} for c, s in scenes],
+            "captions": captions}
 
 
 def answer(value: dict):
