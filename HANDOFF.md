@@ -14,7 +14,7 @@ Sibling repos in C:\Users\Kenneth\Documents\brin:
 - brinfd (Brin Front Desk): Kenneth allowed reading and copying from it (brand
   files). Never touch caller data.
 
-## Brag agent in the daily flow (2026-12-17, local, not pushed)
+## Brag agent in the daily flow (2026-12-17, merged: PRs #24 to #27)
 - BRAG_ENABLED=1: every reel is made by the brag agent (engine/content/brag_agent.py make_reel), images keep
   templates. Piece.template is "brag"; Piece.script holds the reel folder (RENDERS_DIR/brag/piece-<id>-r<rev>/reel),
   which the render step renders as is. The agent's own cost goes in the ledger (step content.brag); no reel starts
@@ -88,6 +88,20 @@ When upgrading Procrastinate, apply its migrations from
 migration (the first migration installs its schema at the pinned version).
 
 ## Current state
+
+**Status 2026-12-18: built, merged (main) and waiting for go-live the week of 2026-12-21.** Nothing is mid-build.
+Set in Railway on 17 Dec: RESEARCH_OPTIONS=A (won the A/B: 12 vs 6 evidence kept, $0.51 vs $1.00 over 2 days),
+RESEARCH_MODE=as_needed, RESEARCH_RUN_MAX_USD=6, RUN_DAYS=mon,wed,fri, real founder and marketing emails;
+check-settings OK (run it as app: `runuser -u app -- env HOME=/home/app python -m engine check-settings`; as root
+it falsely reports missing HyperFrames skills). Prod tests on 17 Dec: brag reel remade for $2.34, brag image
+remade under the message-first rules ("Your desk is busy. / Calls still answered.").
+
+Left for go-live: review-link secret (POSTER_URL + POSTER_API_TOKEN here, ENGINE_API_TOKEN in the poster), LinkedIn
+live in the poster (LINKEDIN_ORG_ID, LINKEDIN_TOKEN, LINKEDIN_VERSION, LIVE_PLATFORMS), people items (marketing
+feedback, Zenoti figures, Instagram bio link, baselines). Then watch the first live runs and improve from use.
+Small backlog: check-settings as root, a bigger subject in reels, quote an answer (not the disclosure) on stills.
+
+History, oldest first:
 
 - Phase 0 (foundation) committed (d3e4c23).
 - Phase 1 (researcher) built and verified on 2026-12-07, pushed to the
