@@ -12,6 +12,7 @@ from datetime import date
 from html import escape
 
 from ..models import EVERGREEN, Idea
+from ..config import zone_words
 from .trail import age_phrase
 
 PAPER, INK, ACCENT, MUTED = "#faf7f1", "#1e1810", "#4356c9", "#6b6257"
@@ -92,7 +93,7 @@ def _wrap(intro_html: str, cards: str, suggest_url: str | None) -> str:
     return (
         f'<div style="background:{PAPER};padding:24px;font-family:Geist,Helvetica,Arial,sans-serif;color:{INK};'
         f'font-size:15px;line-height:1.5"><div style="max-width:640px;margin:0 auto">{intro_html}{cards}{footer}'
-        f'<p style="margin:24px 0 0;font-size:12px;color:{MUTED}">Pick by 3 PM Central. If nobody picks, the engine '
+        f'<p style="margin:24px 0 0;font-size:12px;color:{MUTED}">Pick by 3 PM {zone_words()}. If nobody picks, the engine '
         "chooses the top idea from the newest email. Every finished post still goes to the founder for approval "
         "before anything is published.</p>"
         f"</div></div>"
@@ -110,7 +111,7 @@ def ideas_email(day: date, ideas: list[Idea], pick_urls: list[str], suggest_url:
     text = "\n\n".join([intro, *(_idea_text(i + 1, idea, url, day) for i, (idea, url) in enumerate(zip(ideas, pick_urls, strict=True)))])
     if suggest_url:
         text += f"\n\nNone fit? Suggest something: {suggest_url}"
-    text += ("\n\nPick by 3 PM Central. If nobody picks, the engine chooses the top idea from the newest email. "
+    text += (f"\n\nPick by 3 PM {zone_words()}. If nobody picks, the engine chooses the top idea from the newest email. "
              "Every finished post still goes to the founder for approval.")
     cards = "".join(_idea_html(i + 1, idea, url, day) for i, (idea, url) in enumerate(zip(ideas, pick_urls, strict=True)))
     html = _wrap(f'<p style="margin:0 0 16px">{escape(intro)}</p>', cards, suggest_url)
@@ -119,7 +120,7 @@ def ideas_email(day: date, ideas: list[Idea], pick_urls: list[str], suggest_url:
 
 def reminder_email(day: date, ideas: list[Idea], pick_urls: list[str], suggest_url: str | None) -> Rendered:
     r = ideas_email(day, ideas, pick_urls, suggest_url)
-    intro = "Nobody has picked today's idea yet. Pick by 3 PM Central, or the engine chooses the top idea from the newest email."
+    intro = f"Nobody has picked today's idea yet. Pick by 3 PM {zone_words()}, or the engine chooses the top idea from the newest email."
     cards = "".join(_idea_html(i + 1, idea, url, day) for i, (idea, url) in enumerate(zip(ideas, pick_urls, strict=True)))
     return Rendered(
         f"Reminder: pick today's content idea by 3 PM ({_day(day)})",

@@ -28,6 +28,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from .. import compliance
+from ..config import zone
 from ..costs import Usage, cost_of
 from ..prices import UnknownModel
 from ..knowledge import KnowledgeBase
@@ -147,7 +148,7 @@ def brief(kb: KnowledgeBase, idea: Idea, today: date, feedback: str | None = Non
     labels = ", ".join(sorted(UI_LABELS))
     return f"""# Brief
 
-Today is {today:%A} {today.day} {today:%B %Y} (US Central). Any date shown is in the coming weeks, on its real weekday.
+Today is {today:%A} {today.day} {today:%B %Y} ({zone().key}). Any date shown is in the coming weeks, on its real weekday.
 
 {remake}## The idea marketing picked
 {_idea_block(idea)}

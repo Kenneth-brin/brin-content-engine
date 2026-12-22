@@ -8,7 +8,7 @@ from functools import lru_cache
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from .config import Settings
+from .config import Settings, use_zone
 from .db import make_engine, make_session_factory
 from .mailer import Mailer, make_mailer
 
@@ -22,6 +22,7 @@ class Services:
 
 
 def build_services(settings: Settings, mailer: Mailer | None = None) -> Services:
+    use_zone(settings.schedule_timezone)  # the clock follows the settings in every process
     engine = make_engine(settings.database_url)
     return Services(settings, engine, make_session_factory(engine), mailer or make_mailer(settings))
 

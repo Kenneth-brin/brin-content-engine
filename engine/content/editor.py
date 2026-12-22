@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import compliance
+from ..config import zone
 from ..knowledge import KnowledgeBase
 from ..llm import OPUS, Claude, _field
 from ..models import Idea
@@ -490,7 +491,7 @@ TOOLS = [
 
 def first_prompt(kb: KnowledgeBase, idea: Idea, today: date) -> str:
     parts = [
-        f"Today is {today:%A} {today.day} {today:%B %Y} (US Central). Any date shown is in the coming weeks.",
+        f"Today is {today:%A} {today.day} {today:%B %Y} ({zone().key}). Any date shown is in the coming weeks.",
         f"The idea marketing picked:\n{_idea_block(idea)}",
         *([block] if (block := _pain_point_block(kb, idea.stream)) else []),
         f"The product's refusal lines (what the line says when a question trips a gate):\n{_lines_block()}",

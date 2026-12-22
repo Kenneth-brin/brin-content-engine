@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import costs
-from .config import CENTRAL
+from .config import zone
 from .models import (
     EVERGREEN, FAILED, FRESH, HANDING_OFF, MORNING, NO_TEMPLATE, NOT_POSTED, POSTED, READING_FEEDBACK, REJECTED,
     RENDERED, RENDERING, SCRIPTED, SCRIPTING, SENT, SUGGESTION, WAITING, WITH_MARKETING, WITH_POSTER, WITHDRAWN,
@@ -129,7 +129,7 @@ def build(session: Session, settings, today: date, now: datetime) -> tuple[str, 
     # ---- spend
     budget_month = costs.month_key(now)
     spent = costs.month_to_date(session, budget_month)
-    start = datetime.combine(monday, time.min, tzinfo=CENTRAL)
+    start = datetime.combine(monday, time.min, tzinfo=zone())
     week_spent = Decimal(session.scalar(select(func.coalesce(func.sum(UsageEntry.cost_usd), 0))
                                         .where(UsageEntry.created_at >= start)) or 0)
     cap = settings.monthly_spend_cap_usd

@@ -144,7 +144,7 @@ function Trend({ byDay, today }: { byDay: { day: string; spent: number }[]; toda
   );
 }
 
-/** Time left until the 3 PM Central pick, or null once it has passed. */
+/** Time left until the 3 PM pick on the engine's clock, or null once it has passed. */
 export function minutesToCutoff(now: Date): number | null {
   const c = centralParts(now);
   const left = 15 * 60 - (c.hour * 60 + c.minute);

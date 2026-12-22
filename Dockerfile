@@ -14,6 +14,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+# The dashboard shows times on the engine's clock; Railway passes service variables to the build as ARGs.
+ARG SCHEDULE_TIMEZONE=America/Chicago
+ENV NEXT_PUBLIC_SCHEDULE_TIMEZONE=$SCHEDULE_TIMEZONE
 RUN npm run build
 
 # --- The running service. Debian bookworm, named, so the library names below stay valid.

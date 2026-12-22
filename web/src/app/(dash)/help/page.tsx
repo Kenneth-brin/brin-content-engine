@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { HelpBrowser, type HelpTopic } from "@/components/dashboard/help-browser";
 import { STAGE_LABELS, StageDot } from "@/components/dashboard/stage";
 import type { Stage } from "@/lib/engine-types";
+import { ZONE_WORDS } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Help" };
 
@@ -106,7 +107,7 @@ export default function HelpPage() {
       icon: <Clock className="size-4" />,
       content: (
         <div className="grid gap-3">
-          <p className="text-sm text-muted-foreground">US Central time, Monday to Friday.</p>
+          <p className="text-sm text-muted-foreground">{ZONE_WORDS === "Central" ? "US Central time" : ZONE_WORDS}, on the engine&apos;s run days.</p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2.5">
             {DAY.map(([when, what]) => (
               <Row key={when} term={when} detail={what} />
