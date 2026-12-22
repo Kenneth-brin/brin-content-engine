@@ -18,6 +18,7 @@ unsetting its setting. Nothing is paid, emailed or posted until the step that sa
 | Its access to the poster's Drive | add the service account's email to the **"Brin social posts" shared drive** as **Content manager** (Manage members). That drive is the poster's workflow and holds nothing else: the seven stage folders sit at its top level, so `DRIVE_ROOT_FOLDER_ID` is the shared drive's own ID (agreed 2026-12-10). The engine builds posts in its own working folder there, moves them into Inbox, follows them through the other stages, and remakes them in Rejected | |
 | The poster's root folder | the same value as the poster's own `DRIVE_ROOT_FOLDER_ID` (the folder holding Inbox) | `DRIVE_ROOT_FOLDER_ID` |
 
+Set `SCHEDULE_TIMEZONE=Asia/Manila` so the ideas email arrives at 8 AM Manila (unset, every time is US Central).
 The rest have safe defaults: `RUN_DAYS` (Monday to Friday), `RESEARCH_PAIN_POINTS_PER_DAY` (2),
 `RESEARCH_RUN_MAX_USD` (3), `RENDER_WORKERS` (2), `RENDERS_DIR`, `HYPERFRAMES_CMD` (the image sets these).
 

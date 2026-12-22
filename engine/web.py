@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 
-from .config import SettingsError
+from .config import SettingsError, zone_words
 from .dashboard.api import make_router
 from .ideas import flow
 from .ideas.emails import ACCENT, FORMAT_NAMES, INK, MUTED, PAPER
@@ -102,7 +102,7 @@ def create_app(services: Services | None = None) -> FastAPI:
             return _page("Today's idea is already picked",
                          f"<p>{who} picked <b>{escape(result.picked_title or 'an idea')}</b>. The first pick counts.</p>")
         if result.status == "closed":
-            return _page("Picking has closed", "<p>Picking closes at 3 PM Central. The engine chooses its top idea then.</p>")
+            return _page("Picking has closed", f"<p>Picking closes at 3 PM {zone_words()}. The engine chooses its top idea then.</p>")
         return _page("Create this idea?", _idea_block(result.idea)
                      + f'<form method=post>{_button("Create this")}</form>'
                      + f'<p style="color:{MUTED};font-size:14px">The first pick of the day counts.</p>')
@@ -125,7 +125,7 @@ def create_app(services: Services | None = None) -> FastAPI:
         if result.status == "picked":
             return _page("Today's idea is already picked", "<p>Suggestions are for days when nothing has been picked yet.</p>")
         if result.status == "closed":
-            return _page("Suggestions have closed", "<p>Suggestions close at 3 PM Central.</p>")
+            return _page("Suggestions have closed", f"<p>Suggestions close at 3 PM {zone_words()}.</p>")
         if result.status == "busy":
             return _page("Please try again", "<p>Another suggestion arrived at the same moment. Send yours again.</p>")
         if result.status == "limit":

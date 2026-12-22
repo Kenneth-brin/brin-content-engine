@@ -101,6 +101,11 @@ live in the poster (LINKEDIN_ORG_ID, LINKEDIN_TOKEN, LINKEDIN_VERSION, LIVE_PLAT
 feedback, Zenoti figures, Instagram bio link, baselines). Then watch the first live runs and improve from use.
 Small backlog: check-settings as root, a bigger subject in reels, quote an answer (not the disclosure) on stills.
 
+Clock (22 Dec): every schedule time follows SCHEDULE_TIMEZONE (engine/config.py zone(); default US Central).
+The team works Manila hours, so production sets Asia/Manila: research 6 AM, ideas 8 AM, reminder noon, pick
+3 PM, Friday summary 4 PM, all Manila. The dashboard gets it at build time (Dockerfile ARG to
+NEXT_PUBLIC_SCHEDULE_TIMEZONE). The poster's own posting time is separate.
+
 History, oldest first:
 
 - Phase 0 (foundation) committed (d3e4c23).

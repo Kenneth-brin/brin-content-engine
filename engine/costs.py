@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import notices
-from .config import CENTRAL, Settings
+from .config import Settings, zone
 from .mailer import Mailer
 from .models import UsageEntry, utcnow
 from .prices import MILLION, WEB_SEARCH_USD, token_prices
@@ -56,7 +56,7 @@ def cost_of(model: str, usage: Usage) -> Decimal:
 
 
 def month_key(now: datetime) -> str:
-    return now.astimezone(CENTRAL).strftime("%Y-%m")
+    return now.astimezone(zone()).strftime("%Y-%m")
 
 
 def record_claude(

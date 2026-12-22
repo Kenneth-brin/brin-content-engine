@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from ..knowledge import KnowledgeBase
+from ..config import zone
 from ..llm import OPUS, Claude
 from ..models import Idea
 from . import captions as cap
@@ -106,7 +107,7 @@ def write_prompt(kb: KnowledgeBase, idea: Idea, earlier: dict | None = None, pro
                  feedback: str | None = None, rejected: dict | None = None, today: date | None = None) -> str:
     today = today or date.today()
     parts = [
-        f"Today is {today:%A} {today.day} {today:%B %Y} (US Central). Any date you write is in the next "
+        f"Today is {today:%A} {today.day} {today:%B %Y} ({zone().key}). Any date you write is in the next "
         f"{DATE_WINDOW_DAYS} days.",
         f"Brand:\n{_section(kb, 'Brand')}",
         f"Do not say:\n{_section(kb, 'Do Not Say')}",

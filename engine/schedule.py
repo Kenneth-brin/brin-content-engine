@@ -1,7 +1,7 @@
 """The daily schedule.
 
 The worker ticks every few minutes and asks what is due. Each slot runs at
-most once per US Central day (job_runs has a unique (job, run_date)), so a
+most once per day in the schedule's zone (SCHEDULE_TIMEZONE) (job_runs has a unique (job, run_date)), so a
 restart or a double tick can never run a job twice. A slot whose window has
 passed (the worker was down or busy) is recorded as skipped instead of running
 late, so the 8 AM ideas email never goes out at 11 PM.
@@ -24,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import notices, state
-from .config import CENTRAL
+from .config import zone, zone_words
 from .models import DONE, FAILED, RUNNING, SKIPPED, JobRun, utcnow
 from .services import Services
 
@@ -38,7 +38,7 @@ STALE_AFTER = timedelta(hours=3)
 @dataclass(frozen=True)
 class Slot:
     job: str
-    at: time  # US Central
+    at: time  # in the schedule's zone
     until: time  # after this, a slot that has not run is skipped for the day
     weekdays: frozenset[int] | None = None  # only on these days (Monday 0); None: every run day
 
@@ -61,7 +61,7 @@ JobFunc = Callable[[Services, JobRun], str]
 def due_slots(now: datetime, run_days: frozenset[int], slots: tuple[Slot, ...], done: set[str]) -> list[tuple[Slot, bool]]:
     """Slots that need handling now: (slot, still_in_window). done holds the
     jobs that already have a run today."""
-    local = now.astimezone(CENTRAL)
+    local = now.astimezone(zone())
     if local.weekday() not in run_days:
         return []
     clock = local.time()
@@ -70,7 +70,7 @@ def due_slots(now: datetime, run_days: frozenset[int], slots: tuple[Slot, ...], 
 
 
 def today(now: datetime) -> date:
-    return now.astimezone(CENTRAL).date()
+    return now.astimezone(zone()).date()
 
 
 def run_due(services: Services, slots: tuple[Slot, ...], jobs: dict[str, JobFunc], now: datetime | None = None) -> list[RunResult]:
@@ -99,7 +99,7 @@ def run_due(services: Services, slots: tuple[Slot, ...], jobs: dict[str, JobFunc
                 continue
             if not in_window:
                 run.status, run.finished_at = SKIPPED, utcnow()
-                run.detail = (f"Missed: no tick ran it between {slot.at:%H:%M} and {slot.until:%H:%M} Central "
+                run.detail = (f"Missed: no tick ran it between {slot.at:%H:%M} and {slot.until:%H:%M} {zone_words()} "
                               "(jobs were off or the worker was busy or down).")
             else:
                 try:

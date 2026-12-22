@@ -2,9 +2,9 @@
 
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from engine import costs, notices
-from engine.config import CENTRAL
 from engine.jobs import JOBS, SLOTS
 from engine.models import (
     EVERGREEN, FAILED, FRESH, NO_TEMPLATE, NOT_POSTED, PICKED, POSTED, SENT, WAITING, WITH_MARKETING, WITH_POSTER,
@@ -14,6 +14,7 @@ from engine.schedule import due_slots, run_due
 from engine.summary import build, week_of
 
 MONDAY = date(2026, 12, 14)
+CENTRAL = ZoneInfo("America/Chicago")  # these tests run on the default clock
 FRIDAY = MONDAY + timedelta(days=4)
 FRIDAY_5PM = datetime.combine(FRIDAY, time(17, 0), tzinfo=CENTRAL).astimezone(timezone.utc)
 

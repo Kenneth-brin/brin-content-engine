@@ -8,7 +8,7 @@ import { when } from "@/lib/format";
 
 import { minutesToCutoff } from "./spend-figure";
 
-/** Today's idea: the pick, or how long until the engine picks at 3 PM Central. */
+/** Today's idea: the pick, or how long until the engine picks at 3 PM (engine's clock). */
 export function TodayTile({ ideas, serverNow }: { ideas: Overview["ideas"]; serverNow: string }) {
   const [left, setLeft] = useState<number | null>(() => minutesToCutoff(new Date(serverNow)));
   useEffect(() => {

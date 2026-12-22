@@ -16,10 +16,44 @@ import os
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-# Every schedule and every "today" or "this month" is US Central.
-CENTRAL = ZoneInfo("America/Chicago")
+# Every schedule and every "today" or "this month" is in one time zone: SCHEDULE_TIMEZONE, an IANA name.
+# Unset, it is US Central, as before; the team works Manila hours, so production sets Asia/Manila (22 Dec 2026).
+DEFAULT_TIMEZONE = "America/Chicago"
+# How each zone is named in emails and pages ("Pick by 3 PM Manila time"). Others: the city, then "time".
+_ZONE_WORDS = {"America/Chicago": "Central", "Asia/Manila": "Manila time"}
+
+
+def _zone_named(name: str | None) -> ZoneInfo:
+    try:
+        return ZoneInfo((name or DEFAULT_TIMEZONE).strip())
+    except (ZoneInfoNotFoundError, ValueError):
+        raise SettingsError(f"SCHEDULE_TIMEZONE must be a time zone name such as Asia/Manila (got {name!r})") from None
+
+
+def _zone_from_env() -> ZoneInfo:
+    try:
+        return _zone_named(os.environ.get("SCHEDULE_TIMEZONE"))
+    except SettingsError:  # Settings.from_env refuses to start with it; until then, the default
+        return ZoneInfo(DEFAULT_TIMEZONE)
+
+
+def zone() -> ZoneInfo:
+    """The engine's clock: the schedule, "today", the spend month, link expiry, week boundaries."""
+    return _zone
+
+
+def zone_words() -> str:
+    """The zone as people read it: "Central", "Manila time"."""
+    return _ZONE_WORDS.get(_zone.key) or _zone.key.rsplit("/", 1)[-1].replace("_", " ") + " time"
+
+
+def use_zone(name: str) -> None:
+    """Set the clock from the settings (build_services does this, so every process agrees with its settings)."""
+    global _zone
+    _zone = _zone_named(name)
+
 
 DAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
@@ -49,6 +83,9 @@ REQUIRED_FOR_JOBS = (
 
 class SettingsError(RuntimeError):
     pass
+
+
+_zone = _zone_from_env()  # after SettingsError, which its fallback catches
 
 
 def _split_addresses(value: str | None) -> list[str]:
@@ -157,6 +194,7 @@ class Settings:
     ops_emails: list[str]
     monthly_spend_cap_usd: Decimal | None
     run_days: frozenset[int] = field(default_factory=lambda: _run_days(None))
+    schedule_timezone: str = DEFAULT_TIMEZONE
     knowledge_base_path: Path = DEFAULT_KNOWLEDGE_BASE
     # Research. Empty options: research is off, no paid call is made.
     research_options: tuple[str, ...] = ()
@@ -233,6 +271,7 @@ class Settings:
             ops_emails=_split_addresses(env.get("OPS_EMAIL")),
             monthly_spend_cap_usd=_money(env, "MONTHLY_SPEND_CAP_USD"),
             run_days=_run_days(env.get("RUN_DAYS")),
+            schedule_timezone=_zone_named(env.get("SCHEDULE_TIMEZONE")).key,
             knowledge_base_path=Path(env.get("KNOWLEDGE_BASE_PATH") or DEFAULT_KNOWLEDGE_BASE),
             research_options=_research_options(env.get("RESEARCH_OPTIONS")),
             research_pain_points_per_day=_whole(env, "RESEARCH_PAIN_POINTS_PER_DAY", 2, 5),

@@ -67,6 +67,16 @@ class RealCallAttempted(BaseException):
 
 
 @pytest.fixture(autouse=True)
+def default_clock():
+    """Every test starts and ends on the default schedule zone (a test may set another with use_zone)."""
+    from engine.config import DEFAULT_TIMEZONE, use_zone
+
+    use_zone(DEFAULT_TIMEZONE)
+    yield
+    use_zone(DEFAULT_TIMEZONE)
+
+
+@pytest.fixture(autouse=True)
 def no_real_claude(monkeypatch):
     """A test never makes a paid call: building a real Anthropic client fails the test, loudly."""
     import anthropic
