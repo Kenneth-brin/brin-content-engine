@@ -93,9 +93,11 @@ HOOK, MIDDLE, END = fc.scene(0, 3, "hook"), fc.scene(3, 16), fc.scene(16, 20, "s
     ([HOOK, fc.scene(4, 16), END], "without a gap"),
     ([HOOK, fc.scene(3, 30), fc.scene(30, 40, "sign-off")], "lasts 40 s"),
     ([fc.scene(0, 3), MIDDLE, END], "first scene is the hook"),
-    ([HOOK, fc.scene(3, 16, words="word " * 25), END], "25 words"),
+    ([HOOK, fc.scene(3, 16, words="word " * 37), END], "37 words"),
     ([fc.scene(0, 3, "hook", "2:40 PM."), MIDDLE, END], "clock time"),
     ([HOOK, fc.scene(3, 16, words="Two at checkout."), END], "already a line"),
+    ([HOOK, fc.scene(3, 16, because="Then she sits."), END], "scene at 3 s does not follow"),
+    ([HOOK, fc.scene(3, 16, because="So she sits."), fc.scene(16, 20, "sign-off", because="So it ends.")], "nothing gets in the way"),
 ])
 def test_a_storyboard_is_checked_before_it_is_filmed(scenes, problem):
     assert any(problem in p for p in director.board_problems(_board(*scenes), [LIVE])), scenes

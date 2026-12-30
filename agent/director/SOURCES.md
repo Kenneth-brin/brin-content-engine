@@ -18,3 +18,6 @@ Written for Brin in our own words on 30 Dec 2026, after reading these skills. No
 
 Looked at and left out: styles that copy games, shows or named creators; anything needing Remotion's company licence,
 Higgsfield or another paid service; anything under AGPL.
+
+**The narrator's voices** are Kokoro-82M (https://huggingface.co/hexgrad/Kokoro-82M, Apache License 2.0), run on our own
+machine by kokoro-onnx (MIT). Its pronunciation step uses espeak-ng (GPL 3), as a separate program we do not distribute.

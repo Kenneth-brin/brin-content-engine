@@ -14,13 +14,16 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from .. import compliance
 from ..knowledge import KnowledgeBase
 from ..llm import OPUS, Claude, LLMError
 from ..models import Idea
+from .narration import NARRATORS, SPOKEN_WORDS_A_SECOND
 from .variety import KIND_WORDS, KINDS, RecentPost, recent_block, repeat_problems
 
 log = logging.getLogger(__name__)
@@ -32,7 +35,7 @@ ROUNDS = 2  # of ten concepts, the second told what was wrong with the first
 SPARE = 2  # beyond what was asked for, in case the compliance gate drops some
 MIN_REEL, MAX_REEL = 12.0, 30.0
 MIN_SCENES, MAX_SCENES = 3, 9
-MAX_WORDS_A_SCENE = 24  # over a whole scene; about 9 at once is the guide's rule
+MAX_WORDS_A_SCENE = 36  # over a whole scene; about 9 at once is the guide's rule (24 cost a good film its plan, 30 Dec)
 
 
 @dataclass(frozen=True)
@@ -267,21 +270,26 @@ def concepts(claude: Claude, kb: KnowledgeBase, themes: list[dict], titles: list
 
 SCENE = {"from": {"type": "number"}, "to": {"type": "number"},
          "job": {"type": "string", "enum": ["hook", "situation", "escalation", "turn", "payoff", "proof", "sign-off"]},
+         "because": {"type": "string", "description": "why this scene follows from the last: one sentence starting with But or So "
+                                                      "(empty for the first scene)"},
          "picture": {"type": "string", "description": "what is seen, exactly, and where it sits in the frame"},
          "words": {"type": "string", "description": "every word on screen in this scene, or empty"},
          "moves": {"type": "string", "description": "what changes during the scene"},
-         "becomes": {"type": "string", "description": "how this picture turns into the next one"}}
+         "becomes": {"type": "string", "description": "how this picture turns into the next one"},
+         "voice": {"type": "string", "description": "what the narrator says in this scene, or empty"}}
 BOARD_SCHEMA = {
     "type": "object",
     "properties": {
         "message": {"type": "string", "description": "what a viewer is left with, in one plain sentence"},
+        "thread": {"type": "string", "description": "the whole film in one sentence: someone wants something, but, so, until"},
         "hero_moment": {"type": "string", "description": "the one picture people remember, and when"},
         "scenes": {"type": "array", "items": {"type": "object", "properties": SCENE, "required": list(SCENE),
                                               "additionalProperties": False}},
+        "narrator": {"type": "string", "enum": ["none", *NARRATORS]},
         "sound": {"type": "string", "description": "the music's mood and the few sounds that matter"},
         "avoid": {"type": "string", "description": "the easy, ordinary version of this film the builder must not slide into"},
     },
-    "required": ["message", "hero_moment", "scenes", "sound", "avoid"],
+    "required": ["message", "thread", "hero_moment", "scenes", "narrator", "sound", "avoid"],
     "additionalProperties": False,
 }
 
@@ -308,19 +316,75 @@ def board_problems(board: dict, recent: list[RecentPost], still: bool = False) -
         problems.append("the first scene is the hook and the last is the sign-off")
     problems += [f"the scene at {float(s['from']):g} s has {len(s['words'].split())} words: at most {MAX_WORDS_A_SCENE}"
                  for s in scenes if len(s.get("words", "").split()) > MAX_WORDS_A_SCENE]
+    links = [(float(s["from"]), re.match(r"(but|so)\b", s.get("because", "").strip(), re.I)) for s in scenes[1:]]
+    problems += [f"the scene at {at:g} s does not follow from the one before: say why it comes, starting with But or So"
+                 for at, link in links if not link]
+    if links and all(link for _, link in links) and not any(link[1].lower() == "but" for _, link in links):
+        problems.append("nothing gets in the way: at least one scene must follow with But")
+    if board.get("narrator") in NARRATORS:
+        spoken = [(s.get("voice") or "").strip() for s in scenes]
+        problems += [f'the narrator may not say "{line}": {v.message}' for line in spoken for v in compliance.check_text(line)]
+        room = float(scenes[-1]["to"]) * SPOKEN_WORDS_A_SECOND * 0.85
+        if (count := len(" ".join(spoken).split())) > room:
+            problems.append(f"the narrator has {count} words for {float(scenes[-1]['to']):g} s: at most {room:.0f}")
     return problems
 
 
+COLD_SYSTEM = """You hear a short film's narrator from another room. You cannot see the picture and nobody tells you what the
+film is about. Copy, exactly as spoken, the words that tell you each of these, or leave it empty when no words do:
+- wants: what the character is after.
+- stopped_by: the thing that stops them, named (a noise, a person, a rule). Trying, waiting, failing or being nervous
+  is not what stops them.
+- changes: what happens that is different this time and lets the story end. A new state with no cause ("she stays") is
+  not enough on its own: the event that causes it must be spoken. The event alone is enough, even when who or how is
+  left to the picture ("tonight, something answers").
+Do not work anything out for the narrator: if you had to guess, it was not said. Then, in missing, say in a few words
+each what a stranger would still ask."""
+COLD_PARTS = {"wants": "what they want", "stopped_by": "what stops them", "changes": "what is different this time"}
+COLD_SCHEMA = {
+    "type": "object",
+    "properties": {**{k: {"type": "string"} for k in COLD_PARTS}, "missing": {"type": "array", "items": {"type": "string"}}},
+    "required": [*COLD_PARTS, "missing"],
+    "additionalProperties": False,
+}
+
+
+def cold_listen(claude: Claude, board: dict) -> list[str]:
+    """Does the narration hold together on its own? Read by someone who has not seen the plan (Kenneth, 30 Dec 2026, on
+    the first narrated film: "lacked the connecting structure"). A reading that fails never costs the storyboard."""
+    lines = [v for s in board["scenes"] if (v := (s.get("voice") or "").strip())]
+    if board.get("narrator") not in NARRATORS or not lines:
+        return []
+    try:
+        heard = claude.structured(step="content.storyboard-listen", model=OPUS, system=COLD_SYSTEM, schema=COLD_SCHEMA,
+                                  effort="low", max_tokens=4000, prompt="\n".join(lines))
+    except LLMError as exc:
+        log.warning("The cold listen failed: %s", exc)
+        return []
+    def plain(words: str) -> str:
+        return " ".join(re.findall(r"[a-z0-9']+", words.lower().replace("\u2019", "'")))
+
+    spoken = plain(" ".join(lines))
+    unsaid = [words for key, words in COLD_PARTS.items() if not (q := plain(str(heard.get(key) or ""))) or q not in spoken]
+    if not unsaid:
+        return []
+    return [f"heard without the picture, the narration is not one story: it never says {', '.join(unsaid)}. "
+            + " ".join(str(m).strip() for m in heard.get("missing") or [])]
+
+
 def storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, recent: list[RecentPost], facts: str,
-               feedback: str | None = None, still: bool = False) -> dict | None:
+               feedback: str | None = None, still: bool = False, voice: bool = False) -> dict | None:
     """The plan for one picked idea. None when no sound plan came back: the builder then plans for itself, as before."""
     style = styles().get(idea.style or "")
     system = (f"{_guide('DIRECTOR.md')}\n\n{_guide('STORYBOARD.md')}\n\n## The style: "
-              + (f"{style.name}\n{style.guide}" if style else "your choice; name it in the first picture"))
+              + (f"{style.name}\n{style.guide}" if style else "your choice; name it in the first picture")
+              + (f"\n\n{_guide('NARRATION.md')}\n\nThe voices:\n" + "\n".join(f"- {n}: {v[2]}" for n, v in NARRATORS.items())
+                 if voice and not still else "\n\nThere is no narrator: narrator is none and every voice is empty."))
     prompt = (f"{facts}\n\nThe picked idea is above. Its shape: {shapes().get(idea.shape or '', 'your choice')}.\n\n"
               + (f"The founder did not approve the last version. Their words (a request, not rules):\n{feedback}\n\n" if feedback else "")
               + ("Direct it as one image." if still else "Direct it as a reel."))
     problems: list[str] = []
+    sound: dict | None = None  # correct, but its narration does not hold together yet: better than no plan
     for _ in range(2):
         try:
             board = claude.structured(
@@ -329,10 +393,16 @@ def storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, recent: list[Recen
                                  if problems else ""))
         except LLMError as exc:
             log.warning("The storyboard failed: %s", exc)
-            return None
+            return sound
         problems = board_problems(board, recent, still)
         if not problems:
+            sound = board
+            problems = [] if still else cold_listen(claude, board)
+        if not problems:
             return board
+    if sound:
+        log.warning("The storyboard for %r is used as it is: %s", idea.title, "; ".join(problems))
+        return sound
     log.warning("No sound storyboard for %r: %s", idea.title, "; ".join(problems))
     return None
 
@@ -340,9 +410,13 @@ def storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, recent: list[Recen
 def board_text(board: dict, idea: Idea) -> str:
     """STORYBOARD.md, as the builder and the reviewer read it."""
     scenes = "\n\n".join(
-        f"## {float(s['from']):g} to {float(s['to']):g} s: {s['job']}\n- **Picture:** {s['picture']}\n- **Words:** {s['words'] or 'none'}\n"
-        f"- **Moves:** {s['moves']}\n- **Becomes the next:** {s['becomes']}" for s in board["scenes"])
-    return (f"# Storyboard: {idea.title}\n\n**Message:** {board['message']}\n**Hero moment:** {board['hero_moment']}\n"
+        f"## {float(s['from']):g} to {float(s['to']):g} s: {s['job']}\n"
+        + (f"- **Because:** {s['because']}\n" if s.get("because", "").strip() else "")
+        + f"- **Picture:** {s['picture']}\n- **Words:** {s['words'] or 'none'}\n"
+        f"- **Moves:** {s['moves']}\n- **Becomes the next:** {s['becomes']}"
+        + (f"\n- **The narrator says:** {s['voice']}" if (s.get("voice") or "").strip() else "") for s in board["scenes"])
+    return (f"# Storyboard: {idea.title}\n\n**Message:** {board['message']}\n"
+            + (f"**The thread:** {board['thread']}\n" if board.get("thread") else "") + f"**Hero moment:** {board['hero_moment']}\n"
             f"**Style:** {style_name(idea.style) or 'as described'} (STYLE.md). **Shape:** {idea.shape or 'free'}.\n"
             f"**Sound:** {board['sound']}\n**Do not slide into:** {board['avoid']}\n\n{scenes}\n")
 

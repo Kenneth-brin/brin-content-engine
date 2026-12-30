@@ -77,6 +77,10 @@ Motion that does not help one of the first three is cut. His films feel clear be
 
 1. **One thing at a time.** One headline and one subject. The headline settles before its subject moves; what was there
    leaves before what is next arrives.
+   **Nothing bumps into anything.** Words have their own zone and no object crosses it. In one place, the old thing has
+   left completely before the next arrives. Cards, figures and buttons keep 40 px between them, during the movement too:
+   check the frames in the middle of each move, not only where it lands. `data-layout-allow-overlap` is no excuse; code
+   looks without it.
 2. **Words rise, they do not fade.** `words(line, at)`: each word slides up from behind its own line. `wordsOut` to
    leave. Give each line its own block. The hook at frame 0 is already there: no entrance.
 3. **Things become the next thing.** `openInto`: the Brin square draws itself and opens into a card. A card shrinks into
@@ -121,6 +125,9 @@ frame light and dark more than twice in a second.
 **Never filler:** no skeleton cards, no decorative icons or rings, no faded copies of a card, no empty lower half. Every
 element says something, is the product, or is part of the scene. Use the height: the subject sits around the middle of
 the safe box, not in its top third.
+
+**With a narrator** (only when VOICE.md is there): the voice leads. Follow VOICE.md's times and levels exactly; the captions are its
+words, the picture lands on them, and the silences between lines are for the picture and the joke.
 
 **Sound:** one track from `assets/music/` that fits the mood (not the one in recent NOTES when you can tell), at about
 0.45 with a 2 s fade out, cut on its beats when it helps; soft accents on what moves. Delete nothing: unused tracks are

@@ -78,13 +78,14 @@ class FakeClient:
 
     def __init__(self, plan=None, judge=None, gather=None, generate=None, review=None, rewrite=None,
                  script=None, script_review=None, feedback=None, storyboard=None, fix=None, glance=None, stop=None, watch=None,
-                 concepts=None, marks=None, board=None):
+                 concepts=None, marks=None, board=None, listen=None):
         self.plan, self.judge, self.gather = plan, judge, gather
         self.generate, self.review, self.rewrite = generate, review, rewrite
         self.script, self.script_review, self.feedback = script, script_review, feedback
         self.storyboard, self.fix, self.glance = storyboard, fix, glance
         self.stop, self.watch = stop or stop_pass, watch or watch_pass
         self.concepts, self.marks, self.board = concepts, marks or marks_fair, board or board_sound
+        self.listen = listen or listen_follows
         self.calls: list[dict] = []
         self.messages = self
 
@@ -101,7 +102,7 @@ class FakeClient:
         props = kwargs["output_config"]["format"]["schema"]["properties"]
         if "component" in props.get("scenes", {}).get("items", {}).get("properties", {}):  # the storyboard writer
             return self._next(self.storyboard, kwargs)
-        for key, source in (("concepts", self.concepts), ("marks", self.marks), ("hero_moment", self.board),
+        for key, source in (("concepts", self.concepts), ("marks", self.marks), ("hero_moment", self.board), ("stopped_by", self.listen),
                             ("queries", self.plan), ("themes", self.judge), ("verdicts", self.review),
                             ("rewrites", self.rewrite), ("ideas", self.generate), ("scenes", self.script),
                             ("takeaway", self.glance), ("first_thought", self.stop), ("stays", self.watch),
@@ -133,7 +134,7 @@ def marks_fair(kwargs):
 
 def scene(start, end, job="escalation", words="Ring.", **extra):
     return {"from": start, "to": end, "job": job, "picture": "A phone.", "words": words, "moves": "It rings.",
-            "becomes": "The bell.", **extra}
+            "becomes": "The bell.", "because": "" if start == 0 else "But it rings.", **extra}
 
 
 def board_sound(kwargs):
@@ -143,9 +144,15 @@ def board_sound(kwargs):
     return answer({"message": "It answers.", "hero_moment": "The bell stops.", "scenes": scenes, "sound": "Dry.", "avoid": "A list."})
 
 
+def listen_follows(kwargs, missing=(), **said):
+    """The narration heard without the picture: one story, each part quoted from the lines."""
+    heard = kwargs["messages"][0]["content"]
+    return answer({"wants": heard, "stopped_by": heard, "changes": heard, "missing": list(missing), **said})
+
+
 def watch_pass(kwargs):
     """The watch test on a whole reel: they stay, and nothing misleads."""
-    return answer({"stays": True, "hero_lands": True, "leaves_at": None, "why": [], "misleads": []})
+    return answer({"stays": True, "hero_lands": True, "leaves_at": None, "why": [], "bumps": [], "misleads": []})
 
 
 def stop_pass(kwargs):

@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from engine.config import DEFAULT_KNOWLEDGE_BASE
+from engine.content import brag_agent
 from engine.content.brag_agent import (STYLE_SKILL, caption_texts, check_page, glance_prompt, make_gate,
                                       written_message)
 from engine.content.storyboard_writer import links_for
@@ -99,9 +100,13 @@ class FakeStudio:
         self.checked += 1
         return self.problems, []
 
+    def clashes(self, template, out):
+        Path(out).mkdir(parents=True)  # the real one leaves a folder Chrome may still hold: the film needs its own
+        return getattr(self, "bumping", [])
+
     def film(self, template, out):
         self.filmed = (template.format, Path(out))
-        Path(out).mkdir(parents=True)
+        Path(out).mkdir(parents=True)  # raises if the folder is shared with the collision check
         return self.made
 
     def frames(self, template, at, out):
@@ -246,6 +251,27 @@ def test_the_fix_call_applies_exact_edits_and_reports_the_rest(services, tmp_pat
     unapplied = fix_page(Claude(services, client=fake), reel, ["data-detail too long"])
     assert (reel / "index.html").read_text(encoding="utf-8").startswith("<p data-detail>11:30 AM</p>")
     assert unapplied == ["<p>x</p>"]
+
+
+def test_a_fix_answer_that_is_cut_off_asks_for_less_and_never_loses_the_reel(services, tmp_path):
+    """30 Dec 2026: the tiny town's page was so long that the fixer's answer was cut off, and the error lost the reel."""
+    from engine.content.brag_agent import fix_page
+    (tmp_path / "index.html").write_text("<p>old</p>", encoding="utf-8")
+    cut = fc.answer({"edits": []})
+    cut.stop_reason = "max_tokens"
+    good = fc.answer({"edits": [{"file": "index.html", "old": "<p>old</p>", "new": "<p>new</p>"}]})
+    found = ["clash: a", "watch: b", "clash: c", "stop: d", "misleads: e"]
+    fake = fc.FakeClient(fix=[cut, good])
+    assert fix_page(Claude(services, client=fake), tmp_path, found) == []
+    assert "<p>new</p>" in (tmp_path / "index.html").read_text(encoding="utf-8")
+    second = str(fake.calls[1]["messages"])
+    assert "misleads: e" in second and "clash: a" in second and "stop: d" not in second  # what would lose the reel comes first
+    declined = fc.answer({"edits": []})
+    declined.stop_reason = "refusal"
+    for answers in ([cut, cut], [declined]):
+        left = fix_page(Claude(services, client=fc.FakeClient(fix=answers)), tmp_path, found)
+        assert len(left) == 1 and left[0].startswith("nothing (no answer")
+    assert (tmp_path / "index.html").read_text(encoding="utf-8") == "<p>new</p>"
 
 
 def test_the_agent_sees_no_secret_from_the_server(tmp_path):
@@ -413,6 +439,7 @@ def test_a_whole_reel_is_watched_and_the_owner_must_stay(services, tmp_path):
     for n, (verdict, expected) in enumerate((
         (watched(stays=False, leaves_at=7.5, why=["Same screen again."]), "watch: an owner leaves at about 7.5 s; Same screen again."),
         (watched(stays=False), "watch: an owner leaves before the end; nothing new is coming"),
+        (watched(bumps=["At 14 s the phone crosses the words."]), "clash: At 14 s the phone crosses the words."),
         (watched(misleads=[texting]), "misleads: a viewer may believe: It texts callers. Fix: Show a call bar."),
         (watched(misleads=[{**texting, "certain": False}]), "watch: a viewer may believe: It texts callers. Fix: Show a call bar."),
     )):
@@ -423,6 +450,10 @@ def test_a_whole_reel_is_watched_and_the_owner_must_stay(services, tmp_path):
     studio.made = Film(20.0, [(5.0, 4.0)], [(0.0, b"one")])
     gate, _ = _gate(services, studio)
     assert [p[:36] for p in gate(_reel(tmp_path / "frozen", _captions()))] == ["still: nothing moves from 5.0 to 9.0"]
+    studio = FakeStudio()
+    studio.bumping = ["at 21.6 s a text is covered by something: #note and #call"]
+    gate, _ = _gate(services, studio)
+    assert gate(_reel(tmp_path / "bumping", _captions())) == ["clash: at 21.6 s a text is covered by something: #note and #call"]
     studio = FakeStudio()
     studio.made = None
     gate, _ = _gate(services, studio)
@@ -467,6 +498,43 @@ def test_a_reel_that_freezes_is_named_with_its_seconds():
     selling = still_problems(Film(29.2, [(8.8, 4.1), (15.0, 2.0), (21.2, 4.7)], []))
     assert "from 8.8 to 12.9 s, 21.2 to 25.9 s" in selling[0] and "37% of the reel" in selling[1]
     assert only_soft(selling) and not only_soft([]) and not only_soft([*selling, "misleads: x"])
+
+
+def test_collisions_are_named_once_and_small_overlaps_of_a_word_are_not(tmp_path, monkeypatch):
+    # Kenneth, 30 Dec 2026: "some components hit each other". The page had excused its own overlaps.
+    from engine.content import editor
+
+    def finding(code, one, other, at, severity="error"):
+        return {"code": code, "selector": one, "containerSelector": other, "time": at, "severity": severity}
+
+    report = {"layout": {"findings": [
+        finding("text_occluded", "#c6 > span:nth-of-type(2)", "#s5", 14.35),
+        finding("text_occluded", "#c6 > span:nth-of-type(1)", "#s5", 14.4),
+        finding("content_overlap", "#c4 > span", "#c5 > span", 12.05, "warning"), finding("content_overlap", "#a", "#b", 3.0, "info"),
+        finding("text_box_overflow", "#c2 > span", "#c2", 3.15)]}}
+    assert editor.clashes_in(report) == ["at 14.3 s a text is covered by something: #c6 and #s5",
+                                         "at 12.1 s two texts run into each other: #c4 and #c5"]
+    page = tmp_path / "reel"
+    page.mkdir()
+    (page / "index.html").write_text('<p data-layout-allow-overlap data-layout-ignore>a</p>'
+                                     '<p data-layout-allow-occlusion="1">b</p>', encoding="utf-8")
+    seen = {}
+
+    def run(command, cwd, timeout, extra_env=None):
+        seen.update(command=command, page=(Path(cwd) / "index.html").read_text(encoding="utf-8"))
+        return editor.subprocess.CompletedProcess(command, 1, json.dumps(report), "")
+
+    monkeypatch.setattr(editor, "_run", run)
+    template = brag_agent.template_for(page, "t")
+    assert len(editor.Studio().clashes(template, tmp_path / "copy")) == 2
+    assert "--at-transitions" in seen["command"] and "allow-" not in seen["page"] and "data-layout-ignore" in seen["page"]
+    assert "allow-overlap" in (page / "index.html").read_text(encoding="utf-8")  # the reel itself is untouched
+
+    def broken(*args, **kwargs):
+        raise editor.RenderError("Chrome did not start")
+
+    monkeypatch.setattr(editor, "_run", broken)
+    assert editor.Studio().clashes(template, tmp_path / "copy") == []
 
 
 def test_freezes_are_read_from_ffmpeg_even_when_one_runs_to_the_end():

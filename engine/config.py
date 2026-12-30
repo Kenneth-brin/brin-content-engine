@@ -218,6 +218,7 @@ class Settings:
     storyboards_enabled: bool = False
     # Every reel made by the brag agent (an Agent SDK session in the Brin reel style, then the same gate), instead of a
     # template (Kenneth, 17 Dec 2026). Off unless BRAG_ENABLED=1 (needs CONTENT_ENABLED=1). Images keep their templates.
+    brag_voice: bool = False  # a narrator when the director wants one (BRAG_VOICE_ENABLED); needs Kokoro on the machine
     brag_enabled: bool = False
     brag_reel_max_usd: Decimal = Decimal("3")  # one reel's ceiling, build and fix rounds together (BRAG_REEL_MAX_USD)
     brag_image_max_usd: Decimal = Decimal("2")  # one image's ceiling (BRAG_IMAGE_MAX_USD): a still is one frame
@@ -285,6 +286,7 @@ class Settings:
             content_enabled=env.get("CONTENT_ENABLED", "") == "1",
             storyboards_enabled=env.get("STORYBOARDS_ENABLED", "") == "1",
             brag_enabled=env.get("BRAG_ENABLED", "") == "1",
+            brag_voice=env.get("BRAG_VOICE_ENABLED", "") == "1",
             brag_reel_max_usd=_money(env, "BRAG_REEL_MAX_USD") or Decimal("3"),
             brag_image_max_usd=_money(env, "BRAG_IMAGE_MAX_USD") or Decimal("2"),
             hyperframes_cmd=(env.get("HYPERFRAMES_CMD") or "hyperframes").strip(),
