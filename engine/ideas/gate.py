@@ -36,12 +36,16 @@ class Draft:
     evidence_ids: list[int] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # what the gate said, round by round
     banked_from_id: int | None = None  # offered again from the bank: kept on the saved row, passed or dropped
+    kind: str | None = None  # creative, educational or selling
+    style: str | None = None  # the director's video style
+    shape: str | None = None  # and story shape
 
     def text(self) -> str:
         return "\n".join((self.title, self.hook, self.angle, self.cta))
 
     def shown(self, n: int) -> dict:
-        return {"id": n, "format": self.format, "title": self.title, "hook": self.hook, "angle": self.angle, "cta": self.cta}
+        return {"id": n, "format": self.format, "kind": self.kind, "title": self.title,
+                "hook": self.hook, "angle": self.angle, "cta": self.cta}
 
 
 def automatic_problems(draft: Draft) -> list[str]:

@@ -34,6 +34,32 @@ Sibling repos in C:\Users\Kenneth\Documents\brin:
   Opus as an owner's two-second look; unclear or off-message fails into the cheap fix rounds. GitHub skills checked
   and why none was imported: agent/skills/brin-reel-style/SOURCE.md (the caption tells list is adapted from Corey
   Haines' MIT marketing skills).
+- Variety (29 Dec, marketing's feedback: the brand is fine, but people may not watch or may leave; more kinds of post,
+  half of them super creative, with viral hooks, stories, transitions, trends, narration, carousels). Two live reels
+  four days apart were nearly the same film. Step 1, branch content-variety (engine/content/variety.py): each idea has a
+  kind (creative, educational, selling; ideas.kind, migration 0009) and the ideas step is told which kinds are due so
+  four weeks move to 50/25/25; with BRAG_ENABLED ideas are no longer cut to the old templates; the ideas step and the
+  agent are shown the last 6 posts (what each showed is kept in Piece.script "shown"); code refuses a repeated line, a
+  second clock-time opening, and a product sentence used in the last 3 posts (also in the agent's own lock check,
+  recent.json); reels start from an empty page (blank.html), not the kit; the style skill fixes only the brand; a stop
+  test (step content.brag-stop) judges the frames at 0, 1 and 2 s. Motion (Kenneth: "remotion clear anims", with marketing
+  first): his four Remotion films (brinfd/Videos) are still for 15 to 22% of their length, never over 2.5 s; ours were
+  34 to 72%. The same moves are in blank.html (words, wordsOut, alive, camera, openInto, pulse), reels run at 60 fps, and
+  the gate drafts the film, measures stillness (still_problems) and has it watched whole (step content.brag-watch, about
+  5 cents: where an owner leaves; does it mislead, for example a call drawn as texting). stop, still and watch are matters
+  of judgement: they drive the cheap fixes but never fail a reel alone ([kept] in gate_notes); misleads does. Remotion
+  itself was not adopted: a company licence over 3 people, $100 a month minimum for automated rendering. Next: step 2 stock footage and narration (Kokoro,
+  local), step 3 carousels (the engine and the poster, which takes one file a post). Higgsfield: only if marketing still
+  wants filmed people after this; not priced yet.
+- The director (30 Dec, engine/content/director.py, library in agent/director/, credits in its SOURCES.md): the agent was a
+  builder with no director. With BRAG_ENABLED the ideas step is now director.concepts: ten concepts from a truth, each with
+  a kind, one of ten video styles and one of ten story shapes; a second call that never sees the writer's reasons marks
+  them; under 18 of 30 or a failed must (clear, ours, doable, honest) sends the writer back once; code picks a varied
+  set. After the pick, director.storyboard plans the film (checked by board_problems, one retry, None falls back to the
+  builder planning for itself); the builder gets STORYBOARD.md and STYLE.md; the watch test holds the film to its hero
+  moment. ideas.style and ideas.shape are in migration 0009. Measured: concepts $0.30 to $0.45 a set, a storyboard about $0.28.
+  First directed reel, "Okay, Hypothetically" (big words): $2.12, passed every check on the first try. A 60 fps render that
+  is too slow for the server falls back to 30 (render.py). Next: narration (Kokoro), then carousels.
 - Trials 17 Dec: rounds 1 to 4 cost $4.40, $3.42, $3.72, $2.33 (the last with the meter). Style changes from
   Kenneth: five looks (not only navy to cream), centred on x 540 (checks use the Reels safe zone, not TikTok's),
   big subject and no filler, no names for callers or clients, captions "this is us, how it helps you", no black

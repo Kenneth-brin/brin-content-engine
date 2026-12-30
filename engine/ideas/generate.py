@@ -17,6 +17,8 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..content import director
+from ..content.variety import KINDS, kinds_due, recent_posts
 from ..knowledge import KnowledgeBase
 from ..llm import OPUS, Claude
 from ..research.stock import unused_themes
@@ -110,14 +112,25 @@ def draft_ideas(
     streams = sorted({t["stream"] for t in themes})
     drafts: list[Draft] = []
     to_write = want - len(banked)
+    designed = claude.services.settings.brag_enabled  # the video agent designs each post: no template limits the ideas
+    due = kinds_due(session, today, want) if designed and not suggestion else []  # a suggestion sets its own kind
     if to_write > 0:
-        answer = claude.structured(
-            step="ideas.suggest" if suggestion else "ideas.generate", model=OPUS, system=prompts.GENERATE_SYSTEM,
-            prompt=prompts.generate_prompt(kb, themes, recent_titles(session, today), to_write, suggestion, refused),
-            schema=prompts.generate_schema(streams), effort=GENERATE_EFFORT,
-        )
+        missing = list(due)
+        for b in banked:  # what the bank already brings is not asked for again
+            if b.draft.kind in missing:
+                missing.remove(b.draft.kind)
+        if designed:
+            raws = director.concepts(claude, kb, themes, recent_titles(session, today), recent_posts(session), missing,
+                                     to_write, refused, suggestion)
+        else:
+            answer = claude.structured(
+                step="ideas.suggest" if suggestion else "ideas.generate", model=OPUS, system=prompts.GENERATE_SYSTEM,
+                prompt=prompts.generate_prompt(kb, themes, recent_titles(session, today), to_write, suggestion, refused),
+                schema=prompts.generate_schema(streams), effort=GENERATE_EFFORT,
+            )
+            raws = answer.get("ideas", [])
         theme_ids = {t["theme_id"] for t in themes}
-        for raw in answer.get("ideas", [])[: to_write + 2]:
+        for raw in raws[: to_write + 2]:
             ids = [i for i in dict.fromkeys(raw.get("evidence_ids") or []) if isinstance(i, int) and i in shown]
             stream = raw.get("stream") if raw.get("stream") in streams else prompts.EVERGREEN_STREAM
             if not ids:  # nothing real behind it: it is an evergreen idea, whatever the model called it
@@ -128,6 +141,10 @@ def draft_ideas(
                 stream=stream, hook=str(raw.get("hook", "")).strip()[:600], angle=str(raw.get("angle", "")).strip()[:1500],
                 cta=str(raw.get("cta", "")).strip()[:300],
                 theme_id=raw.get("theme_id") if raw.get("theme_id") in theme_ids and ids else None, evidence_ids=ids,
+                kind=raw.get("kind") if raw.get("kind") in KINDS else None,
+                style=raw.get("style") if raw.get("style") in director.styles() else None,
+                shape=raw.get("shape") if raw.get("shape") in director.shapes() else None,
+                notes=[raw["note"]] if raw.get("note") else [],
             ))
         drafts = [d for d in drafts if d.title and d.hook and d.angle]
     banked_by_draft = {id(b.draft): b for b in banked}
@@ -141,7 +158,10 @@ def draft_ideas(
         summary, sources, newest = build_trail(evidence, today)
         fresh = bool(evidence) and newest is not None and (today - newest).days <= FRESH_DAYS
         (researched if fresh else evergreen).append(Prepared(d, FRESH if fresh else EVERGREEN, summary, sources, newest))
-    return (researched + reused + evergreen)[:want], dropped
+    ideas = (researched + reused + evergreen)[:want]
+    if due:  # the first idea is the one made if nobody picks: the kind most overdue goes there
+        ideas.sort(key=lambda p: p.draft.kind != due[0])  # stable: the rest keep their order
+    return ideas, dropped
 
 
 def banked_ideas(session: Session, today: date, limit: int) -> list[Prepared]:
@@ -163,6 +183,6 @@ def banked_ideas(session: Session, today: date, limit: int) -> list[Prepared]:
     out = []
     for idea in rows:
         draft = Draft(idea.title, idea.format, idea.stream, idea.hook, idea.angle, idea.cta, idea.cluster_id,
-                      banked_from_id=idea.id)
+                      banked_from_id=idea.id, kind=idea.kind, style=idea.style, shape=idea.shape)
         out.append(Prepared(draft, FRESH, idea.evidence_summary, idea.sources, idea.newest_evidence_on, banked_from_id=idea.id))
     return out

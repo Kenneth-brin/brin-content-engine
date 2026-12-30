@@ -241,6 +241,9 @@ class Idea(Base):
     rank: Mapped[int] = mapped_column(Integer)  # 1 is the engine's top choice (used at the cutoff)
     title: Mapped[str] = mapped_column(Text)
     format: Mapped[str] = mapped_column(String(16))  # reel or image
+    kind: Mapped[str | None] = mapped_column(String(16))  # creative, educational or selling (content/variety.py)
+    style: Mapped[str | None] = mapped_column(String(32))  # how it looks: agent/director/styles
+    shape: Mapped[str | None] = mapped_column(String(32))  # how the story runs: agent/director/shapes.md
     stream: Mapped[str] = mapped_column(String(32))  # PP-01 ... industry-news, competitor, evergreen
     hook: Mapped[str] = mapped_column(Text)
     angle: Mapped[str] = mapped_column(Text)

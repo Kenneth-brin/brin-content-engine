@@ -34,6 +34,9 @@ from .templates import Template
 
 HYPERFRAMES_VERSION = "0.10.22"  # the same pin as reels/*/package.json
 RENDER_TIMEOUT_S = 25 * 60
+# A 60 fps film is twice the work: on a small server it gets this long, then is rendered at 30 fps instead of failing.
+SMOOTH_TIMEOUT_S = 15 * 60
+PLAIN_TIMEOUT_S = 20 * 60
 CHECK_TIMEOUT_S = 10 * 60
 # The platforms we post to: Instagram and Facebook reels (LinkedIn draws nothing over the video). TikTok's wider
 # right rail is not ours, so its zone (which pushed every reel 60 px left of centre) is not checked.
@@ -58,6 +61,10 @@ MIN_SECONDS, MAX_SECONDS = 3, 15 * 60  # the poster's video limits
 
 class RenderError(RuntimeError):
     """The renderer crashed or timed out: worth one more try."""
+
+
+class RenderTimeout(RenderError):
+    """It ran out of time."""
 
 
 @dataclass
@@ -153,7 +160,7 @@ def _run(command: list[str], cwd: Path, timeout: int, extra_env: dict[str, str] 
         except subprocess.TimeoutExpired:
             pass
         limit = f"{timeout // 60} minutes" if timeout >= 120 else f"{timeout} seconds"
-        raise RenderError(f"{' '.join(command[-3:])} took longer than {limit}; it and everything it started were stopped.") from None
+        raise RenderTimeout(f"{' '.join(command[-3:])} took longer than {limit}; it and everything it started were stopped.") from None
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
@@ -256,9 +263,16 @@ class HyperframesRenderer:
         if template.format == "image":
             self._still(cli, template, project, work, out)
         else:
-            rendered = _run([*cli, "render", ".", "--output", str(out), "--variables-file", str(work / "variables.json"),
-                             "--strict-variables", "--strict", "--quality", "looks", "--workers", str(self.workers)],
-                            project, RENDER_TIMEOUT_S, self.extra_env)
+            command = [*cli, "render", ".", "--output", str(out), "--variables-file", str(work / "variables.json"),
+                       "--strict-variables", "--strict", "--quality", "looks", "--workers", str(self.workers)]
+            smooth = 'data-fps="60"' in (project / "index.html").read_text(encoding="utf-8")
+            try:
+                rendered = _run(command, project, SMOOTH_TIMEOUT_S if smooth else RENDER_TIMEOUT_S, self.extra_env)
+            except RenderTimeout:
+                if not smooth:
+                    raise
+                notes.append(f"Rendered at 30 frames a second: 60 took longer than {SMOOTH_TIMEOUT_S // 60} minutes here.")
+                rendered = _run([*command, "--fps", "30"], project, PLAIN_TIMEOUT_S, self.extra_env)
             if rendered.returncode != 0 or not out.is_file():
                 raise RenderError(f"The render failed (exit {rendered.returncode}):\n"
                                   f"{_tail(rendered.stderr or rendered.stdout)}")

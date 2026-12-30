@@ -2,7 +2,7 @@
 checks the page, the captions (and the Opus review), and renders. Throwaway SQLite, nothing sent.
 
 Usage (from the repo root, PYTHONPATH=.):
-    python agent/trial.py <repo with .env> <out-dir> <idea: holidays|clinical|callbacks> [ceiling-usd] [--still]
+    python agent/trial.py <repo with .env> <out-dir> <idea: holidays|clinical|callbacks, or ideas.json:N> [ceiling-usd] [--still]
 --still makes a 4:5 feed image instead of a reel. It runs make_reel, exactly what the daily flow runs: the build,
 then the gate and the cheap fix rounds. Reads ANTHROPIC_API_KEY from <repo>/.env into this process only; never prints it.
 """
@@ -35,6 +35,8 @@ from engine.content.brag_agent import (  # noqa: E402
 )
 from engine.content.render import HyperframesRenderer  # noqa: E402
 from engine.content.storyboard_writer import links_for  # noqa: E402
+from engine.content import director  # noqa: E402
+from engine.content.variety import load  # noqa: E402
 from engine.db import Base  # noqa: E402
 from engine.knowledge import load_knowledge_base  # noqa: E402
 from engine.llm import Claude  # noqa: E402
@@ -66,7 +68,14 @@ IDEAS = {
                             "exactly who to call back first.",
                       cta="Try the live demo."),
 }
-idea = IDEAS.get(which) or Idea(title="Closed for the holidays, the phone still rings", format="reel", stream="PP-04",
+idea, recent = IDEAS.get(which), []
+if ".json:" in which:  # an idea the ideas step wrote: {"ideas": [...], "recent": [...]}, N counts from 0
+    source, n = which.rsplit(":", 1)
+    given = json.loads(Path(source).read_text(encoding="utf-8"))
+    idea, recent = Idea(**given["ideas"][int(n)]), load(json.dumps(given["recent"]))
+    if board := (given.get("boards") or {}).get(n):  # a storyboard already written and read: film that one
+        director.storyboard = lambda *args, **kwargs: board
+idea = idea or Idea(title="Closed for the holidays, the phone still rings", format="reel", stream="PP-04",
             hook="You close for the holidays. Your callers don't.",
             angle="Practices close over the holidays, but people still call to ask about prices and January "
                   "appointments. Show calls coming in while the practice is closed, the line answering from the "
@@ -75,7 +84,7 @@ idea = IDEAS.get(which) or Idea(title="Closed for the holidays, the phone still 
             cta="Try the live demo.")
 
 workspace = out / "ws"
-today = date(2026, 12, 15)
+today = date.today()
 log_file = (out / "log.txt").open("w", encoding="utf-8")
 started = time.time()
 
@@ -88,7 +97,7 @@ def on_log(line: str) -> None:
 claude = Claude(services)
 links = links_for(today, idea.stream, 0)
 made = make_reel(claude, kb, idea, workspace, today, links, budget, agent_env(os.environ["ANTHROPIC_API_KEY"]),
-                 on_log=on_log, cli=CLI, still=still)
+                 on_log=on_log, cli=CLI, still=still, recent=recent)
 log_file.close()
 review = float(sum(u.cost_usd for u in services.sessions().scalars(select(UsageEntry))))  # the review and fixes
 print(f"{'IMAGE' if still else 'REEL'}: {made.status} | agent ${made.cost_usd:.2f} + review/fixes ${review:.2f} = "

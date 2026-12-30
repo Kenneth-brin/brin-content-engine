@@ -41,7 +41,7 @@ from ..models import Idea
 from . import captions as cap
 from .components import COMPONENTS_DIR, FPS, MAX_SECONDS, MIN_SECONDS, read_frames
 from .lines import ACCEPTED_SHAPE, LINES, OFFER_SHAPE, SAID
-from .render import CHECK_TIMEOUT_S, SAFE_ZONE, _run, check_could_not_run, check_problems, command_line
+from .render import CHECK_TIMEOUT_S, SAFE_ZONE, RenderError, _run, check_could_not_run, check_problems, command_line
 from .script import (
     REVIEW_EFFORT, REVIEW_SCHEMA, REVIEW_SYSTEM, _idea_block, _lines_block, _pain_point_block, _product_facts, _section,
     _tidy, review_prompt,
@@ -331,6 +331,28 @@ def write_project(draft: Draft, seconds: float, folder: Path, piece_id: str) -> 
 
 
 @dataclass
+class Film:
+    """A quick draft of a whole reel: how long it is, when nothing moves, and a frame every few seconds."""
+
+    seconds: float
+    stills: list[tuple[float, float]]  # (from, for how long), each at least STILL_FROM
+    frames: list[tuple[float, bytes]]
+
+
+DRAFT_FPS = 10
+FRAME_EVERY = 2.5
+STILL_FROM = 0.7
+
+
+def still_stretches(report: str, seconds: float) -> list[tuple[float, float]]:
+    """FFmpeg's freezedetect output as (start, length). A stretch still running at the end has a start only."""
+    starts = [float(x) for x in re.findall(r"freeze_start: ([0-9.]+)", report)]
+    lengths = [float(x) for x in re.findall(r"freeze_duration: ([0-9.]+)", report)]
+    lengths += [round(seconds - s, 2) for s in starts[len(lengths):]]
+    return list(zip(starts, lengths, strict=False))
+
+
+@dataclass
 class Studio:
     """Runs the HyperFrames check on a built project, and takes frames of it."""
 
@@ -361,6 +383,35 @@ class Studio:
             if jpg.is_file():
                 pictures.append((t, jpg.read_bytes()))
         return pictures
+
+
+    def film(self, template: Template, out: Path) -> Film | None:
+        """The whole reel, drafted small and fast. None when it could not be made."""
+        out = Path(out).resolve()
+        shutil.rmtree(out, ignore_errors=True)
+        out.mkdir(parents=True)
+        video = out / "draft.mp4"
+        try:
+            _run([*command_line(self.command), "render", ".", "--output", str(video), "--quality", "draft", "--fps", str(DRAFT_FPS),
+                  "--workers", "2"], template.folder, CHECK_TIMEOUT_S)
+        except RenderError:  # a slow or crashed draft is no reason to lose a finished reel
+            return None
+        if not video.is_file():
+            return None
+        try:
+            watched = subprocess.run(
+                ["ffmpeg", "-hide_banner", "-i", str(video), "-an", "-vf", f"scale=270:-2,freezedetect=n=-55dB:d={STILL_FROM}",
+                 "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-vf", f"fps=1/{FRAME_EVERY}:round=up,scale=360:-2",
+                            "-q:v", "4", str(out / "at-%03d.jpg")], check=False, timeout=120)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        found = re.search(r"Duration: (\d+):(\d+):([0-9.]+)", watched.stderr)
+        if watched.returncode or not found:
+            return None
+        seconds = int(found[1]) * 3600 + int(found[2]) * 60 + float(found[3])
+        frames = [(round(n * FRAME_EVERY, 1), jpg.read_bytes()) for n, jpg in enumerate(sorted(out.glob("at-*.jpg")))]
+        return Film(seconds, still_stretches(watched.stderr, seconds), frames)
 
 
 # ---------------------------------------------------------------- the agent

@@ -15,6 +15,7 @@ from engine.config import DEFAULT_KNOWLEDGE_BASE
 from engine.content.brag_agent import (STYLE_SKILL, caption_texts, check_page, glance_prompt, make_gate,
                                       written_message)
 from engine.content.storyboard_writer import links_for
+from engine.content.editor import Film, still_stretches
 from engine.knowledge import load_knowledge_base
 from engine.llm import Claude
 from engine.models import Idea
@@ -92,15 +93,21 @@ def test_posix_paths_in_commands_are_found_but_not_urls():
 class FakeStudio:
     def __init__(self, problems=(), pictures=((0.5, b"a jpeg"),)):
         self.problems, self.checked, self.pictures, self.shot = list(problems), 0, list(pictures), []
+        self.made: Film | None = Film(20.0, [(3.0, 1.5)], [(0.0, b"one"), (2.5, b"two")])
 
     def check(self, template):
         self.checked += 1
         return self.problems, []
 
+    def film(self, template, out):
+        self.filmed = (template.format, Path(out))
+        Path(out).mkdir(parents=True)
+        return self.made
+
     def frames(self, template, at, out):
         self.shot.append((template.format, template.height, list(at), Path(out)))
         Path(out).mkdir(parents=True)
-        return self.pictures
+        return self.pictures if len(at) == 1 else [(t, b"a jpeg") for t in at[: len(self.pictures) * len(at)]]
 
 
 def _reel(tmp_path, captions):
@@ -130,7 +137,7 @@ def test_the_gate_passes_a_clean_reel_and_names_every_problem_otherwise(services
     studio = FakeStudio()
     gate, fake = _gate(services, studio)
     assert gate(_reel(tmp_path / "a", _captions())) == []
-    assert studio.checked == 1 and len(fake.calls) == 1  # the check ran, then the review
+    assert studio.checked == 1 and len(fake.calls) == 3  # the check, the review, then the stop and watch tests
 
     gate, fake = _gate(services, FakeStudio())
     assert any("captions.json is missing" in p for p in gate(_reel(tmp_path / "b", None)))
@@ -166,6 +173,9 @@ def test_the_workspace_has_everything_the_session_reads(tmp_path, monkeypatch):
                  ".claude/skills/brag/SKILL.md", ".claude/skills/brin-reel-style/SKILL.md"):
         assert (ws / part).is_file(), part
     assert sorted(Path(ws / "reference").glob("*.jpg"))
+    # A reel starts from an empty page, not from the kit's scenes: that made every reel the kit's reel.
+    assert (ws / "reel" / "index.html").read_text(encoding="utf-8") == (STYLE_SKILL / "blank.html").read_text(encoding="utf-8")
+    assert check_page(ws / "reel" / "index.html") == ([], [])
     assert "That's held for you and sent to the team to confirm." in (ws / "BRIEF.md").read_text(encoding="utf-8")
 
 
@@ -341,8 +351,128 @@ def test_the_glance_is_paid_for_only_once_everything_else_passed(services, tmp_p
     assert len(fake.calls) == 1  # the review only
 
     studio = FakeStudio()
-    gate, fake = _gate(services, studio)  # a reel has no glance test
-    assert gate(_reel(tmp_path / "b", _captions())) == [] and not studio.shot and len(fake.calls) == 1
+    gate, fake = _gate(services, studio, review=fc.script_review_fail("A claim."))  # nor is a reel's stop test
+    assert gate(_reel(tmp_path / "b", _captions())) == ["review: A claim."] and not studio.shot and len(fake.calls) == 1
+
+
+def test_a_reel_that_repeats_a_recent_one_is_refused_by_the_gate_and_by_the_agents_own_check(services, tmp_path):
+    from engine.content.brag_agent import RECENT_FILE, locks_report
+    from engine.content.variety import RecentPost, dump
+
+    line = caption_texts(check_page(KIT)[1])[0]
+    recent = [RecentPost("Last one", "reel", "selling", "s", line, (line,), "")]
+    reel = _reel(tmp_path / "a", _captions())
+    fake = fc.FakeClient(script_review=fc.script_review_pass)
+    gate = make_gate(Claude(services, client=fake), load_knowledge_base(DEFAULT_KNOWLEDGE_BASE),
+                     links_for(date(2026, 12, 15), "PP-04", 7), studio=FakeStudio(), recent=recent)
+    refused = [f'repeats: "{line}" was already a line in a recent post: write a new one']
+    assert gate(reel) == refused and not fake.calls  # before anything is paid for
+    assert locks_report(reel) == []
+    (reel.parent / RECENT_FILE).write_text(dump(recent), encoding="utf-8")
+    assert locks_report(reel) == refused  # the agent sees it while it can still change the film
+
+
+def test_a_reel_passes_only_when_its_first_two_seconds_would_stop_an_owner(services, tmp_path):
+    # Marketing, 29 Dec 2026: the worry is that nobody watches, or that they leave.
+    studio = FakeStudio()
+    gate, fake = _gate(services, studio)
+    assert gate(_reel(tmp_path / "a", _captions())) == []
+    *images, question = fake.calls[-2]["messages"][0]["content"]
+    assert [i["type"] for i in images] == ["image"] * 3 and "0, 1 and 2 seconds" in question["text"]
+    assert studio.shot[0][0] == "reel" and studio.shot[0][2] == [0.0, 1.0, 2.0]
+    assert not studio.shot[0][3].exists() and studio.shot[0][3].parent == tmp_path / "a"  # never inside reel/
+
+    def stop(cover, hook, *problems):
+        return lambda kwargs: fc.answer({"first_thought": "Hm.", "cover_works": cover, "hook_lands": hook, "problems": list(problems)})
+
+    for n, (verdict, expected) in enumerate((
+        (stop(False, True, "A lone time on blue."), "stop: the cover would not stop an owner; A lone time on blue."),
+        (stop(True, False), "stop: the hook would not stop an owner; nothing holds the eye"),
+        (stop(False, False), "stop: the cover and the hook would not stop an owner; nothing holds the eye"),
+    )):
+        gate, fake = _gate(services, FakeStudio())
+        fake.stop = verdict
+        assert gate(_reel(tmp_path / str(n), _captions())) == [expected]
+    gate, _ = _gate(services, FakeStudio(pictures=()))
+    assert gate(_reel(tmp_path / "none", _captions())) == ["stop: the first frames could not be taken to judge them"]
+
+
+def test_a_whole_reel_is_watched_and_the_owner_must_stay(services, tmp_path):
+    studio = FakeStudio()
+    gate, fake = _gate(services, studio)
+    assert gate(_reel(tmp_path / "a", _captions())) == []
+    *images, question = fake.calls[-1]["messages"][0]["content"]
+    assert len(images) == 2 and "The reel lasts 20 s; the frames above are at 0, 2.5 s." in question["text"]
+    assert "What the product does today:" in question["text"] and "Never shown or said:" in question["text"]
+    assert not studio.filmed[1].exists() and studio.filmed[1].parent == tmp_path / "a"  # never inside reel/
+
+    def watched(**kw):
+        return lambda kwargs: fc.answer({"stays": True, "leaves_at": None, "why": [], "misleads": [], **kw})
+
+    texting = {"believes": "It texts callers.", "certain": True, "fix": "Show a call bar."}
+    for n, (verdict, expected) in enumerate((
+        (watched(stays=False, leaves_at=7.5, why=["Same screen again."]), "watch: an owner leaves at about 7.5 s; Same screen again."),
+        (watched(stays=False), "watch: an owner leaves before the end; nothing new is coming"),
+        (watched(misleads=[texting]), "misleads: a viewer may believe: It texts callers. Fix: Show a call bar."),
+        (watched(misleads=[{**texting, "certain": False}]), "watch: a viewer may believe: It texts callers. Fix: Show a call bar."),
+    )):
+        gate, fake = _gate(services, FakeStudio())
+        fake.watch = verdict
+        assert gate(_reel(tmp_path / str(n), _captions())) == [expected]
+    studio = FakeStudio()
+    studio.made = Film(20.0, [(5.0, 4.0)], [(0.0, b"one")])
+    gate, _ = _gate(services, studio)
+    assert [p[:36] for p in gate(_reel(tmp_path / "frozen", _captions()))] == ["still: nothing moves from 5.0 to 9.0"]
+    studio = FakeStudio()
+    studio.made = None
+    gate, _ = _gate(services, studio)
+    assert gate(_reel(tmp_path / "none", _captions())) == ["watch: the reel could not be drafted to watch it"]
+
+
+def test_lines_of_a_headline_are_read_as_separate_words(tmp_path):
+    # 29 Dec 2026: "Where to park,<br>and which door" was reviewed as "park,and", and cost a fix round.
+    page = tmp_path / "index.html"
+    page.write_text('<div data-text>Where to park,<br>and which door.</div><h1 data-text><span>Answers</span>'
+                    '<span>with <em>your</em>.</span></h1>', encoding="utf-8")
+    assert [m.text for m in check_page(page)[1]] == ["Where to park, and which door.", "Answers with your."]
+
+
+def test_the_starter_page_gives_every_filter_a_start_so_nothing_flashes_black():
+    page = (STYLE_SKILL / "blank.html").read_text(encoding="utf-8")
+    guard, registered = page.index("tl.getChildren(true, true, false)"), page.index('window.__timelines["main"]')
+    assert page.index("// --- Your film ---") < guard < registered and 'el.style.filter = "blur(0px) brightness(1)"' in page
+
+
+def test_the_finished_reel_is_held_to_the_directors_plan(services, tmp_path):
+    from engine.content.brag_agent import BOARD_FILE
+
+    def misses(kwargs):
+        return fc.answer({"stays": True, "hero_lands": False, "leaves_at": None, "why": [], "misleads": []})
+
+    gate, fake = _gate(services, FakeStudio())
+    fake.watch = misses
+    reel = _reel(tmp_path / "a", _captions())
+    assert gate(reel) == []  # no plan was made: nothing to hold it to
+    (reel.parent / BOARD_FILE).write_text("# Storyboard: the bell stops", encoding="utf-8")
+    (problem,) = gate(reel)
+    assert problem.startswith("watch: the director's hero moment does not land")
+    assert "# Storyboard: the bell stops" in fake.calls[-1]["messages"][0]["content"][-1]["text"]
+
+
+def test_a_reel_that_freezes_is_named_with_its_seconds():
+    # Kenneth, 29 Dec 2026: "i would love a remotion clear anims". His films are still for 15 to 22%, never over 2.5 s.
+    from engine.content.brag_agent import only_soft, still_problems
+
+    assert still_problems(Film(24.0, [(1.0, 2.5), (9.0, 1.7), (20.0, 1.0)], [])) == []  # his own first film
+    selling = still_problems(Film(29.2, [(8.8, 4.1), (15.0, 2.0), (21.2, 4.7)], []))
+    assert "from 8.8 to 12.9 s, 21.2 to 25.9 s" in selling[0] and "37% of the reel" in selling[1]
+    assert only_soft(selling) and not only_soft([]) and not only_soft([*selling, "misleads: x"])
+
+
+def test_freezes_are_read_from_ffmpeg_even_when_one_runs_to_the_end():
+    report = "freeze_start: 0.7\nfreeze_duration: 1\nfreeze_end: 1.7\nfreeze_start: 18.5\n"
+    assert still_stretches(report, 20.0) == [(0.7, 1.0), (18.5, 1.5)]
+    assert still_stretches("", 20.0) == []
 
 
 def test_the_message_line_is_read_from_the_notes(tmp_path):

@@ -11,8 +11,8 @@ reels. Follow them while you build; then look for each one in your frames before
    the moment it is created. A panel tweened `{ yPercent: 100, opacity: 1 } → { yPercent: 0 }` at 17 s sat visible
    below the frame from frame 0 and leaked a glow into three scenes. Rule: if the start state makes it visible, or it
    is not the first tween on that property, add `immediateRender: false`.
-3. **The hook is on screen at frame 0.** Line 1 of the first headline is visible at 0 (no entrance); line 2 may land
-   in the first 0.5 s.
+3. **The hook is on screen at frame 0,** and so is its subject, large: frame 0 is the cover on the profile grid. No
+   entrance on either; the first change comes within 1.5 s.
 
 ## Motion
 
@@ -31,11 +31,10 @@ reels. Follow them while you build; then look for each one in your frames before
 
 ## Layout
 
-8. **The safe column, centred.** Reading text in x 180 to 900 (centre x 540, the frame's middle), y 288 to 1248, never
-   past x 120 or 960. Cards are 720 wide at x 180 and their text keeps `padding-right: 30px` or more. Anything centred
-   is centred on x 540.
-9. **Headlines never take three lines.** Line 1 (76 px) at most about 20 characters, line 2 (96 px italic) at most
-   about 17. Longer: shorten the words (best) or step the size down to 84 / 64 px, never wrap.
+8. **The safe box.** Reading text stays in x 120 to 960, y 288 to 1248. Cards' text keeps `padding-right: 30px` or
+   more. Anything centred is centred on x 540, the frame's middle; anything else is placed on purpose.
+9. **Headlines break where you say.** Put each line in its own block and check its width; a line that wraps by itself
+   is a mistake. Too long: shorten the words first, then the size.
 10. **Sentences wrap; labels don't.** `white-space: nowrap` only on labels of four words or fewer. A product sentence
     always wraps inside its card. A state that swaps in place (Waiting for you → Approved and on your calendar) puts
     both versions in the same box, the second absolutely positioned with `left` and `right` set.
@@ -66,9 +65,9 @@ reels. Follow them while you build; then look for each one in your frames before
 19. `npx --yes hyperframes@0.10.22 check`: 0 errors and no layout warnings. Contrast and craft warnings during a fade
     are fine; on a settled frame they are not.
 20. `npx --yes hyperframes@0.10.22 snapshot --review`: look at every scene sheet and every seam strip. Hunt for: a
-    leak at frame 0 or a ghost of something that should be hidden; clipped or overflowing text; a headline on three
-    lines; a card crossing text; an empty or dead frame longer than a second; anything off the column or not centred
-    on x 540; any filler (placeholder bars, decorative symbols, rings, faded cards that say nothing): delete it.
+    leak at frame 0 or a ghost of something that should be hidden; clipped or overflowing text; a headline wrapping by
+    itself; a card crossing text; an empty or dead frame longer than half a second; a layout off balance by accident;
+    any filler (placeholder bars, decorative symbols, rings, faded cards that say nothing): delete it.
 21. Then `snapshot --at` each headline's settled moment and the last frame. Fix, check again, look again.
 22. Read your captions against the rules once more (a scroll-stopping first line from the reel's story; at most one
     quote, word for word; the link; the music credit), and look again for any name next to a caller or client.
