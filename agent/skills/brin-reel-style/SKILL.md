@@ -178,6 +178,27 @@ polished image that needs explaining has failed, however good it looks. Work in 
   carry every `data-text` and `data-said` text word for word, woven into the sentences, not listed. No music credit:
   a still has no music.
 
+## Carousels (5 to 8 slides, 4:5)
+
+When BRIEF.md asks for a carousel, make 5 to 8 stills an owner swipes through by hand, all on one page. Everything in
+"Stills" about words, margins, names, the glance and what never to draw holds for each slide, except where this differs.
+
+- **The page.** Slide n is `<section class="clip slide" data-slide="n" data-start="n-1" data-duration="1">`; the root's
+  `data-duration` is the number of slides. The picture of slide n is taken at n - 0.5 s. No motion. Your `reel/` starts as
+  the starter carousel: keep its mechanics, replace its words, drawing and layouts.
+- **Slide 1 stops them and leaves something open.** Very large words and one definite picture. Not a title page.
+- **No two slides in a row share a layout.** The family stays (faces, palette, one recurring object); what changes is the
+  crop, the scale, where the words sit, the ground. One slide past the middle breaks the pattern.
+- **Something runs across the edges:** a line, a table top, a queue, one long object, drawn once at the full width of the
+  set (`.world` in the starter) so the cut half pulls the thumb. Drawings may be cut at an edge, words never.
+- **Big enough for a phone.** Slides are seen about a third of their size: nothing under 30 px, a slide's main words 70 px
+  or more, at most about 20 words a slide (45 with the product's screen). Fill the height.
+- **The product on one slide,** near the end, big. The lockup only on the last slide, with one small thing to do.
+- **Captions** repeat the words of slide 1 word for word and then tell the story in their own words. Code writes each
+  slide's words into its alternative text, so the captions do not list them.
+- **Look at the set as an owner:** snapshot every slide, look at each alone and small, then in order. Would you swipe?
+  Write in NOTES.md, as `Message: ...`, the one sentence they are left with.
+
 ## Safe box (the check enforces it; the render fails on it)
 
 We post to Instagram and Facebook reels and LinkedIn; the check uses the Reels zone. Every reading text stays inside

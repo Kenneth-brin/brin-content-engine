@@ -35,6 +35,7 @@ from ..knowledge import KnowledgeBase
 from ..llm import OPUS, LLMError, Truncated
 from ..models import Idea
 from . import captions as cap
+from . import carousel as slides
 from . import director, narration
 from .editor import ACCEPTED_WARNINGS, FACES, SENTENCES, UI_LABELS, _FORBIDDEN_JS, detail_problem, label_problem, said_problem
 from .lines import ACCEPTED_SHAPE, OFFER_SHAPE
@@ -210,7 +211,7 @@ def give_voice(board: dict | None, folder: Path, cli: str) -> tuple[dict | None,
 
 def prepare(workspace: Path, kb: KnowledgeBase, idea: Idea, today: date, feedback: str | None = None,
             still: bool = False, recent: list[RecentPost] | None = None, board: dict | None = None,
-            voice: "Voice | None" = None) -> dict[str, Path]:
+            voice: "Voice | None" = None, carousel: bool = False) -> dict[str, Path]:
     if workspace.exists():
         shutil.rmtree(workspace)
     skills_dir = workspace / ".claude" / "skills"
@@ -226,13 +227,15 @@ def prepare(workspace: Path, kb: KnowledgeBase, idea: Idea, today: date, feedbac
     shutil.copy2(STYLE_SKILL / "CLEAN.md", workspace / "CLEAN.md")
     start = STYLE_SKILL / ("still" if still else "kit")  # a 4:5 still starts from the starter still
     shutil.copytree(start, workspace / "reel", ignore=shutil.ignore_patterns(".hyperframes"))
+    if carousel:  # the starter still's assets, with the starter carousel's page
+        shutil.copy2(STYLE_SKILL / "carousel.html", workspace / "reel" / "index.html")
     if not still:  # the kit's assets, but an empty page: starting from the kit's scenes made every reel the kit's reel
         shutil.copy2(STYLE_SKILL / "blank.html", workspace / "reel" / "index.html")
         for track in (sources["brag"] / "assets" / "music").glob("*.mp3"):  # all of them, so reels do not share one
             shutil.copy2(track, workspace / "reel" / "assets" / "music" / track.name)
     (workspace / "BRIEF.md").write_text(brief(kb, idea, today, feedback, recent), encoding="utf-8")
     if board:
-        (workspace / BOARD_FILE).write_text(director.board_text(board, idea), encoding="utf-8")
+        (workspace / BOARD_FILE).write_text(director.board_text(board, idea, carousel), encoding="utf-8")
     for made in (voice.recorded if voice else Path("none")).glob("*.wav"):
         (workspace / "reel" / "assets" / "voice").mkdir(exist_ok=True)
         shutil.copy2(made, workspace / "reel" / "assets" / "voice" / made.name)
@@ -440,6 +443,7 @@ def run_session(workspace: Path, limits: AgentLimits | None = None, env: dict[st
 class Mark:
     kind: str  # text, said, label, ui, detail
     text: str
+    slide: int = 0  # the carousel slide it is on; 0 outside a carousel
 
 
 _BEFORE_STOP = re.compile(r" (?=[.,!?;:)\u201d\u2019])")  # "<em>your</em>." is "your."
@@ -451,7 +455,7 @@ _VOID = {"img", "br", "hr", "input", "meta", "link", "source", "wbr", "area", "c
 class _PageReader(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.stack: list[tuple[str, str | None]] = []
+        self.stack: list[tuple[str, str | None, int]] = []  # tag, mark, carousel slide
         self.buffers: list[list[str]] = []
         self.skip = 0
         self.marks: list[Mark] = []
@@ -480,9 +484,10 @@ class _PageReader(HTMLParser):
         if len(marks) > 1:
             self.problems.append(f"<{tag}> carries more than one of {', '.join(_MARKS)}")
         mark = marks[0] if marks else None
-        if mark and any(m for _, m in self.stack):
+        if mark and any(m for _, m, _ in self.stack):
             self.problems.append(f"<{tag} {mark}> is inside another marked element")
-        self.stack.append((tag, mark))
+        here = a.get("data-slide", "")
+        self.stack.append((tag, mark, int(here) if here.isdigit() else self.stack[-1][2] if self.stack else 0))
         if mark:
             self.buffers.append([])
 
@@ -494,13 +499,13 @@ class _PageReader(HTMLParser):
         if tag in _VOID or self.skip or not self.stack:
             return
         while self.stack:
-            open_tag, mark = self.stack.pop()
+            open_tag, mark, slide = self.stack.pop()
             if self.buffers and not mark:
                 self.buffers[-1].append(" ")
             if mark:
                 text = _BEFORE_STOP.sub("", " ".join("".join(self.buffers.pop()).split()))
                 if text:
-                    self.marks.append(Mark(mark.removeprefix("data-"), text))
+                    self.marks.append(Mark(mark.removeprefix("data-"), text, slide))
             if open_tag == tag:
                 break
 
@@ -586,8 +591,11 @@ def caption_problems(written: dict[str, str], links: dict[str, str], marks: list
     final = cap.fill_links(written, links)
     # A reel's captions tell the story in their own words (Kenneth, 17 Dec 2026): quotes must still be real, but the
     # screen is not repeated. An image's must repeat its words: images never carry text that is not also in copy.
-    problems = cap.draft_problems(written) or cap.final_problems(final, caption_texts(marks), list(SENTENCES),
-                                                                 require_shown=still)
+    # A carousel's carry its cover's; each slide's own words go out as its alternative text (carousel.alt_texts).
+    shown, quotable = caption_texts(marks), list(SENTENCES)
+    if any(m.slide for m in marks):
+        shown, quotable = slides.cover_texts(marks), quotable + shown
+    problems = cap.draft_problems(written) or cap.final_problems(final, shown, quotable, require_shown=still)
     return problems, final
 
 
@@ -831,7 +839,7 @@ def reel_tests(claude, kb: KnowledgeBase, studio, reel: Path, idea: Idea | None)
 
 
 # A matter of judgement, not of truth or of a broken page: worth the cheap fixes, never worth throwing a reel away for.
-SOFT = ("stop:", "still:", "watch:", "clash:")
+SOFT = ("stop:", "still:", "watch:", "clash:", "swipe:", "unreadable:")
 
 
 def only_soft(problems: list[str]) -> bool:
@@ -840,10 +848,11 @@ def only_soft(problems: list[str]) -> bool:
 
 def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, studio=None,
               still: bool = False, idea: Idea | None = None,
-              recent: list[RecentPost] | None = None) -> Callable[[Path], list[str]]:
+              recent: list[RecentPost] | None = None, carousel: bool = False) -> Callable[[Path], list[str]]:
     """The gate every post goes through, for a reel the agent made: code's locks on the page (repeats of recent posts
     included), the captions' rules, the HyperFrames check, then the Opus review; last, on pictures, the glance test for
-    a still, or for a reel the stop, stillness and watch tests. Returns the problems (empty: it passes)."""
+    a still, the swipe test for a carousel (which is a still too), or for a reel the stop, stillness and watch tests.
+    Returns the problems (empty: it passes)."""
     from .editor import Studio
     from .script import REVIEW_EFFORT, REVIEW_SCHEMA, REVIEW_SYSTEM, review_prompt
 
@@ -851,6 +860,7 @@ def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, 
 
     def gate(reel: Path) -> list[str]:
         problems, marks = check_page(reel / "index.html")
+        problems += slides.page_problems(reel / "index.html", marks) if carousel else []
         problems += voice_problems(reel, marks)
         problems += [f"repeats: {p}" for p in repeat_problems([(m.kind, m.text) for m in marks], recent or [], plan_beside(reel))]
         written = read_captions(reel)
@@ -870,7 +880,14 @@ def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, 
             listed = [str(x) for x in verdict.get("problems") or [] if str(x).strip()]
             if verdict.get("passes") is not True or listed:
                 problems += [f"review: {x}" for x in listed] or ["review: failed without a reason"]
-        if not problems:
+        if not problems and carousel:
+            shots, at = reel.parent / "slides", slides.moments(marks)  # outside reel/, so nothing of it is posted
+            try:
+                pictures = studio.frames(template_for(reel, "slides", still=True), at, shots)
+            finally:
+                shutil.rmtree(shots, ignore_errors=True)
+            problems += slides.swipe_test(claude, kb, [jpg for _, jpg in pictures], len(at), idea, written_message(reel))
+        elif not problems:
             problems += glance(claude, studio, reel, idea) if still else reel_tests(claude, kb, studio, reel, idea)
         return problems
 
@@ -895,20 +912,22 @@ def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: dat
               ceiling: float, env: dict[str, str], feedback: str | None = None,
               on_log: Callable[[str], None] = lambda line: None, runner=None, cli: str = CLI,
               still: bool = False, gate: Callable[[Path], list[str]] | None = None,
-              recent: list[RecentPost] | None = None, voice: bool = False) -> ReelOutcome:
-    """One reel: prepare the workspace, run the session with the gate every post goes through, then keep only reel/.
+              recent: list[RecentPost] | None = None, voice: bool = False,
+              carousel: bool = False) -> ReelOutcome:
+    """One reel (or a still; a carousel is a still of several slides, so it sets both): prepare the workspace,
+    run the session with the gate every post goes through, then keep only reel/.
     Never raises for a reel that did not pass: the outcome says why, and what it cost (the flow records it)."""
-    runner = runner or run_session
+    runner, still = runner or run_session, still or carousel
     board = director.storyboard(claude, kb, idea, recent or [], brief(kb, idea, today, None, recent), feedback, still,
-                                voice)
+                                voice, carousel)
     recorded = workspace.with_name(workspace.name + "-voice")  # beside the workspace, which prepare() starts afresh
     on_log("recording the narrator")
     board, narrator = give_voice(board, recorded, cli)
-    prepare(workspace, kb, idea, today, feedback, still, recent, board, narrator)
+    prepare(workspace, kb, idea, today, feedback, still, recent, board, narrator, carousel)
     shutil.rmtree(recorded, ignore_errors=True)
     # The session builds only: fixing inside it re-reads its whole conversation every turn ($2.76 for 5 turns).
     session = runner(workspace, AgentLimits(budget_usd=build_budget(ceiling), fix_rounds=0), env=env, model=OPUS,
-                     on_log=on_log, gate=None, prompt=STILL_PROMPT if still else PROMPT)
+                     on_log=on_log, gate=None, prompt=slides.PROMPT if carousel else STILL_PROMPT if still else PROMPT)
     notes = [line for line in session.log if line.startswith(("[cost]", "[stop]", "[ceiling]"))]
     if narrator:
         notes.insert(0, f"[narrator] {board['narrator']}: " + " / ".join(line.text for line in narrator.lines))
@@ -924,8 +943,8 @@ def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: dat
     if session.hit_ceiling or session.is_error:
         why = "it reached its spending limit" if session.hit_ceiling else (session.subtype or "the agent stopped")
         return ReelOutcome("failed", cost_usd=session.cost_usd, notes=notes,
-                           reason=f"The video agent did not finish the {'image' if still else 'reel'}: {why}.")
-    gate = gate or make_gate(claude, kb, links, cli, still=still, idea=idea, recent=recent)
+                           reason=f"The video agent did not finish the {'carousel' if carousel else 'image' if still else 'reel'}: {why}.")
+    gate = gate or make_gate(claude, kb, links, cli, still=still, idea=idea, recent=recent, carousel=carousel)
     on_log("checking the finished reel")  # each round takes minutes: the flow's heartbeat hears these
     problems = gate(reel)
     notes.append("[gate after the build] " + ("passed" if not problems else "; ".join(problems)))
@@ -945,7 +964,7 @@ def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: dat
         for f, content in kept:
             f.write_bytes(content)
         problems = []
-        notes.append("[kept] what is left is a matter of judgement (stop, still, watch, clash); the founder decides")
+        notes.append("[kept] what is left is a matter of judgement (stop, still, watch, clash, swipe); the founder decides")
     if problems:
         return ReelOutcome("failed", cost_usd=session.cost_usd, notes=notes,
                            reason="It did not pass the checks every post goes through: " + "; ".join(problems)[:1900])
@@ -989,6 +1008,11 @@ The page's rules (code checks them again after your edits):
 - A "glance:" problem means an owner scrolling past did not get the image's point in two seconds. Make the headline
   (the two data-text lines) state the message plainly, remove or shrink whatever distracts from it, and repeat any new
   words in every caption.
+- In a carousel (elements with data-slide) keep every slide's data-slide, data-start and data-duration. A "slides:"
+  problem names what code measured: cut words, or enlarge the text it names. An "unreadable:" problem: make
+  that text larger or darker, and cut words to give it room. A "swipe:" problem means an owner would not swipe on: on the
+  cover, leave open what the next slide answers; later, cut the repeated point or change that slide's picture or layout so
+  it is not the one before again. Captions repeat the cover's words, not every slide's.
 - Captions: Facebook and LinkedIn carry {link} exactly once; Instagram has no {link} and writes brinfrontdesk.com/demo;
   no line starts with one word and a colon; quote only texts shown on the page, word for word."""
 
@@ -1017,8 +1041,9 @@ def fix_page(claude, reel: Path, problems: list[str], still: bool = False) -> li
     An answer that does not come (cut off on a long page, or declined) changes nothing and never loses the reel."""
     page, captions = (reel / "index.html").read_text(encoding="utf-8"), (reel / "captions.json")
     sentences = "\n".join(f"- {s}" for s in SENTENCES)
+    shape = "carousel of 4:5 images" if 'data-slide=' in page else "4:5 image" if still else "reel"
     rest = (f"\n\nThe product's exact sentences (data-said):\n{sentences}\n\nThe screen labels (data-label): "
-              + ", ".join(sorted(UI_LABELS)) + f"\n\nThis is a {'4:5 image' if still else 'reel'}.\n\n"
+              + ", ".join(sorted(UI_LABELS)) + f"\n\nThis is a {shape}.\n\n"
               + f"captions.json:\n{captions.read_text(encoding='utf-8') if captions.is_file() else '{}'}\n\n"
               + f"index.html:\n{page}")
 
@@ -1071,9 +1096,10 @@ def agent_env(api_key: str, inherited: dict[str, str] | None = None) -> dict[str
     return env
 
 
-def locks_report(reel: Path, still: bool = False) -> list[str]:
+def locks_report(reel: Path, still: bool = False, carousel: bool = False) -> list[str]:
     """Code's own page and caption checks, as the agent runs them on itself before handing back (links stand in)."""
     problems, marks = check_page(reel / "index.html")
+    problems += slides.page_problems(reel / "index.html", marks) if carousel else []
     problems += voice_problems(reel, marks)
     recent = reel.resolve().parent / RECENT_FILE
     if recent.is_file():
@@ -1082,7 +1108,8 @@ def locks_report(reel: Path, still: bool = False) -> list[str]:
     written = read_captions(reel)
     if not any(written.values()):
         return problems + ["reel/captions.json is missing, empty or not valid JSON."]
-    found, _ = caption_problems(written, {p: "https://brinfrontdesk.com/demo" for p in cap.LINKED_PLATFORMS}, marks, still)
+    found, _ = caption_problems(written, {p: "https://brinfrontdesk.com/demo" for p in cap.LINKED_PLATFORMS}, marks,
+                                still or carousel)
     return problems + [f"captions: {p}" for p in found]
 
 
@@ -1106,7 +1133,7 @@ def shown_texts(folder: Path) -> list[str]:
         return []
 
 
-if __name__ == "__main__":  # python -m engine.content.brag_agent locks reel [--still]: the agent's own check
+if __name__ == "__main__":  # python -m engine.content.brag_agent locks reel [--still | --carousel]: the agent's own check
     import sys
 
     args = sys.argv[1:]
@@ -1122,7 +1149,7 @@ if __name__ == "__main__":  # python -m engine.content.brag_agent locks reel [--
         print("\n".join([*still_problems(made), *(f"clash: {c}" for c in clashes)]) or "clean")
         sys.exit(0)
     if len(args) < 2 or args[0] != "locks":
-        sys.exit("usage: python -m engine.content.brag_agent locks <reel folder> [--still] | motion <reel folder>")
-    found = locks_report(Path(args[1]), "--still" in args)
+        sys.exit("usage: python -m engine.content.brag_agent locks <reel folder> [--still | --carousel] | motion <reel folder>")
+    found = locks_report(Path(args[1]), "--still" in args, "--carousel" in args)
     print("clean" if not found else "\n".join(found))
     sys.exit(1 if found else 0)

@@ -28,7 +28,7 @@ def brag(content_services, tmp_path, monkeypatch):  # noqa: F811
     content_services.settings.renders_dir = tmp_path / "renders"
     seen = {"prepared": [], "sessions": 0, "result": None, "gates": 0, "gate_results": []}
 
-    def prepare(workspace, kb, idea, today, feedback=None, still=False, recent=None, board=None, voice=None):
+    def prepare(workspace, kb, idea, today, feedback=None, still=False, recent=None, board=None, voice=None, carousel=False):
         seen["voice"] = voice
         seen["recent"], seen["board"] = recent, board
         seen["prepared"].append({"workspace": workspace, "feedback": feedback, "still": still})
@@ -47,7 +47,7 @@ def brag(content_services, tmp_path, monkeypatch):  # noqa: F811
         on_log("[cost] this query $1.90, 30 turns, success; reel so far $1.90")
         return seen["result"] or SessionResult(cost_usd=1.9, passed=True, log=["[cost] this query $1.90"])
 
-    def make_gate(claude, kb, links, cli=None, studio=None, still=False, idea=None, recent=None):
+    def make_gate(claude, kb, links, cli=None, studio=None, still=False, idea=None, recent=None, carousel=False):
         seen["gate_recent"] = recent
         seen["gate_idea"] = idea
         def gate(reel):  # the paid parts of the gate (HyperFrames check, Opus review) stand in; each call says what
@@ -129,7 +129,7 @@ def test_the_narrator_is_offered_only_when_the_setting_says_so(brag, session, mo
     services.settings.brag_voice = on
     asked = []
 
-    def plan(claude, kb, idea, recent, facts, feedback=None, still=False, voice=False):
+    def plan(claude, kb, idea, recent, facts, feedback=None, still=False, voice=False, carousel=False):
         asked.append(voice)  # and no plan: the builder then plans for itself
 
     monkeypatch.setattr(brag_agent.director, "storyboard", plan)

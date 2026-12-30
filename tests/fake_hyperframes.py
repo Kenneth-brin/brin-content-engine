@@ -3,7 +3,7 @@
     check . --json    prints FAKE_CHECK (a JSON report), or a passing one
     render . --output X ...   writes X, or fails with FAKE_RENDER_FAIL ("partial": after writing part of X),
                               or sleeps FAKE_RENDER_SLEEP seconds first
-    snapshot . --at T --no-end --output DIR --json   writes DIR/frame-00.png and prints where (FAKE_SNAPSHOT_FAIL: fails)
+    snapshot . --at T --no-end --output DIR --json   writes DIR/frame-00.png (one a time in T) and prints where (FAKE_SNAPSHOT_FAIL: fails)
     -v error -y -i IN ... OUT   (as ffmpeg) writes OUT
     -v error ...      (as ffprobe) prints FAKE_PROBE, or a probe: a 1080x1350 JPEG for a .jpg, else a 1080x1920
                       h264 + aac video of FAKE_DURATION seconds
@@ -45,8 +45,11 @@ elif args[:1] == ["snapshot"]:
         sys.exit(4)
     shots = Path(args[args.index("--output") + 1])
     shots.mkdir(parents=True, exist_ok=True)
-    (shots / "frame-00.png").write_bytes(b"not really a png " * 32)
-    print(json.dumps({"ok": True, "frames": [{"path": str(shots / "frame-00.png"), "time": float(args[args.index("--at") + 1])}]}))
+    frames = []
+    for n, at in enumerate(args[args.index("--at") + 1].split(",")):
+        (shots / f"frame-{n:02}.png").write_bytes(b"not really a png " * 32)
+        frames.append({"path": str(shots / f"frame-{n:02}.png"), "time": float(at)})
+    print(json.dumps({"ok": True, "frames": frames}))
     if os.environ.get("FAKE_SNAPSHOT_FAIL") == "late":  # a picture written, then a crash: not to be trusted
         print("Chrome crashed after the capture", file=sys.stderr)
         sys.exit(4)
