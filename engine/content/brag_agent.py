@@ -781,7 +781,7 @@ WATCH_SCHEMA = {
 }
 
 
-def watch_test(claude, kb: KnowledgeBase, film, idea: Idea | None, board: str = "") -> list[str]:
+def watch_test(claude, kb: KnowledgeBase, film, idea: Idea | None, board: str = "", before: list[str] | None = None) -> list[str]:
     """The whole reel, watched as an owner would: where they would leave, and anything it would make them believe
     wrongly (29 Dec 2026: a trial drew a phone call as text messages, which the product does not do)."""
     kind = f"It is meant to be {KIND_WORDS[idea.kind].lower()}. " if idea is not None and idea.kind in KIND_WORDS else ""
@@ -790,8 +790,8 @@ def watch_test(claude, kb: KnowledgeBase, film, idea: Idea | None, board: str = 
         step="content.brag-watch", model=OPUS, system=WATCH_SYSTEM, schema=WATCH_SCHEMA, effort="medium", max_tokens=8000,
         prompt=f"{kind}The reel lasts {film.seconds:.0f} s; the frames above are at {times} s.\n\nWhat the product does today:\n"
                f"{_section(kb, 'Features')}\n\nNever shown or said:\n{_section(kb, 'Do Not Say')}"
-               + (f"\n\nThe director's storyboard:\n{board}" if board else ""),
-        images=[jpg for _, jpg in film.frames])
+               + (f"\n\nThe director's storyboard:\n{board}" if board else "") + slides.looked_before(before),
+        images=[(f"{t:g} s", jpg) for t, jpg in film.frames])
     # A clear false impression must go; a doubt is worth the cheap fix, not the reel.
     problems = [f"{'misleads' if m.get('certain') is True else 'watch'}: a viewer may believe: {m.get('believes')} Fix: {m.get('fix')}"
                 for m in verdict.get("misleads") or []]
@@ -822,7 +822,7 @@ def plan_beside(reel: Path) -> str:
     return plan.read_text(encoding="utf-8") if plan.is_file() else ""
 
 
-def reel_tests(claude, kb: KnowledgeBase, studio, reel: Path, idea: Idea | None) -> list[str]:
+def reel_tests(claude, kb: KnowledgeBase, studio, reel: Path, idea: Idea | None, before: list[str] | None = None) -> list[str]:
     """What only looking can tell about a reel: does it stop an owner, does it move, do they stay, is it true."""
     problems = stop_test(claude, studio, reel, idea)
     # Outside reel/, so nothing of them is posted; two folders, as Chrome may hold the first a moment longer.
@@ -835,7 +835,7 @@ def reel_tests(claude, kb: KnowledgeBase, studio, reel: Path, idea: Idea | None)
             shutil.rmtree(folder, ignore_errors=True)
     if film is None or not film.frames:
         return problems + ["watch: the reel could not be drafted to watch it"]
-    return problems + still_problems(film) + watch_test(claude, kb, film, idea, plan_beside(reel))
+    return problems + still_problems(film) + watch_test(claude, kb, film, idea, plan_beside(reel), before)
 
 
 # A matter of judgement, not of truth or of a broken page: worth the cheap fixes, never worth throwing a reel away for.
@@ -857,6 +857,17 @@ def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, 
     from .script import REVIEW_EFFORT, REVIEW_SCHEMA, REVIEW_SYSTEM, review_prompt
 
     studio = studio or Studio(cli)
+    said: list[str] = []  # all that looking at it found so far: the next look settles that before it starts a new list
+
+    def look(reel: Path, problems: list[str]) -> list[tuple[str, bytes]]:
+        """Pictures of the places the problems name, for the fixer, each with what it shows."""
+        at = places(problems, reel, still)
+        shots = reel.parent / "look"  # outside reel/, so nothing of it is posted
+        try:
+            pictures = studio.frames(template_for(reel, "look", still), [t for _, t in at], shots) if at else []
+        finally:
+            shutil.rmtree(shots, ignore_errors=True)
+        return [(name, jpg) for (name, _), (_, jpg) in zip(at, pictures, strict=False)] if len(pictures) == len(at) else []
 
     def gate(reel: Path) -> list[str]:
         problems, marks = check_page(reel / "index.html")
@@ -886,12 +897,48 @@ def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, 
                 pictures = studio.frames(template_for(reel, "slides", still=True), at, shots)
             finally:
                 shutil.rmtree(shots, ignore_errors=True)
-            problems += slides.swipe_test(claude, kb, [jpg for _, jpg in pictures], len(at), idea, written_message(reel))
+            problems += slides.swipe_test(claude, kb, [jpg for _, jpg in pictures], len(at), idea, written_message(reel), said)
+            said[:] = dict.fromkeys([*said, *problems])
         elif not problems:
-            problems += glance(claude, studio, reel, idea) if still else reel_tests(claude, kb, studio, reel, idea)
+            problems += glance(claude, studio, reel, idea) if still else reel_tests(claude, kb, studio, reel, idea, said)
+            said[:] = dict.fromkeys([*said, *problems])
         return problems
 
+    gate.look = look
     return gate
+
+
+_TIMES = re.compile(r"(\d+(?:\.\d+)?)(?= ?s\b| to \d)", re.I)  # "at 8.8 s", "from 5.0 to 9.0"
+
+
+def places(problems: list[str], reel: Path, still: bool, most: int = 6) -> list[tuple[str, float]]:
+    """Where to look to see these problems: the slides or the seconds they name (a still is one place)."""
+    if stage(problems) == 0 and not all("Brin mark" in p for p in problems):  # words or captions: there is nothing to see
+        return []
+    marks = check_page(reel / "index.html")[1]
+    text = " ".join(problems)
+    if middle := slides.moments(marks):
+        named = {int(n) for n in re.findall(r"\bslide (\d+)", text, re.I)} & set(range(1, len(middle) + 1))
+        if any("the cover" in p for p in problems):
+            named.add(1)
+        return [(f"slide {n}", middle[n - 1]) for n in sorted(named or range(1, len(middle) + 1))]
+    if still:
+        return [("the image", 0.5)]
+    lasts = template_for(reel, "look").duration
+    times = {float(x) for x in _TIMES.findall(text) if float(x) < lasts} | (set(STOP_AT) if "stop:" in text else set())
+    return [(f"{t:g} s", t) for t in sorted(times)[:most]]
+
+
+def stage(problems: list[str]) -> int:
+    """How far the gate got before it found these: 0 code's locks and captions, 1 the page check, 2 the review, 3 looking."""
+    seen = {"check": 1, "review": 2, "misleads": 3, "glance": 3} | {s.rstrip(":"): 3 for s in SOFT}
+    return min((seen.get(p.split(":", 1)[0], 0) for p in problems), default=4)
+
+
+def badness(problems: list[str]) -> tuple[int, int, int]:
+    """To compare two versions of a post: the one that got further through the gate, then the one with fewer problems."""
+    hard = sum(not p.startswith(SOFT) for p in problems)
+    return -stage(problems), hard, len(problems) - hard
 
 
 # ---------------------------------------------------------------- one reel, for the daily flow
@@ -949,20 +996,27 @@ def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: dat
     problems = gate(reel)
     notes.append("[gate after the build] " + ("passed" if not problems else "; ".join(problems)))
     files = (reel / "index.html", reel / "captions.json")
-    kept = [(f, f.read_bytes()) for f in files] if only_soft(problems) else None  # good enough to post, if fixing breaks it
+    best = (problems, [(f, f.read_bytes()) for f in files if f.is_file()])  # the best version so far: fixing can make it worse
+    done: list[str] = []  # what earlier rounds did, so the next one builds on it instead of undoing it
     for round_no in range(1, FIX_ROUNDS + 1):
         if not problems or session.cost_usd > ceiling - 0.3:  # nothing to fix, or no room left to fix it
             break
         on_log(f"fix round {round_no}")
-        unapplied = fix_page(claude, reel, problems, still)
+        pictures = gate.look(reel, problems) if hasattr(gate, "look") else []
+        unapplied = fix_page(claude, reel, problems, still, pictures, done)
         problems = gate(reel)
-        if only_soft(problems):
-            kept = [(f, f.read_bytes()) for f in files]
         notes.append(f"[fix {round_no}] " + ("; ".join(f"not applied: {u}" for u in unapplied) + "; " if unapplied else "")
                      + ("passed" if not problems else "; ".join(problems)))
-    if problems and kept:  # only a matter of taste is left: the founder decides, and the notes say what was found
-        for f, content in kept:
-            f.write_bytes(content)
+        if badness(problems) < badness(best[0]):
+            done.append("These were put right, keep them so: " + "; ".join(best[0]))
+            best = (problems, [(f, f.read_bytes()) for f in files if f.is_file()])
+        else:  # no better: back to the best one, and the next round knows what did not work
+            done.append("One round was undone because it was no better. After it, code found: " + "; ".join(problems))
+            problems = best[0]
+            for f, content in best[1]:
+                f.write_bytes(content)
+            notes.append("[undone] that round made it no better")
+    if only_soft(problems):  # only a matter of taste is left: the founder decides, and the notes say what was found
         problems = []
         notes.append("[kept] what is left is a matter of judgement (stop, still, watch, clash, swipe); the founder decides")
     if problems:
@@ -980,6 +1034,12 @@ FIX_SYSTEM = """You fix a finished Brin Front Desk post (a HyperFrames page, ree
 passes the checks code ran on it. Change as little as possible: only what each problem names, keeping the design, the
 story and every other text as they are. Return exact find-and-replace edits: each "old" must be copied from the file
 character for character and must occur in it exactly once; "new" replaces it.
+
+When pictures are given, they show the places the problems name as they look now. Look first, find what each problem means
+in the picture, then find it in the code. Before you move or resize anything, see what already stands where it will go: a
+fix that causes the next problem is worse than none. Put a thing right, do not take it away: never remove the Brin mark, the
+product's screen, the call to action or a slide's subject because it was small, faint or in the way. Enlarge, darken or move
+it. Long drawings are shown as [drawing 1], [drawing 2]...: keep them as they are, or write a new path in their place.
 
 The page's rules (code checks them again after your edits):
 - Every text sits in exactly one marked element: data-text (the post's own words; captions repeat them for an image),
@@ -1035,21 +1095,39 @@ FIX_SCHEMA = {
 }
 
 
-def fix_page(claude, reel: Path, problems: list[str], still: bool = False) -> list[str]:
+_LONG_PATH = re.compile(r'(?<=\bd=")[^"]{400,}(?=")')
+_BRAND = "assets/brand/"
+
+
+def fold_drawings(page: str) -> tuple[str, dict[str, str]]:
+    """The page with its long drawings named instead of written out (most of a drawn page is path data), and their text."""
+    names: dict[str, str] = {}
+    short = _LONG_PATH.sub(lambda m: names.setdefault(m.group(), f"[drawing {len(names) + 1}]"), page)
+    return short, {name: path for path, name in names.items()}
+
+
+def fix_page(claude, reel: Path, problems: list[str], still: bool = False,
+             pictures: list[tuple[str, bytes]] | None = None, done: list[str] | None = None) -> list[str]:
     """One cheap Claude call (the page and captions only, not the agent's whole conversation) that returns exact edits
     for what the gate found. Applies each edit whose text occurs exactly once; returns the ones it could not apply.
     An answer that does not come (cut off on a long page, or declined) changes nothing and never loses the reel."""
-    page, captions = (reel / "index.html").read_text(encoding="utf-8"), (reel / "captions.json")
+    page, drawings = fold_drawings((reel / "index.html").read_text(encoding="utf-8"))
+    captions = reel / "captions.json"
+    texts = {"index.html": page, "captions.json": captions.read_text(encoding="utf-8") if captions.is_file() else ""}
     sentences = "\n".join(f"- {s}" for s in SENTENCES)
     shape = "carousel of 4:5 images" if 'data-slide=' in page else "4:5 image" if still else "reel"
     rest = (f"\n\nThe product's exact sentences (data-said):\n{sentences}\n\nThe screen labels (data-label): "
               + ", ".join(sorted(UI_LABELS)) + f"\n\nThis is a {shape}.\n\n"
-              + f"captions.json:\n{captions.read_text(encoding='utf-8') if captions.is_file() else '{}'}\n\n"
+              + f"captions.json:\n{texts['captions.json'] or '{}'}\n\n"
               + f"index.html:\n{page}")
+
+    shown = f"The pictures above, in order: {', '.join(name for name, _ in pictures)}.\n\n" if pictures else ""
+    past = "\n\nEarlier rounds:\n" + "\n".join(f"- {d}" for d in done) if done else ""
 
     def ask(found: list[str], effort: str, note: str = "") -> dict:
         return claude.structured(step="content.brag-fix", model=OPUS, system=FIX_SYSTEM, schema=FIX_SCHEMA, effort=effort,
-                                 prompt="What code found:\n" + "\n".join(f"- {p}" for p in found) + note + rest)
+                                 prompt=shown + "What code found:\n" + "\n".join(f"- {p}" for p in found) + past + note + rest,
+                                 images=list(pictures or []))
 
     try:
         try:
@@ -1061,13 +1139,19 @@ def fix_page(claude, reel: Path, problems: list[str], still: bool = False) -> li
         return [f"nothing (no answer: {exc})"]
     unapplied = []
     for edit in answer.get("edits") or []:
-        target = reel / str(edit.get("file"))
-        old, new = str(edit.get("old", "")), str(edit.get("new", ""))
-        text = target.read_text(encoding="utf-8") if target.is_file() else ""
+        name, old, new = str(edit.get("file")), str(edit.get("old", "")), str(edit.get("new", ""))
+        text = texts.get(name, "")
         if not old or text.count(old) != 1:
             unapplied.append(old[:60] or "(empty)")
             continue
-        target.write_text(text.replace(old, new), encoding="utf-8")
+        changed = text.replace(old, new)
+        if _BRAND in text and _BRAND not in changed:  # 30 Dec 2026: "too small to read" was fixed by deleting the logo
+            unapplied.append("it would have removed the Brin mark")
+            continue
+        texts[name] = changed
+        for drawing, path in drawings.items() if name == "index.html" else ():
+            changed = changed.replace(drawing, path)
+        (reel / name).write_text(changed, encoding="utf-8")
     return unapplied
 
 

@@ -193,7 +193,8 @@ When BRIEF.md asks for a carousel, make 5 to 8 stills an owner swipes through by
   set (`.world` in the starter) so the cut half pulls the thumb. Drawings may be cut at an edge, words never.
 - **Big enough for a phone.** Slides are seen about a third of their size: nothing under 30 px, a slide's main words 70 px
   or more, at most about 20 words a slide (45 with the product's screen). Fill the height.
-- **The product on one slide,** near the end, big. The lockup only on the last slide, with one small thing to do.
+- **The product on one slide,** near the end, big. The Brin mark on the last slide (`assets/brand/mark.png` beside the words Brin Front Desk; the lockup's
+  own small lettering cannot be read on a phone), with one small thing to do.
 - **Captions** repeat the words of slide 1 word for word and then tell the story in their own words. Code writes each
   slide's words into its alternative text, so the captions do not list them.
 - **Look at the set as an owner:** snapshot every slide, look at each alone and small, then in order. Would you swipe?

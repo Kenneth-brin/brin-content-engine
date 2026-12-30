@@ -135,13 +135,18 @@ class Claude:
 
     def structured(
         self, *, step: str, model: str, system: str, prompt: str, schema: dict, effort: str, max_tokens: int = DEFAULT_MAX_TOKENS,
-        images: list[bytes] | None = None,
+        images: list[bytes | tuple[str, bytes]] | None = None,
     ) -> dict:
-        """One JSON answer. `images` (JPEGs) go before the prompt, for a question about a picture."""
+        """One JSON answer. `images` (JPEGs, each with a name when its place matters) go before the prompt, for a question
+        about a picture."""
         content: str | list[dict] = prompt
         if images:
-            content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                                    "data": base64.b64encode(jpg).decode()}} for jpg in images]
+            content = []
+            for item in images:
+                name, jpg = item if isinstance(item, tuple) else ("", item)
+                content += [{"type": "text", "text": f"{name}:"}] if name else []
+                content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                            "data": base64.b64encode(jpg).decode()}})
             content.append({"type": "text", "text": prompt})
         response = self.create(
             step=step,

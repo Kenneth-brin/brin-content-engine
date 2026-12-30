@@ -82,6 +82,9 @@ def page_problems(page: Path, marks: list) -> list[str]:
             problems.append(f"slides: slide {n} has {len(words)} words: at most {MAX_WORDS_A_SLIDE}")
     if _number(reader.root or "") != count:
         problems.append(f'slides: the root lasts one second a slide: data-duration="{count}"')
+    if "assets/brand/" not in html:
+        problems.append(f"slides: the Brin mark is missing: put it on slide {count} (assets/brand/mark.png, beside the "
+                        "words Brin Front Desk, data-label)")
     if loose := [m.text for m in marks if not m.slide]:
         problems.append(f'slides: "{loose[0][:40]}" is not inside a slide')
     small = sorted({float(x) for x in re.findall(r"font-size\s*:\s*([0-9.]+)px", html) if float(x) < MIN_TEXT_PX})
@@ -126,7 +129,8 @@ as on your phone. Four jobs.
 4. As someone checking the facts below: list in misleads anything that makes the product look like something it is not.
    A phone call drawn as text messages is the usual one. certain=true only when most owners would leave believing
    something the facts contradict. Our rule is that callers and clients have no names: never ask for one.
-For each problem give the slide's number and the smallest change that would fix it, one sentence each. You are not
+For each problem give the slide's number (the name above its picture, never a number printed on it) and the
+smallest change that would fix it, one sentence each. You are not
 judging taste or brand rules, and it need not be the best carousel you saw today."""
 
 SWIPE_SCHEMA = {
@@ -154,7 +158,17 @@ SWIPE_SCHEMA = {
 }
 
 
-def swipe_test(claude, kb: KnowledgeBase, pictures: list[bytes], count: int, idea: Idea | None, message: str) -> list[str]:
+def looked_before(before: list[str] | None) -> str:
+    """For a second look, after a fix: what the first found. Without it every look starts a new list of small things."""
+    if not before:
+        return ""
+    return ("\n\nYou looked at this post before it was changed and found:\n" + "\n".join(f"- {p}" for p in before)
+            + "\n\nFirst say which of these are still there. Add something new only when it would make an owner leave, when they "
+            "could not read it, when the change broke it, or when it misleads: always say what misleads.")
+
+
+def swipe_test(claude, kb: KnowledgeBase, pictures: list[bytes], count: int, idea: Idea | None, message: str,
+               before: list[str] | None = None) -> list[str]:
     """The whole set as an owner meets it: does the cover stop them, do they swipe on, can they read it, is it true."""
     if len(pictures) != count or not count:
         return [f"slides: {len(pictures)} of {count} slides could be pictured to judge them"]
@@ -162,8 +176,9 @@ def swipe_test(claude, kb: KnowledgeBase, pictures: list[bytes], count: int, ide
     verdict = claude.structured(
         step="content.brag-swipe", model=OPUS, system=SWIPE_SYSTEM, schema=SWIPE_SCHEMA, effort="medium", max_tokens=8000,
         prompt=f"{kind}The {count} slides are above, in order. What the post means to say: {message or 'not written down'}\n\n"
-               f"What the product does today:\n{_section(kb, 'Features')}\n\nNever shown or said:\n{_section(kb, 'Do Not Say')}",
-        images=pictures)
+               f"What the product does today:\n{_section(kb, 'Features')}\n\nNever shown or said:\n{_section(kb, 'Do Not Say')}"
+               + looked_before(before),
+        images=[(f"Slide {n}", jpg) for n, jpg in enumerate(pictures, 1)])
 
     def listed(key: str) -> list[str]:
         return [str(x).strip() for x in verdict.get(key) or [] if str(x).strip()]

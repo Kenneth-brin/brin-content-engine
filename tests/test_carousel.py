@@ -75,6 +75,7 @@ def test_the_starter_is_a_clean_carousel(tmp_path):
     ('data-start="0" data-duration="5"', 'data-start="0" data-duration="6"', 'the root lasts one second a slide: data-duration="5"'),
     ("Save this for Monday.", "Save this " + "for Monday " * 25, "slide 5 has 55 words: at most 45"),
     ('<section class="clip slide" id="s5" data-slide="5"', '<section class="clip slide" id="s5"', "the page has 4"),
+    ("assets/brand/mark.png", "assets/x.png", "the Brin mark is missing: put it on slide 5"),
     ("font-size: 104px", "font-size: 24px", "text of 24 px cannot be read on a phone"),
     ('<p class="big" data-text>Save this for Monday.</p>', "", None),
 ])
@@ -119,6 +120,7 @@ def test_the_gate_looks_at_every_slide_once(services, tmp_path):
     assert studio.at == [0.5, 1.5, 2.5, 3.5, 4.5]
     seen = fake.calls[-1]["messages"][0]["content"]
     assert sum(part.get("type") == "image" for part in seen) == 5
+    assert [part["text"] for part in seen[:-1] if part["type"] == "text"] == [f"Slide {n}:" for n in range(1, 6)]
     assert "Write your answers down once." in seen[-1]["text"]
     assert not (tmp_path / "slides").exists()
 
