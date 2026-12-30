@@ -22,7 +22,7 @@ import json
 import re
 import shutil
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
@@ -32,10 +32,10 @@ from ..config import zone
 from ..costs import Usage, cost_of
 from ..prices import UnknownModel
 from ..knowledge import KnowledgeBase
-from ..llm import OPUS
+from ..llm import OPUS, LLMError, Truncated
 from ..models import Idea
 from . import captions as cap
-from . import director
+from . import director, narration
 from .editor import ACCEPTED_WARNINGS, FACES, SENTENCES, UI_LABELS, _FORBIDDEN_JS, detail_problem, label_problem, said_problem
 from .lines import ACCEPTED_SHAPE, OFFER_SHAPE
 from .script import _idea_block, _lines_block, _pain_point_block, _product_facts, _section
@@ -55,6 +55,7 @@ SKILLS = ("brag", "brin-reel-style", *HYPERFRAMES_SKILLS)
 CLI = "npx --yes hyperframes@0.10.22"
 MUSIC_CREDIT = "Music: Sascha Ende, ende.app (CC BY 4.0)"
 BOARD_FILE = "STORYBOARD.md"  # the director's plan, beside reel/, for the builder and for the watch test
+VOICE_FILE, VOICE_LINES = "VOICE.md", "voice.json"  # the narrator's lines, for the builder and for code
 RECENT_FILE = "recent.json"  # the recent posts, beside reel/, for the agent's own lock check
 
 # The kit's palette (measured from the reference reel) on top of the series' colours, and the brand's own colours
@@ -188,8 +189,28 @@ Today is {today:%A} {today.day} {today:%B %Y} ({zone().key}). Any date shown is 
 """
 
 
+@dataclass(frozen=True)
+class Voice:
+    """The narrator's lines, recorded: where they are and when each is said."""
+
+    recorded: Path
+    lines: list
+
+
+def give_voice(board: dict | None, folder: Path, cli: str) -> tuple[dict | None, Voice | None]:
+    """Record the storyboard's narrator and stretch its scenes to fit. Without a voice, the storyboard as it was, silent."""
+    if not board or board.get("narrator") not in narration.NARRATORS:
+        return board, None
+    lengths = narration.record(board, folder, cli)
+    fitted = narration.fit(board, lengths) if lengths else None
+    if fitted is None:
+        return {**board, "narrator": "none", "scenes": [{**s, "voice": ""} for s in board["scenes"]]}, None
+    return fitted[0], Voice(folder, fitted[1])
+
+
 def prepare(workspace: Path, kb: KnowledgeBase, idea: Idea, today: date, feedback: str | None = None,
-            still: bool = False, recent: list[RecentPost] | None = None, board: dict | None = None) -> dict[str, Path]:
+            still: bool = False, recent: list[RecentPost] | None = None, board: dict | None = None,
+            voice: "Voice | None" = None) -> dict[str, Path]:
     if workspace.exists():
         shutil.rmtree(workspace)
     skills_dir = workspace / ".claude" / "skills"
@@ -212,6 +233,12 @@ def prepare(workspace: Path, kb: KnowledgeBase, idea: Idea, today: date, feedbac
     (workspace / "BRIEF.md").write_text(brief(kb, idea, today, feedback, recent), encoding="utf-8")
     if board:
         (workspace / BOARD_FILE).write_text(director.board_text(board, idea), encoding="utf-8")
+    for made in (voice.recorded if voice else Path("none")).glob("*.wav"):
+        (workspace / "reel" / "assets" / "voice").mkdir(exist_ok=True)
+        shutil.copy2(made, workspace / "reel" / "assets" / "voice" / made.name)
+    if voice:
+        (workspace / VOICE_FILE).write_text(narration.sheet(voice.lines, board["narrator"]), encoding="utf-8")
+        (workspace / VOICE_LINES).write_text(json.dumps([asdict(line) for line in voice.lines]), encoding="utf-8")
     if idea.style in director.styles():
         style = director.styles()[idea.style]
         (workspace / "STYLE.md").write_text(f"# {style.name}\n\n{style.guide}\n", encoding="utf-8")
@@ -285,8 +312,11 @@ never swap the idea for a safer one; build the hero moment first and give it the
 it yourself. Read BRIEF.md (its kind and its recent posts), the skill's "The three kinds" and CLEAN.md too. The kit (kit/)
 and the pattern reel (patterns/) show how pieces are built cleanly: borrow a move or a card, never their story, their
 scenes or their order. Your project is reel/ (an empty page with the fonts, the palette and the moves). Format: vertical
-1080x1920, 60 fps (data-fps on the root), 15 to 30 s, no voiceover. Before you stop, snapshot 0, 1 and 2 s (frame 0 is the cover on
-the grid) and run `python -m engine.content.brag_agent motion reel`: it drafts the film and says where nothing moves.
+1080x1920, 60 fps (data-fps on the root), 15 to 32 s. When VOICE.md is there, a narrator has been
+recorded: put it in exactly as VOICE.md says; without it there is no voiceover. Before you stop, snapshot 0, 1 and 2 s
+(frame 0 is the cover on
+the grid) and run `python -m engine.content.brag_agent motion reel`: it drafts the film and says where nothing moves
+and where things run into each other. Fix those; an overlap may stay only when it is the point of the shot.
 Work in this folder only. When reel/ passes `npx --yes hyperframes@0.10.22 check` with 0 errors and no layout warnings,
 and reel/captions.json and reel/NOTES.md are written, stop. Before you stop, run
 `python -m engine.content.brag_agent locks reel` (code's own checks on your page and captions; add `--still` for a
@@ -626,7 +656,7 @@ def glance(claude, studio, reel: Path, idea: Idea | None) -> list[str]:
         return ["glance: no picture of the still could be taken to judge it"]
     verdict = claude.structured(step="content.brag-glance", model=OPUS, system=GLANCE_SYSTEM,
                                 prompt=glance_prompt(idea, written_message(reel)), schema=GLANCE_SCHEMA,
-                                effort="medium", max_tokens=2000, images=[pictures[0][1]])
+                                effort="medium", max_tokens=6000, images=[pictures[0][1]])
     if verdict.get("clear") is True and verdict.get("on_message") is True:
         return []
     took = str(verdict.get("takeaway") or "").strip()
@@ -674,7 +704,7 @@ def stop_test(claude, studio, reel: Path, idea: Idea | None) -> list[str]:
     kind = f" It is meant to be {KIND_WORDS[idea.kind].lower()}." if idea is not None and idea.kind in KIND_WORDS else ""
     verdict = claude.structured(step="content.brag-stop", model=OPUS, system=STOP_SYSTEM,
                                 prompt=f"The frames at 0, 1 and 2 seconds are above, in order.{kind}", schema=STOP_SCHEMA,
-                                effort="medium", max_tokens=2000, images=[jpg for _, jpg in pictures])
+                                effort="medium", max_tokens=6000, images=[jpg for _, jpg in pictures])
     if verdict.get("cover_works") is True and verdict.get("hook_lands") is True:
         return []
     listed = [str(x).strip() for x in verdict.get("problems") or [] if str(x).strip()]
@@ -700,8 +730,8 @@ def still_problems(film) -> list[str]:
 
 
 WATCH_SYSTEM = """You are the owner of a small US med spa, scrolling Instagram between clients with the sound off. You see a whole
-reel from Brin Front Desk (a virtual assistant that answers a med spa's phone) as one frame every 2.5 seconds, in
-order. Two jobs.
+reel from Brin Front Desk (a virtual assistant that answers a med spa's phone) as one frame every 1.25 seconds, in
+order. Three jobs.
 1. As that owner: would you stay to the end? If not, say at which second you would leave and why. Reasons people
    leave: the point is already clear and nothing new is coming, the same screen or layout again, a blank or nearly empty
    screen, too much to read, a list, an advert that starts too early. Being plain is not by itself a reason: say
@@ -710,6 +740,11 @@ order. Two jobs.
    common one: a phone call drawn as text messages. The product only answers calls. A call must read as a call (a call
    screen, a timer, a voice wave, words shown as captions or a transcript), never as a messaging app. Set certain=true
    only when most viewers would leave believing something the facts below contradict; anything smaller is certain=false.
+   Our rule is that callers and clients have no names ("Caller" and a number): never ask for one.
+3. As a motion designer: list in bumps every place where separate things run into each other by accident: an object over
+   words, two cards stacked so neither reads, a button over a figure, things passing through one another, something
+   cut off by what is in front. Not a clash: a thing held, worn or stood on, an object clearly in front of a background,
+   and an overlap that is plainly the point of the shot.
 The frames are moments from a moving film: something half typed, half faded or about to switch on is mid-animation, not
 a problem, and what the next frame settles is settled. For each problem give the second and the smallest change that
 would fix it, one sentence each. When the director's storyboard is given, also say whether its hero moment lands: hero_lands is
@@ -722,6 +757,7 @@ WATCH_SCHEMA = {
         "hero_lands": {"type": "boolean"},  # true when no storyboard is given
         "leaves_at": {"anyOf": [{"type": "number"}, {"type": "null"}]},
         "why": {"type": "array", "items": {"type": "string"}},
+        "bumps": {"type": "array", "items": {"type": "string"}, "description": "each with its second and how to part them"},
         "misleads": {
             "type": "array",
             "items": {
@@ -732,7 +768,7 @@ WATCH_SCHEMA = {
             },
         },
     },
-    "required": ["stays", "hero_lands", "leaves_at", "why", "misleads"],
+    "required": ["stays", "hero_lands", "leaves_at", "why", "bumps", "misleads"],
     "additionalProperties": False,
 }
 
@@ -743,7 +779,7 @@ def watch_test(claude, kb: KnowledgeBase, film, idea: Idea | None, board: str = 
     kind = f"It is meant to be {KIND_WORDS[idea.kind].lower()}. " if idea is not None and idea.kind in KIND_WORDS else ""
     times = ", ".join(f"{t:g}" for t, _ in film.frames)
     verdict = claude.structured(
-        step="content.brag-watch", model=OPUS, system=WATCH_SYSTEM, schema=WATCH_SCHEMA, effort="medium", max_tokens=3000,
+        step="content.brag-watch", model=OPUS, system=WATCH_SYSTEM, schema=WATCH_SCHEMA, effort="medium", max_tokens=8000,
         prompt=f"{kind}The reel lasts {film.seconds:.0f} s; the frames above are at {times} s.\n\nWhat the product does today:\n"
                f"{_section(kb, 'Features')}\n\nNever shown or said:\n{_section(kb, 'Do Not Say')}"
                + (f"\n\nThe director's storyboard:\n{board}" if board else ""),
@@ -751,6 +787,7 @@ def watch_test(claude, kb: KnowledgeBase, film, idea: Idea | None, board: str = 
     # A clear false impression must go; a doubt is worth the cheap fix, not the reel.
     problems = [f"{'misleads' if m.get('certain') is True else 'watch'}: a viewer may believe: {m.get('believes')} Fix: {m.get('fix')}"
                 for m in verdict.get("misleads") or []]
+    problems += [f"clash: {str(x).strip()}" for x in verdict.get("bumps") or [] if str(x).strip()]
     if board and verdict.get("hero_lands") is False:
         problems.append("watch: the director's hero moment does not land; make it larger, hold it longer or give it more room")
     if verdict.get("stays") is not True:
@@ -759,6 +796,16 @@ def watch_test(claude, kb: KnowledgeBase, film, idea: Idea | None, board: str = 
         why = " ".join(str(x).strip() for x in verdict.get("why") or [] if str(x).strip())
         problems.append(f"watch: an owner leaves {when}; {why or 'nothing new is coming'}")
     return problems
+
+
+def voice_problems(reel: Path, marks: list[Mark]) -> list[str]:
+    """When a narrator was recorded for this reel: every line is in the film, and on screen for whoever watches on mute."""
+    said = reel.resolve().parent / VOICE_LINES
+    if not said.is_file():
+        return []
+    lines = [narration.Line(**line) for line in json.loads(said.read_text(encoding="utf-8"))]
+    page = (reel / "index.html").read_text(encoding="utf-8")
+    return [f"voice: {p}" for p in narration.problems(page, [m.text for m in marks], lines)]
 
 
 def plan_beside(reel: Path) -> str:
@@ -770,18 +817,21 @@ def plan_beside(reel: Path) -> str:
 def reel_tests(claude, kb: KnowledgeBase, studio, reel: Path, idea: Idea | None) -> list[str]:
     """What only looking can tell about a reel: does it stop an owner, does it move, do they stay, is it true."""
     problems = stop_test(claude, studio, reel, idea)
-    drafts = reel.parent / "film"  # outside reel/, so nothing of it is posted
+    # Outside reel/, so nothing of them is posted; two folders, as Chrome may hold the first a moment longer.
+    drafts, copy = reel.parent / "film", reel.parent / "clash"
     try:
+        problems += [f"clash: {c}" for c in studio.clashes(template_for(reel, "film"), copy)]
         film = studio.film(template_for(reel, "film"), drafts)
     finally:
-        shutil.rmtree(drafts, ignore_errors=True)
+        for folder in (drafts, copy):
+            shutil.rmtree(folder, ignore_errors=True)
     if film is None or not film.frames:
         return problems + ["watch: the reel could not be drafted to watch it"]
     return problems + still_problems(film) + watch_test(claude, kb, film, idea, plan_beside(reel))
 
 
 # A matter of judgement, not of truth or of a broken page: worth the cheap fixes, never worth throwing a reel away for.
-SOFT = ("stop:", "still:", "watch:")
+SOFT = ("stop:", "still:", "watch:", "clash:")
 
 
 def only_soft(problems: list[str]) -> bool:
@@ -801,6 +851,7 @@ def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, 
 
     def gate(reel: Path) -> list[str]:
         problems, marks = check_page(reel / "index.html")
+        problems += voice_problems(reel, marks)
         problems += [f"repeats: {p}" for p in repeat_problems([(m.kind, m.text) for m in marks], recent or [], plan_beside(reel))]
         written = read_captions(reel)
         final: dict[str, str] = {}
@@ -844,16 +895,23 @@ def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: dat
               ceiling: float, env: dict[str, str], feedback: str | None = None,
               on_log: Callable[[str], None] = lambda line: None, runner=None, cli: str = CLI,
               still: bool = False, gate: Callable[[Path], list[str]] | None = None,
-              recent: list[RecentPost] | None = None) -> ReelOutcome:
+              recent: list[RecentPost] | None = None, voice: bool = False) -> ReelOutcome:
     """One reel: prepare the workspace, run the session with the gate every post goes through, then keep only reel/.
     Never raises for a reel that did not pass: the outcome says why, and what it cost (the flow records it)."""
     runner = runner or run_session
-    board = director.storyboard(claude, kb, idea, recent or [], brief(kb, idea, today, None, recent), feedback, still)
-    prepare(workspace, kb, idea, today, feedback, still, recent, board)
+    board = director.storyboard(claude, kb, idea, recent or [], brief(kb, idea, today, None, recent), feedback, still,
+                                voice)
+    recorded = workspace.with_name(workspace.name + "-voice")  # beside the workspace, which prepare() starts afresh
+    on_log("recording the narrator")
+    board, narrator = give_voice(board, recorded, cli)
+    prepare(workspace, kb, idea, today, feedback, still, recent, board, narrator)
+    shutil.rmtree(recorded, ignore_errors=True)
     # The session builds only: fixing inside it re-reads its whole conversation every turn ($2.76 for 5 turns).
     session = runner(workspace, AgentLimits(budget_usd=build_budget(ceiling), fix_rounds=0), env=env, model=OPUS,
                      on_log=on_log, gate=None, prompt=STILL_PROMPT if still else PROMPT)
     notes = [line for line in session.log if line.startswith(("[cost]", "[stop]", "[ceiling]"))]
+    if narrator:
+        notes.insert(0, f"[narrator] {board['narrator']}: " + " / ".join(line.text for line in narrator.lines))
     notes.insert(0, f"[director] {board['message']} Hero moment: {board['hero_moment']}" if board else "[director] no storyboard")
     for extra in (".claude", "kit", "patterns", "reference", "still"):  # the copies it worked from: megabytes a reel
         shutil.rmtree(workspace / extra, ignore_errors=True)
@@ -887,7 +945,7 @@ def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: dat
         for f, content in kept:
             f.write_bytes(content)
         problems = []
-        notes.append("[kept] what is left is a matter of judgement (stop, still, watch); the founder decides")
+        notes.append("[kept] what is left is a matter of judgement (stop, still, watch, clash); the founder decides")
     if problems:
         return ReelOutcome("failed", cost_usd=session.cost_usd, notes=notes,
                            reason="It did not pass the checks every post goes through: " + "; ".join(problems)[:1900])
@@ -922,6 +980,10 @@ The page's rules (code checks them again after your edits):
   pulse) over exactly those seconds, or move the next change earlier.
 - A "watch:" problem says where an owner would leave: cut or shorten what bores there, or bring the next beat forward,
   and shift the later times with it so nothing overlaps and the film still ends on its sign-off.
+- A "voice:" problem means a recorded line is missing from the film, or is not on screen word for word while it is said.
+- A "clash:" problem means things run into each other: let the first leave completely before the next arrives in that place
+  (shift the arrival later or the exit earlier), or move one of them so both have their own space with 40 px between
+  them. When the overlap is the point of the shot (a word crushed by a card), leave it.
 - A "misleads:" problem must be gone: change the picture, not only a word (a phone call reads as a call: a call bar
   with a timer and a voice wave, the words as captions, not message bubbles in a messaging screen).
 - A "glance:" problem means an owner scrolling past did not get the image's point in two seconds. Make the headline
@@ -951,16 +1013,27 @@ FIX_SCHEMA = {
 
 def fix_page(claude, reel: Path, problems: list[str], still: bool = False) -> list[str]:
     """One cheap Claude call (the page and captions only, not the agent's whole conversation) that returns exact edits
-    for what the gate found. Applies each edit whose text occurs exactly once; returns the ones it could not apply."""
+    for what the gate found. Applies each edit whose text occurs exactly once; returns the ones it could not apply.
+    An answer that does not come (cut off on a long page, or declined) changes nothing and never loses the reel."""
     page, captions = (reel / "index.html").read_text(encoding="utf-8"), (reel / "captions.json")
     sentences = "\n".join(f"- {s}" for s in SENTENCES)
-    prompt = ("What code found:\n" + "\n".join(f"- {p}" for p in problems)
-              + f"\n\nThe product's exact sentences (data-said):\n{sentences}\n\nThe screen labels (data-label): "
+    rest = (f"\n\nThe product's exact sentences (data-said):\n{sentences}\n\nThe screen labels (data-label): "
               + ", ".join(sorted(UI_LABELS)) + f"\n\nThis is a {'4:5 image' if still else 'reel'}.\n\n"
               + f"captions.json:\n{captions.read_text(encoding='utf-8') if captions.is_file() else '{}'}\n\n"
               + f"index.html:\n{page}")
-    answer = claude.structured(step="content.brag-fix", model=OPUS, system=FIX_SYSTEM, prompt=prompt,
-                               schema=FIX_SCHEMA, effort="medium")
+
+    def ask(found: list[str], effort: str, note: str = "") -> dict:
+        return claude.structured(step="content.brag-fix", model=OPUS, system=FIX_SYSTEM, schema=FIX_SCHEMA, effort=effort,
+                                 prompt="What code found:\n" + "\n".join(f"- {p}" for p in found) + note + rest)
+
+    try:
+        try:
+            answer = ask(problems, "medium")
+        except Truncated:  # too much at once: the few that matter most, those that would lose the reel first
+            few = sorted(problems, key=lambda p: p.startswith(SOFT))[:3]
+            answer = ask(few, "low", "\n\nMake the fewest and shortest edits that fix these.")
+    except LLMError as exc:
+        return [f"nothing (no answer: {exc})"]
     unapplied = []
     for edit in answer.get("edits") or []:
         target = reel / str(edit.get("file"))
@@ -1001,6 +1074,7 @@ def agent_env(api_key: str, inherited: dict[str, str] | None = None) -> dict[str
 def locks_report(reel: Path, still: bool = False) -> list[str]:
     """Code's own page and caption checks, as the agent runs them on itself before handing back (links stand in)."""
     problems, marks = check_page(reel / "index.html")
+    problems += voice_problems(reel, marks)
     recent = reel.resolve().parent / RECENT_FILE
     if recent.is_file():
         found = repeat_problems([(m.kind, m.text) for m in marks], load_recent(recent.read_text(encoding="utf-8")), plan_beside(reel))
@@ -1044,7 +1118,8 @@ if __name__ == "__main__":  # python -m engine.content.brag_agent locks reel [--
             sys.exit("The film could not be drafted: run the hyperframes check first.")
         frozen = ", ".join(f"{s:.1f}-{s + n:.1f}" for s, n in made.stills) or "none"
         print(f"{made.seconds:.1f} s; nothing moves at: {frozen}")
-        print("\n".join(still_problems(made)) or "clean")
+        clashes = Studio(CLI).clashes(template_for(Path(args[1]).resolve(), "film"), Path(args[1]).resolve().parent / "clash")
+        print("\n".join([*still_problems(made), *(f"clash: {c}" for c in clashes)]) or "clean")
         sys.exit(0)
     if len(args) < 2 or args[0] != "locks":
         sys.exit("usage: python -m engine.content.brag_agent locks <reel folder> [--still] | motion <reel folder>")

@@ -103,11 +103,15 @@ Every setting, with its default, is listed in [../.env.example](../.env.example)
    marketing with their kind (super creative, educational, selling) and video style.
 2. **After the pick** it writes a storyboard, and the video agent films it in that style (agent/director/styles).
 3. **The checks** (engine/content/brag_agent.py, make_gate): the page and caption rules, repeats of recent posts, the brand
-   review, then three that look at the film: would it stop an owner, does it freeze, would they stay. Those three lead to
-   cheap fixes but never throw a finished reel away; anything untrue or misleading does.
+   review, then four that look at the film: would it stop an owner, does it freeze, does anything bump into anything, would
+   they stay. Those four lead to cheap fixes but never throw a finished reel away; anything untrue or misleading does.
 4. **What it costs:** about $3 to $3.50 a post in all. The dashboard's Spend page shows it by step.
 
-To change the taste, edit words, not code: agent/director/DIRECTOR.md (ideas), STORYBOARD.md (plans), styles/*.md (looks),
+**The narrator** (a spoken voice, free, made on our own server) is off until `BRAG_VOICE_ENABLED=1` is set in Railway. It
+needs roughly 1 GB of memory while it speaks, so try it on one post first. If it cannot speak, the reel is made without it.
+
+To change the taste, edit words, not code: agent/director/DIRECTOR.md (ideas), STORYBOARD.md (plans), NARRATION.md (the
+narrator), styles/*.md (looks),
 agent/skills/brin-reel-style/SKILL.md (what is always Brin).
 
 ## Known situations

@@ -18,8 +18,8 @@ from pathlib import Path
 
 repo, out = Path(sys.argv[1]), Path(sys.argv[2])
 which = sys.argv[3]
-still = "--still" in sys.argv
-numbers = [a for a in sys.argv[4:] if a != "--still"]
+still, voice = "--still" in sys.argv, "--voice" in sys.argv
+numbers = [a for a in sys.argv[4:] if not a.startswith("--")]
 budget = float(numbers[0]) if numbers else (2.0 if still else 3.0)
 for line in (repo / ".env").read_text(encoding="utf-8").splitlines():
     line = line.strip()
@@ -97,7 +97,7 @@ def on_log(line: str) -> None:
 claude = Claude(services)
 links = links_for(today, idea.stream, 0)
 made = make_reel(claude, kb, idea, workspace, today, links, budget, agent_env(os.environ["ANTHROPIC_API_KEY"]),
-                 on_log=on_log, cli=CLI, still=still, recent=recent)
+                 on_log=on_log, cli=CLI, still=still, recent=recent, voice=voice)
 log_file.close()
 review = float(sum(u.cost_usd for u in services.sessions().scalars(select(UsageEntry))))  # the review and fixes
 print(f"{'IMAGE' if still else 'REEL'}: {made.status} | agent ${made.cost_usd:.2f} + review/fixes ${review:.2f} = "

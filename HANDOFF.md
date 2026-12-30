@@ -127,6 +127,14 @@ live in the poster (LINKEDIN_ORG_ID, LINKEDIN_TOKEN, LINKEDIN_VERSION, LIVE_PLAT
 feedback, Zenoti figures, Instagram bio link, baselines). Then watch the first live runs and improve from use.
 Small backlog: check-settings as root, a bigger subject in reels, quote an answer (not the disclosure) on stills.
 
+**Status 2026-12-30: live since 23 Dec; the director and ten video styles are on main (PR #29).** On the branch
+clean-motion-and-narration (not merged yet): the collision check (Studio.clashes), the narrator (engine/content/narration.py,
+Kokoro, off until BRAG_VOICE_ENABLED=1; try it on Railway's memory first), scenes that must follow with But or So and the
+cold listen (director.cold_listen: the spoken lines alone must say what is wanted, what stops it and what changes), and a
+cut-off fixer answer no longer loses a finished reel. Next: carousels (engine and poster; marketing asked), a small library
+of approved faceless photos, then removing the older reel makers after a week or two of good live runs. Marketing's worry is
+that people do not watch or leave early: note each reel's average watch time from Instagram.
+
 Clock (22 Dec): every schedule time follows SCHEDULE_TIMEZONE (engine/config.py zone(); default US Central).
 The team works Manila hours, so production sets Asia/Manila: research 6 AM, ideas 8 AM, reminder noon, pick
 3 PM, Friday summary 4 PM, all Manila. The dashboard gets it at build time (Dockerfile ARG to

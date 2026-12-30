@@ -67,12 +67,18 @@ COPY --from=web /web/.next/standalone ./web
 COPY --from=web /web/.next/static ./web/.next/static
 COPY --from=web /web/public ./web/public
 
+# The narrator (BRAG_VOICE_ENABLED): Kokoro in its own environment, away from the engine's packages.
+RUN python -m venv /opt/kokoro && /opt/kokoro/bin/pip install --no-cache-dir kokoro-onnx==0.7.0 soundfile==0.14.0
+ENV HYPERFRAMES_PYTHON=/opt/kokoro/bin/python
+
 # Run as an ordinary user, not root.
 RUN useradd --create-home --uid 10001 app && mkdir -p /app/renders && chown -R app /app
 USER app
 
 # Chrome headless shell, fetched now into the app user's cache, so no render waits on a download.
 RUN hyperframes browser ensure
+# The narrator's voice model, fetched now for the same reason; saying one word proves it works in this image.
+RUN hyperframes tts "Ready." --voice af_heart --output /tmp/ready.wav && test -s /tmp/ready.wav && rm /tmp/ready.wav
 # The HyperFrames skills the brag agent reads (hyperframes, hyperframes-cli, media-use), from the pinned package
 # itself (Apache-2.0): the same version as the renderer, no git, no download. Into ~/.claude/skills, where
 # engine/content/brag_agent.py looks for them.

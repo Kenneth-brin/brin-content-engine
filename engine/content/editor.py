@@ -340,7 +340,7 @@ class Film:
 
 
 DRAFT_FPS = 10
-FRAME_EVERY = 2.5
+FRAME_EVERY = 1.25
 STILL_FROM = 0.7
 
 
@@ -350,6 +350,22 @@ def still_stretches(report: str, seconds: float) -> list[tuple[float, float]]:
     lengths = [float(x) for x in re.findall(r"freeze_duration: ([0-9.]+)", report)]
     lengths += [round(seconds - s, 2) for s in starts[len(lengths):]]
     return list(zip(starts, lengths, strict=False))
+
+
+CLASH_CODES = {"content_overlap": "two texts run into each other", "text_occluded": "a text is covered by something"}
+_EXCUSE = re.compile(r' data-layout-allow-(?:overlap|occlusion)(?:="[^"]*")?')
+
+
+def clashes_in(report: dict) -> list[str]:
+    """The collisions in a check report, one line for each pair of things, with the first moment it happens."""
+    seen: dict[tuple, str] = {}
+    for f in (report.get("layout") or {}).get("findings") or []:
+        what = CLASH_CODES.get(f.get("code"))
+        if what is None or f.get("severity") == "info":  # info: words sliding past each other for a frame or two
+            continue
+        one, other = (re.split(r"[ >]", str(f.get(k) or ""))[0] for k in ("selector", "containerSelector"))
+        seen.setdefault((f["code"], one, other), f"at {float(f.get('time') or 0):.1f} s {what}: {one}" + (f" and {other}" if other else ""))
+    return list(seen.values())
 
 
 @dataclass
@@ -385,11 +401,26 @@ class Studio:
         return pictures
 
 
+    def clashes(self, template: Template, out: Path) -> list[str]:
+        """Things that run into each other, looked for at every start and end of every movement (the ordinary check looks
+        at nine moments). On a copy without the page's own excuses for overlapping. Empty when it could not look."""
+        out = Path(out).resolve()
+        shutil.rmtree(out, ignore_errors=True)
+        shutil.copytree(template.folder, out, ignore=shutil.ignore_patterns(".hyperframes", "*.mp3"))
+        page = out / "index.html"
+        page.write_text(_EXCUSE.sub("", page.read_text(encoding="utf-8")), encoding="utf-8")
+        try:
+            done = _run([*command_line(self.command), "check", ".", "--json", f"--safe-zone={SAFE_ZONE}", "--at-transitions",
+                         "--no-contrast", "--no-craft", "--max-issues=300"], out, CHECK_TIMEOUT_S)
+            return clashes_in(json.loads(done.stdout))
+        except (RenderError, json.JSONDecodeError):
+            return []
+
     def film(self, template: Template, out: Path) -> Film | None:
         """The whole reel, drafted small and fast. None when it could not be made."""
         out = Path(out).resolve()
         shutil.rmtree(out, ignore_errors=True)
-        out.mkdir(parents=True)
+        out.mkdir(parents=True, exist_ok=True)
         video = out / "draft.mp4"
         try:
             _run([*command_line(self.command), "render", ".", "--output", str(video), "--quality", "draft", "--fps", str(DRAFT_FPS),

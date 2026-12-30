@@ -28,7 +28,8 @@ def brag(content_services, tmp_path, monkeypatch):  # noqa: F811
     content_services.settings.renders_dir = tmp_path / "renders"
     seen = {"prepared": [], "sessions": 0, "result": None, "gates": 0, "gate_results": []}
 
-    def prepare(workspace, kb, idea, today, feedback=None, still=False, recent=None, board=None):
+    def prepare(workspace, kb, idea, today, feedback=None, still=False, recent=None, board=None, voice=None):
+        seen["voice"] = voice
         seen["recent"], seen["board"] = recent, board
         seen["prepared"].append({"workspace": workspace, "feedback": feedback, "still": still})
         shutil.rmtree(workspace, ignore_errors=True)
@@ -120,6 +121,21 @@ def test_a_reel_stopped_at_its_limit_is_not_made(brag, session):
     process_picks(services, client=client(), now=NOW)
     p = piece(session)
     assert p.status == FAILED and "spending limit" in (p.detail or "") and seen["gates"] == 0
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_the_narrator_is_offered_only_when_the_setting_says_so(brag, session, monkeypatch, on):
+    services, _ = brag
+    services.settings.brag_voice = on
+    asked = []
+
+    def plan(claude, kb, idea, recent, facts, feedback=None, still=False, voice=False):
+        asked.append(voice)  # and no plan: the builder then plans for itself
+
+    monkeypatch.setattr(brag_agent.director, "storyboard", plan)
+    seed_pick(session)
+    process_picks(services, client=client(), now=NOW)
+    assert asked == [on] and piece(session).status == SCRIPTED
 
 
 def test_a_reel_is_not_thrown_away_over_a_matter_of_taste(brag, session):
