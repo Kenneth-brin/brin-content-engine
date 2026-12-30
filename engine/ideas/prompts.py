@@ -163,7 +163,7 @@ REVIEW_SCHEMA = {
 # ---------------------------------------------------------------- rewrite
 
 REWRITE_SYSTEM = """You fix content ideas for Brin Front Desk that failed the compliance check. Keep each idea's point,
-format and evidence; change only the wording of its title, hook, angle and call to action so every listed problem is
+kind, story, format and evidence; change only the wording of its title, hook, angle and call to action so every listed problem is
 gone and no rule below is broken."""
 
 

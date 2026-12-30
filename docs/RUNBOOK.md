@@ -21,7 +21,7 @@ No secrets here: keys live only in Railway's variables and the owners' password 
 Who decides what: Xavier approves the budget and every post (in the poster); marketing picks the day's idea; Ramoel
 answers questions about the product facts in `docs/product-knowledge-base.md`.
 
-## A normal day (US Central, Monday to Friday)
+## A normal day (Manila time, on the run days: Monday, Wednesday and Friday)
 
 | Time | What happens | Who hears |
 |---|---|---|
@@ -97,7 +97,26 @@ Every setting, with its default, is listed in [../.env.example](../.env.example)
 - **Roll back:** Railway, the service, Deployments, an earlier deployment, Redeploy. If the bad change included a
   database migration, fix forward instead (a new pull request): the database stays on the newer layout.
 
+## How a post is made now (30 Dec 2026)
+
+1. **The director** (engine/content/director.py) writes ten concepts, a second reader marks them, and the best five go to
+   marketing with their kind (super creative, educational, selling) and video style.
+2. **After the pick** it writes a storyboard, and the video agent films it in that style (agent/director/styles).
+3. **The checks** (engine/content/brag_agent.py, make_gate): the page and caption rules, repeats of recent posts, the brand
+   review, then three that look at the film: would it stop an owner, does it freeze, would they stay. Those three lead to
+   cheap fixes but never throw a finished reel away; anything untrue or misleading does.
+4. **What it costs:** about $3 to $3.50 a post in all. The dashboard's Spend page shows it by step.
+
+To change the taste, edit words, not code: agent/director/DIRECTOR.md (ideas), STORYBOARD.md (plans), styles/*.md (looks),
+agent/skills/brin-reel-style/SKILL.md (what is always Brin).
+
 ## Known situations
+
+- **"Your credit balance is too low"** in a failed post: the Anthropic account has run out. Top up the organisation the key
+  belongs to (Console, Plans & Billing), then press nothing: the next idea is made as usual. A post that failed meanwhile
+  is not retried by itself.
+- **A reel "rendered at 30 frames a second"** in the notes: 60 was too slow on this server. The reel is fine.
+- **"[kept]" in a post's notes:** the reviewers still had a remark after the fixes, a matter of taste. Watch it before approving.
 
 - **The service restarts during a render:** memory. Set `RENDER_WORKERS=1`.
 - **`/health` says the database is unreachable:** Supabase pauses a free project after a week without activity (a

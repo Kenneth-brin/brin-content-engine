@@ -307,7 +307,8 @@ def _lines_block() -> str:
 
 
 def _idea_block(idea: Idea) -> str:
-    return json.dumps({"title": idea.title, "pain_point": idea.stream, "hook": idea.hook, "angle": idea.angle,
+    kind = {"kind": idea.kind} if idea.kind else {}
+    return json.dumps({"title": idea.title, **kind, "pain_point": idea.stream, "hook": idea.hook, "angle": idea.angle,
                        "cta": idea.cta}, indent=1, ensure_ascii=False)
 
 

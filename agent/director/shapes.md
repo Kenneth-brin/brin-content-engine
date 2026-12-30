@@ -1,0 +1,10 @@
+- escalation: the same beat again and again, each time bigger or worse, until it breaks or is answered
+- reversal: it looks like one thing, then one change shows it was another all along
+- side-by-side: two people or two places at the same moment; the difference between them is the story
+- one-take: one place, one unbroken move; the world changes while we look at it
+- countdown: something is running out or filling up, and we can see how much is left
+- whodunit: a small mystery with clues; the answer lands late
+- demonstration: one task from start to finish, shown working, with nothing explained that can be seen
+- myth-check: a thing everyone believes, tested on screen, then put right
+- pov: the viewer is the caller, the phone, the owner or the empty desk, and sees only what they would see
+- loop: the end is the beginning; watching it again makes sense of it

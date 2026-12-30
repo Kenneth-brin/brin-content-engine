@@ -11,8 +11,10 @@ from dataclasses import dataclass
 from datetime import date
 from html import escape
 
-from ..models import EVERGREEN, Idea
 from ..config import zone_words
+from ..content.director import style_name
+from ..content.variety import KIND_WORDS
+from ..models import EVERGREEN, Idea
 from .trail import age_phrase
 
 PAPER, INK, ACCENT, MUTED = "#faf7f1", "#1e1810", "#4356c9", "#6b6257"
@@ -45,10 +47,15 @@ def _trail(idea: Idea, day: date) -> str:
     return f"{idea.evidence_summary} {age_phrase(idea.newest_evidence_on, day)}"
 
 
+def _what(idea: Idea) -> str:
+    """The kind, the style and the format: "Super creative, Drawn story, Reel (9:16)"."""
+    return ", ".join(x for x in (KIND_WORDS.get(idea.kind or ""), style_name(idea.style), FORMAT_NAMES.get(idea.format, idea.format)) if x)
+
+
 def _idea_text(n: int, idea: Idea, pick_url: str, day: date) -> str:
     lines = [
         f"{n}. {idea.title}",
-        f"   {FORMAT_NAMES.get(idea.format, idea.format)} | {LABELS.get(idea.label, idea.label)}",
+        f"   {_what(idea)} | {LABELS.get(idea.label, idea.label)}",
         f"   Hook: {idea.hook}",
         f"   Angle: {idea.angle}",
         f"   Call to action: {idea.cta}",
@@ -70,7 +77,7 @@ def _idea_html(n: int, idea: Idea, pick_url: str, day: date) -> str:
     )
     return (
         f'<div style="background:#ffffff;border:1px solid #e8e1d6;border-radius:14px;padding:18px 20px;margin:0 0 16px">'
-        f'<div style="font-size:12px;color:{MUTED}">{n}. {escape(FORMAT_NAMES.get(idea.format, idea.format))} &middot; '
+        f'<div style="font-size:12px;color:{MUTED}">{n}. {escape(_what(idea))} &middot; '
         f'{escape(LABELS.get(idea.label, idea.label))}</div>'
         f'<h2 style="font-size:18px;margin:6px 0 10px;color:{INK}">{escape(idea.title)}</h2>'
         f'<p style="margin:6px 0"><b>Hook:</b> {escape(idea.hook)}</p>'
@@ -107,7 +114,7 @@ def ideas_email(day: date, ideas: list[Idea], pick_urls: list[str], suggest_url:
         intro = f"New ideas from your suggestion: \"{suggestion}\". Pick one, or the earlier ideas still stand."
     else:
         subject = f"{n} content ideas for {_day(day)}"
-        intro = f"Today's {n} content ideas, strongest first. Pick the one to make."
+        intro = f"Today's {n} content ideas, the engine's first choice on top. Pick the one to make."
     text = "\n\n".join([intro, *(_idea_text(i + 1, idea, url, day) for i, (idea, url) in enumerate(zip(ideas, pick_urls, strict=True)))])
     if suggest_url:
         text += f"\n\nNone fit? Suggest something: {suggest_url}"

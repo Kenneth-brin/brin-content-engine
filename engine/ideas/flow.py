@@ -338,8 +338,9 @@ def _save_and_send(
         for rank, p in enumerate(prepared, start=1):
             d = p.draft
             idea = Idea(
-                batch_id=batch.id, rank=rank, title=d.title, format=d.format, stream=d.stream, hook=d.hook, angle=d.angle,
-                cta=d.cta, label=p.label, cluster_id=d.theme_id, evidence_summary=p.summary, sources=p.sources,
+                batch_id=batch.id, rank=rank, title=d.title, format=d.format, kind=d.kind, style=d.style, shape=d.shape,
+                stream=d.stream, hook=d.hook, angle=d.angle, cta=d.cta, label=p.label,
+                cluster_id=d.theme_id, evidence_summary=p.summary, sources=p.sources,
                 newest_evidence_on=p.newest, status=PROPOSED, gate_notes="\n".join(d.notes) or None,
                 banked_from_id=p.banked_from_id,
             )
@@ -347,8 +348,9 @@ def _save_and_send(
             ideas.append(idea)
         for d in dropped:
             session.add(Idea(
-                batch_id=batch.id, rank=0, title=d.title, format=d.format, stream=d.stream, hook=d.hook, angle=d.angle,
-                cta=d.cta, label="dropped", cluster_id=d.theme_id, evidence_summary="", sources="[]", status=DROPPED,
+                batch_id=batch.id, rank=0, title=d.title, format=d.format, kind=d.kind, style=d.style, shape=d.shape,
+                stream=d.stream, hook=d.hook, angle=d.angle, cta=d.cta, label="dropped",
+                cluster_id=d.theme_id, evidence_summary="", sources="[]", status=DROPPED,
                 gate_notes="\n".join(d.notes), banked_from_id=d.banked_from_id,  # a dropped copy uses up its original
             ))
         summary = f"{len(ideas)} idea(s) passed the gate, {len(dropped)} dropped."

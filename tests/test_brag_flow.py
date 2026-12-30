@@ -28,7 +28,8 @@ def brag(content_services, tmp_path, monkeypatch):  # noqa: F811
     content_services.settings.renders_dir = tmp_path / "renders"
     seen = {"prepared": [], "sessions": 0, "result": None, "gates": 0, "gate_results": []}
 
-    def prepare(workspace, kb, idea, today, feedback=None, still=False):
+    def prepare(workspace, kb, idea, today, feedback=None, still=False, recent=None, board=None):
+        seen["recent"], seen["board"] = recent, board
         seen["prepared"].append({"workspace": workspace, "feedback": feedback, "still": still})
         shutil.rmtree(workspace, ignore_errors=True)
         start = STYLE_SKILL / ("still" if still else "kit")
@@ -45,7 +46,8 @@ def brag(content_services, tmp_path, monkeypatch):  # noqa: F811
         on_log("[cost] this query $1.90, 30 turns, success; reel so far $1.90")
         return seen["result"] or SessionResult(cost_usd=1.9, passed=True, log=["[cost] this query $1.90"])
 
-    def make_gate(claude, kb, links, cli=None, studio=None, still=False, idea=None):
+    def make_gate(claude, kb, links, cli=None, studio=None, still=False, idea=None, recent=None):
+        seen["gate_recent"] = recent
         seen["gate_idea"] = idea
         def gate(reel):  # the paid parts of the gate (HyperFrames check, Opus review) stand in; each call says what
             seen["gates"] += 1
@@ -76,6 +78,8 @@ def test_a_picked_reel_is_made_by_the_agent_and_rendered_from_its_own_page(brag,
     p = piece(session)
     assert (p.status, p.template) == (SCRIPTED, BRAG), lines
     folder = json.loads(p.script)["folder"]
+    assert seen["board"]["hero_moment"] == "The bell stops."  # directed before it was built
+    assert p.gate_notes.startswith("[director] It answers. Hero moment: The bell stops.")
     assert seen["sessions"] == 1 and seen["ceiling"] == build_budget(3.0) == 2.5  # $3 less the fix reserve
     captions = json.loads(p.captions)
     assert "utm_content=brag-" in captions["facebook"] and "{link}" not in captions["facebook"]
@@ -104,7 +108,7 @@ def test_a_reel_the_gate_failed_is_not_made_and_marketing_is_told(brag, session)
     process_picks(services, client=fake, now=NOW)
     p = piece(session)
     assert p.status == FAILED and "a claim is not in the Features" in (p.detail or "")
-    assert seen["sessions"] == 1 and seen["gates"] == 3 and len(fake.calls) == 2  # two cheap fixes, never a 2nd session
+    assert seen["sessions"] == 1 and seen["gates"] == 3 and len(fake.calls) == 3  # the plan, two cheap fixes, no 2nd session
     assert [float(u.cost_usd) for u in _spent(session)] == [2.1]  # what it cost is recorded even when it fails
     assert services.mailer.sent and any(m for m in services.mailer.sent if "The 9 PM caller" in m.subject)
 
@@ -118,6 +122,33 @@ def test_a_reel_stopped_at_its_limit_is_not_made(brag, session):
     assert p.status == FAILED and "spending limit" in (p.detail or "") and seen["gates"] == 0
 
 
+def test_a_reel_is_not_thrown_away_over_a_matter_of_taste(brag, session):
+    # Two dollars and a day's post are not lost because a reviewer found it a little slow: the founder decides.
+    services, seen = brag
+    seed_pick(session)
+    soft = ["watch: an owner leaves at about 9 s; Same screen."]
+    seen["gate_results"] = [soft, ["check: layout broken by the fix"], ["check: layout broken by the fix"]]
+    n = iter(range(9))
+
+    def fix(kwargs):
+        old = "</body>" if next(n) == 0 else "nowhere"
+        return fc.answer({"edits": [{"file": "index.html", "old": old, "new": "<!-- broken --></body>"}]})
+
+    process_picks(services, client=fc.FakeClient(fix=fix), now=NOW)
+    p = piece(session)
+    assert p.status == SCRIPTED and "[kept]" in p.gate_notes and "leaves at about 9 s" in p.gate_notes
+    page = (Path(json.loads(p.script)["folder"]) / "index.html").read_text(encoding="utf-8")
+    assert "broken" not in page  # the version before the fix that broke it
+
+
+def test_a_false_impression_still_fails_a_reel(brag, session):
+    services, seen = brag
+    seed_pick(session)
+    seen["gate_results"] = [["watch: slow", "misleads: it looks like texting"]] * 3
+    process_picks(services, client=fc.FakeClient(fix=lambda k: fc.answer({"edits": []})), now=NOW)
+    assert piece(session).status == FAILED
+
+
 def test_a_failed_check_is_fixed_by_a_cheap_call_not_a_second_session(brag, session):
     # Prod, 17 Dec 2026: a 4-word data-detail sent the reel back, and fixing it in the agent's session cost $2.76.
     services, seen = brag
@@ -128,7 +159,8 @@ def test_a_failed_check_is_fixed_by_a_cheap_call_not_a_second_session(brag, sess
     process_picks(services, client=fake, now=NOW)
     p = piece(session)
     assert p.status == SCRIPTED and seen["sessions"] == 1 and seen["gates"] == 2
-    (call,) = fake.calls
+    directed, call = fake.calls  # the director's storyboard, then the cheap fix
+    assert "The director" in directed["system"]
     assert call["system"] == FIX_SYSTEM and "11:30 AM" in call["messages"][0]["content"]
     page = (Path(json.loads(p.script)["folder"]) / "index.html").read_text(encoding="utf-8")
     assert "It answers you</span>" in page  # the edit was applied to the reel that will be rendered
@@ -142,7 +174,7 @@ def test_no_fix_is_tried_when_the_build_used_the_ceiling(brag, session):
     fake = fc.FakeClient(fix=lambda kw: fc.answer({"edits": []}))
     seed_pick(session)
     process_picks(services, client=fake, now=NOW)
-    assert piece(session).status == FAILED and fake.calls == []
+    assert piece(session).status == FAILED and len(fake.calls) == 1  # the director's plan, no fix
 
 
 def test_no_reel_is_started_with_less_than_one_ceiling_left_this_month(brag, session):
@@ -153,6 +185,33 @@ def test_no_reel_is_started_with_less_than_one_ceiling_left_this_month(brag, ses
     p = piece(session)
     assert p.status == WAITING and seen["sessions"] == 0 and "less than one reel" in (p.detail or "").lower()
     assert any("waits" in line for line in lines)
+
+
+def test_the_next_post_is_shown_what_the_last_one_said_but_a_remake_is_not_compared_with_itself(brag, session):
+    # 29 Dec 2026: two live reels in four days were nearly the same film, because nothing knew the last one.
+    from engine.models import Idea, IdeaBatch, Piece
+
+    services, seen = brag
+    seed_pick(session)
+    process_picks(services, client=client(), now=NOW)
+    first = piece(session)
+    assert seen["recent"] == []  # nothing before it
+    lines = json.loads(first.script)["shown"]
+    assert "Again." in lines  # what it showed is kept with the post: the server's disk is not
+
+    first.status, first.revision = WAITING, 1
+    session.commit()
+    process_picks(services, client=client(), now=NOW)
+    assert seen["recent"] == [] == seen["gate_recent"]
+
+    second = Idea(batch_id=session.scalars(select(IdeaBatch.id)).first(), rank=2, title="Another", format="reel", stream="PP-01",
+                  hook="h", angle="a", cta="c", label="fresh", evidence_summary="", sources="[]", status="picked")
+    session.add(second)
+    session.flush()
+    session.add(Piece(idea_id=second.id, run_date=first.run_date, format="reel", status=WAITING))
+    session.commit()
+    process_picks(services, client=client(), now=NOW)
+    assert [post.lines for post in seen["recent"]] == [tuple(lines)] and seen["gate_recent"] == seen["recent"]
 
 
 def test_a_rejected_brag_reel_is_remade_with_the_founders_feedback(brag, session):

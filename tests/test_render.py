@@ -558,3 +558,52 @@ def test_a_real_render_of_the_template_passes_the_qa(tmp_path):
     values = {slot.id: slot.default for slot in THREE_THINGS.slots.values()}
     result = HyperframesRenderer(command=command)(THREE_THINGS, values, tmp_path / "real.mp4", tmp_path / "work")
     assert result.problems == [], result.problems
+
+
+def _smooth(monkeypatch, tmp_path, fps, slow):
+    """A page at the given rate and a renderer whose renders time out while `slow` says so. Returns (result, renders)."""
+    import json as j
+
+    from engine.content import render as r
+    from engine.content.templates import Template
+
+    page = tmp_path / "reel"
+    page.mkdir()
+    (page / "index.html").write_text(f"<html data-composition-variables='[]'>"
+                                     f"<div id=\"root\" data-composition-id=\"main\" data-start=\"0\" "
+                                     f"data-duration=\"20\" data-fps=\"{fps}\"></div></html>", encoding="utf-8")
+    ran = []
+
+    def run(command, cwd, timeout, extra_env=None):
+        if "check" in command:
+            return r.subprocess.CompletedProcess(command, 0, j.dumps({"ok": True}), "")
+        if "render" in command:
+            ran.append((command[-2:] == ["--fps", "30"], timeout))
+            if slow(command):
+                raise r.RenderTimeout("too slow")
+            Path(command[command.index("--output") + 1]).write_bytes(b"video")
+            return r.subprocess.CompletedProcess(command, 0, "", "")
+        return r.subprocess.CompletedProcess(command, 0, j.dumps({"format": {"duration": "20", "size": "5"}, "streams": []}), "")
+
+    monkeypatch.setattr(r, "_run", run)
+    template = Template(id="t", format="reel", folder=page, scenes=0, description="")
+    return (lambda: r.HyperframesRenderer("hyperframes")(template, {}, tmp_path / "o.mp4", tmp_path / "work")), ran
+
+
+def test_a_film_too_slow_to_render_at_60_is_rendered_at_30_instead_of_failing(monkeypatch, tmp_path):
+    # Reels run at 60 fps since 29 Dec 2026, twice the work, and the server is much smaller than a laptop.
+    go, ran = _smooth(monkeypatch, tmp_path, 60, slow=lambda c: "--fps" not in c)
+    assert any("30 frames a second" in n for n in go().notes)
+    assert ran == [(False, 15 * 60), (True, 20 * 60)]  # together inside the 45 minutes a render may go quiet for
+
+
+def test_a_fast_enough_film_keeps_60_and_a_slow_30_fps_one_still_fails(monkeypatch, tmp_path):
+    from engine.content.render import RenderTimeout
+
+    go, ran = _smooth(monkeypatch, tmp_path, 60, slow=lambda c: False)
+    assert go().notes == [] and ran == [(False, 15 * 60)]
+    (tmp_path / "b").mkdir()
+    go, ran = _smooth(monkeypatch, tmp_path / "b", 30, slow=lambda c: True)
+    with pytest.raises(RenderTimeout):
+        go()
+    assert ran == [(False, 25 * 60)]
