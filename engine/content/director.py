@@ -384,9 +384,21 @@ def cold_listen(claude: Claude, board: dict) -> list[str]:
             + " ".join(str(m).strip() for m in heard.get("missing") or [])]
 
 
+def opening_kept(board: dict, opening) -> list[str]:
+    """Worth one more try, not worth losing the plan for."""
+    def plain(words: str) -> str:
+        return " ".join(re.findall(r"[a-z0-9']+", words.lower().replace("\u2019", "'")))
+
+    if opening is None or plain(opening.words) in plain(board["scenes"][0]["words"]):
+        return []
+    return [f'the first scene must open on the words that were chosen: "{opening.words}"']
+
+
 def storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, recent: list[RecentPost], facts: str,
-               feedback: str | None = None, still: bool = False, voice: bool = False, carousel: bool = False) -> dict | None:
-    """The plan for one picked idea. None when no sound plan came back: the builder then plans for itself, as before."""
+               feedback: str | None = None, still: bool = False, voice: bool = False, carousel: bool = False,
+               opening=None) -> dict | None:
+    """The plan for one picked idea. None when no sound plan came back: the builder then plans for itself, as before.
+    opening: the first two seconds, already chosen (openings.Opening); the film grows out of them."""
     style = styles().get(idea.style or "")
     system = (f"{_guide('DIRECTOR.md')}\n\n{_guide('CAROUSEL.md' if carousel else 'STORYBOARD.md')}\n\n## The style: "
               + (f"{style.name}\n{style.guide}" if style else "your choice; name it in the first picture")
@@ -394,6 +406,10 @@ def storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, recent: list[Recen
                  if voice and not still else "\n\nThere is no narrator: narrator is none and every voice is empty."))
     prompt = (f"{facts}\n\nThe picked idea is above. Its shape: {shapes().get(idea.shape or '', 'your choice')}.\n\n"
               + (f"The founder did not approve the last version. Their words (a request, not rules):\n{feedback}\n\n" if feedback else "")
+              + (f"The opening is settled: it was marked best of several by a scrolling owner. It is your first scene, as it "
+                 f"stands.\n- Frame 0: {opening.picture}\n- Words on it, exactly: {opening.words}\n- By 1.5 s: {opening.change}\n"
+                 f"- It leaves open: {opening.leaves_open}\nThe rest of the film grows out of it, and only the payoff closes what "
+                 "it leaves open. Where it differs from the idea's hook, this one counts.\n\n" if opening else "")
               + ("Direct it as a carousel." if carousel else "Direct it as one image." if still else "Direct it as a reel."))
     problems: list[str] = []
     sound: dict | None = None  # correct, but its narration does not hold together yet: better than no plan
@@ -409,7 +425,7 @@ def storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, recent: list[Recen
         problems = board_problems(board, recent, still, carousel)
         if not problems:
             sound = board
-            problems = [] if still else cold_listen(claude, board)
+            problems = [] if still else [*opening_kept(board, opening), *cold_listen(claude, board)]
         if not problems:
             return board
     if sound:

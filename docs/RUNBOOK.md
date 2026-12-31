@@ -101,7 +101,8 @@ Every setting, with its default, is listed in [../.env.example](../.env.example)
 
 1. **The director** (engine/content/director.py) writes ten concepts, a second reader marks them, and the best five go to
    marketing with their kind (super creative, educational, selling) and video style.
-2. **After the pick** it writes a storyboard, and the video agent films it in that style (agent/director/styles).
+2. **After the pick** it writes seven openings for a reel, a second reader marks them without knowing which is the original, and
+   the best one becomes the first scene. Then it writes a storyboard, and the video agent films it in that style (agent/director/styles).
 3. **The checks** (engine/content/brag_agent.py, make_gate): the page and caption rules, repeats of recent posts, the brand
    review, then four that look at the film: would it stop an owner, does it freeze, does anything bump into anything, would
    they stay. Those four lead to cheap fixes but never throw a finished reel away; anything untrue or misleading does.

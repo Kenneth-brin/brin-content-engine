@@ -148,6 +148,13 @@ The clash checker (31 Dec, branch clash-checker; Kenneth: "clashing components t
   the founder, as before.
 - Tests: tests/test_clash.py, and e2e/test_clash_script.py in a real browser (locally: --browser-channel msedge).
 
+The opening (31 Dec, branch openings; marketing's worry is that nobody watches): engine/content/openings.py runs between the
+pick and the storyboard, for reels only. It writes the idea's own opening and six other ways in, code drops what may not be
+shown, and a judge who is not told which is which marks them twice, in opposite orders. The storyboard's first scene is the
+best one. If anything fails, the storyboard finds its own opening as before. About 18 cents a reel; the choice is in the
+piece's notes ([opening]). On four saved ideas a new opening beat the idea's own three times. No reel has been filmed with it
+yet. Showing the end first was tried and dropped: it came last or near last each time.
+
 Next, in order:
 1. Watch the first reel or image after the resume. It may be the first the server makes with the director and the new fixer.
 2. Marketing judges the sample carousel (would he swipe to the end, would he post it?) and the sample reels.
