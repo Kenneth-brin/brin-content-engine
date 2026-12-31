@@ -12,6 +12,7 @@ import pytest
 
 from engine.content import brag_agent, carousel, director
 from engine.content.brag_agent import STYLE_SKILL, caption_problems, check_page, locks_report, make_gate, make_reel, only_soft, template_for
+from engine.content.clash import Clashes
 from engine.content.render import HyperframesRenderer
 from engine.knowledge import load_knowledge_base
 from engine.llm import Claude
@@ -56,6 +57,9 @@ class Studio:
 
     def check(self, template):
         return [], []
+
+    def clashes(self, template, out):
+        return getattr(self, "bumping", Clashes())
 
     def frames(self, template, at, out):
         self.at = at

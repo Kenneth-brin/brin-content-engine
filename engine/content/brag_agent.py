@@ -36,7 +36,7 @@ from ..llm import OPUS, LLMError, Truncated
 from ..models import Idea
 from . import captions as cap
 from . import carousel as slides
-from . import director, narration
+from . import clash, director, narration
 from .editor import ACCEPTED_WARNINGS, FACES, SENTENCES, UI_LABELS, _FORBIDDEN_JS, detail_problem, label_problem, said_problem
 from .lines import ACCEPTED_SHAPE, OFFER_SHAPE
 from .script import _idea_block, _lines_block, _pain_point_block, _product_facts, _section
@@ -78,6 +78,7 @@ class AgentLimits:
 
 FIX_RESERVE_USD = 0.5  # kept back from the build for the cheap fix rounds and the review
 FIX_ROUNDS = 2  # cheap fix calls after the build, each followed by the whole gate again
+CLASH_ROUNDS = 2  # more of them, when things still run into each other and nothing worse is left
 
 
 def build_budget(ceiling: float) -> float:
@@ -822,17 +823,45 @@ def plan_beside(reel: Path) -> str:
     return plan.read_text(encoding="utf-8") if plan.is_file() else ""
 
 
-def reel_tests(claude, kb: KnowledgeBase, studio, reel: Path, idea: Idea | None, before: list[str] | None = None) -> list[str]:
+def clash_problems(claude, studio, reel: Path, still: bool = False, settled: list | None = None) -> list[str]:
+    """What runs into what: words that are covered on code's word alone, things that touch after a look at that moment.
+    settled: what was judged to be meant in earlier rounds. It is not asked again while nobody moved it: a second look
+    can come out the other way, and then a good fix is undone for something it never touched."""
+    settled = [] if settled is None else settled
+    # Outside reel/, so nothing of them is posted; two folders, as Chrome may hold the first a moment longer.
+    copy, shots = reel.parent / "clash", reel.parent / "touches"
+    template = template_for(reel, "clash", still)
+    try:
+        found = studio.clashes(template, copy)
+        if not found.looked:
+            return ["clash: it could not be measured whether things run into each other"]
+        touches = [t for t in found.touches if not any(clash.same(t, s) for s in settled)]
+        problems, moments = list(found.faults), sorted({t.at for t in touches})
+        if moments:
+            pictures = dict(zip(moments, studio.frames(template, moments, shots), strict=False))
+            seen = [t for t in touches if t.at in pictures]
+            boxed = [clash.boxed(pictures[t.at][1], t.where, template.width, shots) for t in seen]
+            accidents, meant = clash.ask(claude, OPUS, seen, boxed, plan_beside(reel))
+            problems += accidents
+            settled += meant
+            if len(seen) < len(touches):
+                problems.append("it could not be looked at everywhere two things touch")
+    finally:
+        for folder in (copy, shots):
+            shutil.rmtree(folder, ignore_errors=True)
+    return [f"clash: {p}" for p in problems]
+
+
+def reel_tests(claude, kb: KnowledgeBase, studio, reel: Path, idea: Idea | None, before: list[str] | None = None,
+               settled: list | None = None) -> list[str]:
     """What only looking can tell about a reel: does it stop an owner, does it move, do they stay, is it true."""
     problems = stop_test(claude, studio, reel, idea)
-    # Outside reel/, so nothing of them is posted; two folders, as Chrome may hold the first a moment longer.
-    drafts, copy = reel.parent / "film", reel.parent / "clash"
+    problems += clash_problems(claude, studio, reel, settled=settled)
+    drafts = reel.parent / "film"  # outside reel/, so nothing of it is posted
     try:
-        problems += [f"clash: {c}" for c in studio.clashes(template_for(reel, "film"), copy)]
         film = studio.film(template_for(reel, "film"), drafts)
     finally:
-        for folder in (drafts, copy):
-            shutil.rmtree(folder, ignore_errors=True)
+        shutil.rmtree(drafts, ignore_errors=True)
     if film is None or not film.frames:
         return problems + ["watch: the reel could not be drafted to watch it"]
     return problems + still_problems(film) + watch_test(claude, kb, film, idea, plan_beside(reel), before)
@@ -858,6 +887,7 @@ def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, 
 
     studio = studio or Studio(cli)
     said: list[str] = []  # all that looking at it found so far: the next look settles that before it starts a new list
+    settled: list[clash.Touch] = []  # what touches and is meant to
 
     def look(reel: Path, problems: list[str]) -> list[tuple[str, bytes]]:
         """Pictures of the places the problems name, for the fixer, each with what it shows."""
@@ -897,10 +927,12 @@ def make_gate(claude, kb: KnowledgeBase, links: dict[str, str], cli: str = CLI, 
                 pictures = studio.frames(template_for(reel, "slides", still=True), at, shots)
             finally:
                 shutil.rmtree(shots, ignore_errors=True)
+            problems += clash_problems(claude, studio, reel, still=True, settled=settled)
             problems += slides.swipe_test(claude, kb, [jpg for _, jpg in pictures], len(at), idea, written_message(reel), said)
             said[:] = dict.fromkeys([*said, *problems])
         elif not problems:
-            problems += glance(claude, studio, reel, idea) if still else reel_tests(claude, kb, studio, reel, idea, said)
+            problems += ([*glance(claude, studio, reel, idea), *clash_problems(claude, studio, reel, still=True, settled=settled)] if still
+                         else reel_tests(claude, kb, studio, reel, idea, said, settled))
             said[:] = dict.fromkeys([*said, *problems])
         return problems
 
@@ -935,10 +967,19 @@ def stage(problems: list[str]) -> int:
     return min((seen.get(p.split(":", 1)[0], 0) for p in problems), default=4)
 
 
-def badness(problems: list[str]) -> tuple[int, int, int]:
-    """To compare two versions of a post: the one that got further through the gate, then the one with fewer problems."""
-    hard = sum(not p.startswith(SOFT) for p in problems)
-    return -stage(problems), hard, len(problems) - hard
+def badness(problems: list[str]) -> tuple[int, int, int, int]:
+    """To compare two versions of a post: the one that got further through the gate, then the one with fewer problems;
+    things running into each other weigh more than what is left to taste, and not knowing weighs more than any of them."""
+    hard, hits = sum(not p.startswith(SOFT) for p in problems), len(only_clashes(problems))
+    blind = sum(p.startswith(UNSEEN) for p in problems)
+    return -stage(problems), hard, hits + 1000 * blind, len(problems) - hard - hits
+
+
+UNSEEN = "clash: it could not be"  # measured, or looked at everywhere: nothing on the page to put right
+
+
+def only_clashes(problems: list[str]) -> list[str]:
+    return [p for p in problems if p.startswith("clash:")]
 
 
 # ---------------------------------------------------------------- one reel, for the daily flow
@@ -998,8 +1039,16 @@ def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: dat
     files = (reel / "index.html", reel / "captions.json")
     best = (problems, [(f, f.read_bytes()) for f in files if f.is_file()])  # the best version so far: fixing can make it worse
     done: list[str] = []  # what earlier rounds did, so the next one builds on it instead of undoing it
-    for round_no in range(1, FIX_ROUNDS + 1):
+    for round_no in range(1, FIX_ROUNDS + CLASH_ROUNDS + 1):
         if not problems or session.cost_usd > ceiling - 0.3:  # nothing to fix, or no room left to fix it
+            break
+        if round_no > FIX_ROUNDS:  # these are for what runs into what, and for nothing else
+            if not (only_soft(problems) and only_clashes(problems)):
+                break
+            problems = only_clashes(problems)
+        problems = [p for p in problems if not p.startswith(UNSEEN)]
+        if not problems:  # it is still in best, so it is said in the notes
+            problems = best[0]
             break
         on_log(f"fix round {round_no}")
         pictures = gate.look(reel, problems) if hasattr(gate, "look") else []
@@ -1060,9 +1109,11 @@ The page's rules (code checks them again after your edits):
 - A "watch:" problem says where an owner would leave: cut or shorten what bores there, or bring the next beat forward,
   and shift the later times with it so nothing overlaps and the film still ends on its sign-off.
 - A "voice:" problem means a recorded line is missing from the film, or is not on screen word for word while it is said.
-- A "clash:" problem means things run into each other: let the first leave completely before the next arrives in that place
-  (shift the arrival later or the exit earlier), or move one of them so both have their own space with 40 px between
-  them. When the overlap is the point of the shot (a word crushed by a card), leave it.
+- A "clash:" problem means things run into each other. Code measured it on their real shapes at that second, in that place
+  (x and y are on the page as the viewer sees it), and overlaps that are meant were already let through, so every one listed
+  must go: let the first leave completely before the next arrives in that place (shift the arrival later or the exit earlier),
+  or move one of them so both have their own space with 40 px between them. Check the whole path, not only where it lands,
+  and that the new place is free too.
 - A "misleads:" problem must be gone: change the picture, not only a word (a phone call reads as a call: a call bar
   with a timer and a voice wave, the words as captions, not message bubbles in a messaging screen).
 - A "glance:" problem means an owner scrolling past did not get the image's point in two seconds. Make the headline
@@ -1229,8 +1280,10 @@ if __name__ == "__main__":  # python -m engine.content.brag_agent locks reel [--
             sys.exit("The film could not be drafted: run the hyperframes check first.")
         frozen = ", ".join(f"{s:.1f}-{s + n:.1f}" for s, n in made.stills) or "none"
         print(f"{made.seconds:.1f} s; nothing moves at: {frozen}")
-        clashes = Studio(CLI).clashes(template_for(Path(args[1]).resolve(), "film"), Path(args[1]).resolve().parent / "clash")
-        print("\n".join([*still_problems(made), *(f"clash: {c}" for c in clashes)]) or "clean")
+        found = Studio(CLI).clashes(template_for(Path(args[1]).resolve(), "film"), Path(args[1]).resolve().parent / "clash")
+        print("\n".join([*still_problems(made), *(f"clash: {c}" for c in found.faults),
+                         *(f"touching, look at it: at {t.at:.1f} s {t.what}, at {t.where}" for t in found.touches),
+                         *([] if found.looked else ["clash: it could not be measured"])]) or "clean")
         sys.exit(0)
     if len(args) < 2 or args[0] != "locks":
         sys.exit("usage: python -m engine.content.brag_agent locks <reel folder> [--still | --carousel] | motion <reel folder>")

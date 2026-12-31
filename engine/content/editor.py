@@ -39,6 +39,7 @@ from ..knowledge import KnowledgeBase
 from ..llm import OPUS, Claude, _field
 from ..models import Idea
 from . import captions as cap
+from .clash import Clashes, judged, measured, measuring
 from .components import COMPONENTS_DIR, FPS, MAX_SECONDS, MIN_SECONDS, read_frames
 from .lines import ACCEPTED_SHAPE, LINES, OFFER_SHAPE, SAID
 from .render import CHECK_TIMEOUT_S, SAFE_ZONE, RenderError, _run, check_could_not_run, check_problems, command_line
@@ -352,22 +353,6 @@ def still_stretches(report: str, seconds: float) -> list[tuple[float, float]]:
     return list(zip(starts, lengths, strict=False))
 
 
-CLASH_CODES = {"content_overlap": "two texts run into each other", "text_occluded": "a text is covered by something"}
-_EXCUSE = re.compile(r' data-layout-allow-(?:overlap|occlusion)(?:="[^"]*")?')
-
-
-def clashes_in(report: dict) -> list[str]:
-    """The collisions in a check report, one line for each pair of things, with the first moment it happens."""
-    seen: dict[tuple, str] = {}
-    for f in (report.get("layout") or {}).get("findings") or []:
-        what = CLASH_CODES.get(f.get("code"))
-        if what is None or f.get("severity") == "info":  # info: words sliding past each other for a frame or two
-            continue
-        one, other = (re.split(r"[ >]", str(f.get(k) or ""))[0] for k in ("selector", "containerSelector"))
-        seen.setdefault((f["code"], one, other), f"at {float(f.get('time') or 0):.1f} s {what}: {one}" + (f" and {other}" if other else ""))
-    return list(seen.values())
-
-
 @dataclass
 class Studio:
     """Runs the HyperFrames check on a built project, and takes frames of it."""
@@ -401,20 +386,23 @@ class Studio:
         return pictures
 
 
-    def clashes(self, template: Template, out: Path) -> list[str]:
-        """Things that run into each other, looked for at every start and end of every movement (the ordinary check looks
-        at nine moments). On a copy without the page's own excuses for overlapping. Empty when it could not look."""
+    def clashes(self, template: Template, out: Path) -> Clashes:
+        """Things that run into each other, measured on their real shapes all through the film (clash.py). On a copy,
+        which gets the measuring script. looked is False when it could not be measured, which is not the same as clean."""
         out = Path(out).resolve()
         shutil.rmtree(out, ignore_errors=True)
         shutil.copytree(template.folder, out, ignore=shutil.ignore_patterns(".hyperframes", "*.mp3"))
         page = out / "index.html"
-        page.write_text(_EXCUSE.sub("", page.read_text(encoding="utf-8")), encoding="utf-8")
-        try:
-            done = _run([*command_line(self.command), "check", ".", "--json", f"--safe-zone={SAFE_ZONE}", "--at-transitions",
-                         "--no-contrast", "--no-craft", "--max-issues=300"], out, CHECK_TIMEOUT_S)
-            return clashes_in(json.loads(done.stdout))
-        except (RenderError, json.JSONDecodeError):
-            return []
+        page.write_text(measuring(page.read_text(encoding="utf-8")), encoding="utf-8")
+        for _ in range(2):  # a browser that did not start is worth one more try
+            try:
+                done = _run([*command_line(self.command), "check", ".", "--json", "--no-contrast", "--no-craft", "--samples=1"],
+                            out, CHECK_TIMEOUT_S)
+            except RenderError:
+                continue
+            if (answer := measured(done.stdout)) is not None:
+                return judged(answer)
+        return Clashes(looked=False)
 
     def film(self, template: Template, out: Path) -> Film | None:
         """The whole reel, drafted small and fast. None when it could not be made."""
