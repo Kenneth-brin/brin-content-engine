@@ -162,6 +162,8 @@ two of good live runs.
 Local tests: 4 of 732 fail, all test_every_fixed_sentence_is_the_products_own_words, because the Front Desk redesign on
 Kenneth's PC changed product phrases (CI skips them). Update the engine's lines when that redesign ships. New tests must not
 need the HyperFrames skills installed at home: CI lacks them (tests/test_carousel.py stand_in_skills).
+Nor ffmpeg or node: CI's test machine has none of them. Before a PR, run the suite with an empty HOME and without them on
+PATH.
 
 **Before go-live (2026-12-18):**
 Set in Railway on 17 Dec: RESEARCH_OPTIONS=A (won the A/B: 12 vs 6 evidence kept, $0.51 vs $1.00 over 2 days),

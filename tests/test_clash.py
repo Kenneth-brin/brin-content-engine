@@ -3,6 +3,7 @@ it. The measuring itself runs in a real browser: e2e/test_clash_script.py."""
 
 import base64
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -205,6 +206,26 @@ def test_not_being_able_to_look_is_said_not_taken_for_clean(services, tmp_path):
     assert problems == ["clash: it could not be looked at everywhere two things touch"]
 
 
+def test_the_box_is_asked_for_around_the_place_and_the_bare_picture_does_when_it_cannot_be_drawn(tmp_path, monkeypatch):
+    asked = []
+
+    def draws(command, **kwargs):
+        asked.append(command[command.index("-vf") + 1])
+        Path(command[-1]).write_bytes(b"boxed")
+
+    monkeypatch.setattr(clash.subprocess, "run", draws)
+    assert clash.boxed(b"bare", (400, 5, 600, 100), 1080, tmp_path / "a") == b"boxed"
+    assert asked == ["drawbox=x=386*iw/1080:y=0*iw/1080:w=228*iw/1080:h=123*iw/1080:color=red:t=4"]
+
+    def missing(command, **kwargs):
+        raise FileNotFoundError("ffmpeg")
+
+    for cannot in (missing, lambda command, **kwargs: None):
+        monkeypatch.setattr(clash.subprocess, "run", cannot)
+        assert clash.boxed(b"bare", (400, 5, 600, 100), 1080, tmp_path / "b") == b"bare"
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg, which CI's test machine does not have")
 def test_the_box_is_drawn_in_the_pictures_own_scale(tmp_path):
     made = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=white:s=540x960", "-frames:v", "1", "-f", "mjpeg", "-"],
                           capture_output=True, check=True).stdout
