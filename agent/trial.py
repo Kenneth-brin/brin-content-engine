@@ -36,7 +36,7 @@ from engine.content.brag_agent import (  # noqa: E402
 )
 from engine.content.render import HyperframesRenderer  # noqa: E402
 from engine.content.storyboard_writer import links_for  # noqa: E402
-from engine.content import director  # noqa: E402
+from engine.content import director, openings  # noqa: E402
 from engine.content.variety import load  # noqa: E402
 from engine.db import Base  # noqa: E402
 from engine.knowledge import load_knowledge_base  # noqa: E402
@@ -76,6 +76,7 @@ if ".json:" in which:  # an idea the ideas step wrote: {"ideas": [...], "recent"
     idea, recent = Idea(**given["ideas"][int(n)]), load(json.dumps(given["recent"]))
     if board := (given.get("boards") or {}).get(n):  # a storyboard already written and read: film that one
         director.storyboard = lambda *args, **kwargs: board
+        openings.openings = lambda *args, **kwargs: []
 idea = idea or Idea(title="Closed for the holidays, the phone still rings", format="reel", stream="PP-04",
             hook="You close for the holidays. Your callers don't.",
             angle="Practices close over the holidays, but people still call to ask about prices and January "

@@ -36,7 +36,7 @@ from ..llm import OPUS, LLMError, Truncated
 from ..models import Idea
 from . import captions as cap
 from . import carousel as slides
-from . import clash, director, narration
+from . import clash, director, narration, openings
 from .editor import ACCEPTED_WARNINGS, FACES, SENTENCES, UI_LABELS, _FORBIDDEN_JS, detail_problem, label_problem, said_problem
 from .lines import ACCEPTED_SHAPE, OFFER_SHAPE
 from .script import _idea_block, _lines_block, _pain_point_block, _product_facts, _section
@@ -1006,8 +1006,10 @@ def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: dat
     run the session with the gate every post goes through, then keep only reel/.
     Never raises for a reel that did not pass: the outcome says why, and what it cost (the flow records it)."""
     runner, still = runner or run_session, still or carousel
-    board = director.storyboard(claude, kb, idea, recent or [], brief(kb, idea, today, None, recent), feedback, still,
-                                voice, carousel)
+    facts = brief(kb, idea, today, None, recent)
+    ways_in = [] if still else openings.openings(claude, idea, facts, recent or [], feedback)
+    board = director.storyboard(claude, kb, idea, recent or [], facts, feedback, still, voice, carousel,
+                                opening=ways_in[0].opening if ways_in else None)
     recorded = workspace.with_name(workspace.name + "-voice")  # beside the workspace, which prepare() starts afresh
     on_log("recording the narrator")
     board, narrator = give_voice(board, recorded, cli)
@@ -1019,6 +1021,8 @@ def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: dat
     notes = [line for line in session.log if line.startswith(("[cost]", "[stop]", "[ceiling]"))]
     if narrator:
         notes.insert(0, f"[narrator] {board['narrator']}: " + " / ".join(line.text for line in narrator.lines))
+    if ways_in:
+        notes.insert(0, openings.note(ways_in))
     notes.insert(0, f"[director] {board['message']} Hero moment: {board['hero_moment']}" if board else "[director] no storyboard")
     for extra in (".claude", "kit", "patterns", "reference", "still"):  # the copies it worked from: megabytes a reel
         shutil.rmtree(workspace / extra, ignore_errors=True)

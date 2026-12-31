@@ -79,7 +79,7 @@ class FakeClient:
     def __init__(self, plan=None, judge=None, gather=None, generate=None, review=None, rewrite=None,
                  script=None, script_review=None, feedback=None, storyboard=None, fix=None, glance=None, stop=None, watch=None, swipe=None,
                  places=None,
-                 concepts=None, marks=None, board=None, listen=None):
+                 concepts=None, marks=None, board=None, listen=None, openings=None, ratings=None):
         self.plan, self.judge, self.gather = plan, judge, gather
         self.generate, self.review, self.rewrite = generate, review, rewrite
         self.script, self.script_review, self.feedback = script, script_review, feedback
@@ -88,6 +88,7 @@ class FakeClient:
         self.places = places or places_meant
         self.concepts, self.marks, self.board = concepts, marks or marks_fair, board or board_sound
         self.listen = listen or listen_follows
+        self.openings, self.ratings = openings or openings_none, ratings or ratings_even
         self.calls: list[dict] = []
         self.messages = self
 
@@ -104,7 +105,8 @@ class FakeClient:
         props = kwargs["output_config"]["format"]["schema"]["properties"]
         if "component" in props.get("scenes", {}).get("items", {}).get("properties", {}):  # the storyboard writer
             return self._next(self.storyboard, kwargs)
-        for key, source in (("concepts", self.concepts), ("marks", self.marks), ("hero_moment", self.board), ("stopped_by", self.listen),
+        for key, source in (("concepts", self.concepts), ("marks", self.marks), ("openings", self.openings), ("ratings", self.ratings),
+                            ("hero_moment", self.board), ("stopped_by", self.listen),
                             ("queries", self.plan), ("themes", self.judge), ("verdicts", self.review),
                             ("rewrites", self.rewrite), ("ideas", self.generate), ("scenes", self.script),
                             ("takeaway", self.glance), ("first_thought", self.stop), ("stays", self.watch), ("swipes_to_end", self.swipe),
@@ -148,6 +150,18 @@ def board_sound(kwargs):
         return answer({"message": "It answers.", "hero_moment": "Slide 3.", "scenes": scenes, "sound": "none", "avoid": "A list."})
     scenes = [scene(0, 2)] if still else [scene(0, 3, "hook"), scene(3, 16), scene(16, 20, "sign-off", "Try the live demo")]
     return answer({"message": "It answers.", "hero_moment": "The bell stops.", "scenes": scenes, "sound": "Dry.", "avoid": "A list."})
+
+
+def openings_none(kwargs):
+    """No other way in was found: the storyboard finds its own opening, and nobody is asked to judge."""
+    return answer({"openings": []})
+
+
+def ratings_even(kwargs, best=None):
+    """The judge of the openings: all alike, except the one whose words are named."""
+    shown = json.loads(kwargs["messages"][0]["content"].split("The versions:\n", 1)[1])
+    return answer({"ratings": [{"id": o["id"], "stop": 8 if o["words"] == best else 5, "pull": 5, "clear": True, "fair": True,
+                                "why": "It is odd."} for o in shown]})
 
 
 def listen_follows(kwargs, missing=(), **said):

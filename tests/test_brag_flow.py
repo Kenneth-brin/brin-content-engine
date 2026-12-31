@@ -109,7 +109,7 @@ def test_a_reel_the_gate_failed_is_not_made_and_marketing_is_told(brag, session)
     process_picks(services, client=fake, now=NOW)
     p = piece(session)
     assert p.status == FAILED and "a claim is not in the Features" in (p.detail or "")
-    assert seen["sessions"] == 1 and seen["gates"] == 3 and len(fake.calls) == 3  # the plan, two cheap fixes, no 2nd session
+    assert seen["sessions"] == 1 and seen["gates"] == 3 and len(fake.calls) == 4  # opening, plan, two cheap fixes, no 2nd session
     assert [float(u.cost_usd) for u in _spent(session)] == [2.1]  # what it cost is recorded even when it fails
     assert services.mailer.sent and any(m for m in services.mailer.sent if "The 9 PM caller" in m.subject)
 
@@ -129,13 +129,34 @@ def test_the_narrator_is_offered_only_when_the_setting_says_so(brag, session, mo
     services.settings.brag_voice = on
     asked = []
 
-    def plan(claude, kb, idea, recent, facts, feedback=None, still=False, voice=False, carousel=False):
+    def plan(claude, kb, idea, recent, facts, feedback=None, still=False, voice=False, carousel=False, opening=None):
         asked.append(voice)  # and no plan: the builder then plans for itself
 
     monkeypatch.setattr(brag_agent.director, "storyboard", plan)
     seed_pick(session)
     process_picks(services, client=client(), now=NOW)
     assert asked == [on] and piece(session).status == SCRIPTED
+
+
+@pytest.mark.parametrize("fmt", ["reel", "image"])
+def test_a_reel_is_planned_from_the_opening_that_was_marked_best(brag, session, monkeypatch, fmt):
+    given = []
+    plan = brag_agent.director.storyboard
+
+    def watched(*args, opening=None, **kwargs):
+        given.append(opening)
+        return plan(*args, opening=opening, **kwargs)
+
+    monkeypatch.setattr(brag_agent.director, "storyboard", watched)
+    own, other = ({"way": way, "words": words, "picture": "A phone.", "change": "It rings.", "leaves_open": "Who."}
+                  for way, words in (("as picked", "The 9 PM caller."), ("the question", "Is this normal?")))
+    seed_pick(session, fmt=fmt)
+    fake = fc.FakeClient(openings=lambda k: fc.answer({"openings": [own, other]}), ratings=lambda k: fc.ratings_even(k, "Is this normal?"))
+    process_picks(brag[0], client=fake, now=NOW)
+    if fmt == "image":  # an image has no first second: it is one picture
+        assert given == [None]
+        return
+    assert given[0].words == "Is this normal?" and '[opening] "Is this normal?" (the question, 26 of 40' in piece(session).gate_notes
 
 
 def test_a_reel_is_not_thrown_away_over_a_matter_of_taste(brag, session):
@@ -175,7 +196,8 @@ def test_a_failed_check_is_fixed_by_a_cheap_call_not_a_second_session(brag, sess
     process_picks(services, client=fake, now=NOW)
     p = piece(session)
     assert p.status == SCRIPTED and seen["sessions"] == 1 and seen["gates"] == 2
-    directed, call = fake.calls  # the director's storyboard, then the cheap fix
+    opened, directed, call = fake.calls  # the ways in, the director's storyboard, then the cheap fix
+    assert "the first two seconds" in opened["system"]
     assert "The director" in directed["system"]
     assert call["system"] == FIX_SYSTEM and "11:30 AM" in call["messages"][0]["content"]
     page = (Path(json.loads(p.script)["folder"]) / "index.html").read_text(encoding="utf-8")
@@ -190,7 +212,7 @@ def test_no_fix_is_tried_when_the_build_used_the_ceiling(brag, session):
     fake = fc.FakeClient(fix=lambda kw: fc.answer({"edits": []}))
     seed_pick(session)
     process_picks(services, client=fake, now=NOW)
-    assert piece(session).status == FAILED and len(fake.calls) == 1  # the director's plan, no fix
+    assert piece(session).status == FAILED and len(fake.calls) == 2  # the opening and the plan, no fix
 
 
 def test_no_reel_is_started_with_less_than_one_ceiling_left_this_month(brag, session):
