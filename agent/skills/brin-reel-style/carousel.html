@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-composition-variables='[]'>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1350" />
+    <script src="assets/vendor/gsap-3.15.0.min.js"></script>
+    <style>
+      /* The Brin starter carousel (SKILL.md, "Carousels"): five 1080 x 1350 slides on one page, one second each. Slide n is
+         <section class="clip slide" data-slide="n" data-start="n-1" data-duration="1">. Its one idea here: a phone cord
+         drawn once, 5400 px long, in .world; each slide shows its own 1080 px of it, so the line runs on under the thumb.
+         Copy the mechanics, not the look: your slides have their own words, drawing and layouts. */
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-wght.ttf") format("truetype"); font-weight: 100 900; font-style: normal; }
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/Fraunces-Italic-wght.ttf") format("truetype"); font-weight: 100 900; font-style: italic; }
+      @font-face { font-family: "Geist"; src: url("assets/fonts/Geist-wght.ttf") format("truetype"); font-weight: 100 900; }
+      @font-face { font-family: "Geist Mono"; src: url("assets/fonts/GeistMono-wght.ttf") format("truetype"); font-weight: 100 900; }
+      :root {
+        --paper: #faf7f1;
+        --ink: #1e1810;
+        --peri: #4156cf;
+        --card: #ffffff;
+        --card-line: #e9e4dc;
+        --muted: #6b6257;
+        --mono-blue: #4a5bd0;
+        --button: #4f66d9;
+        --good: #1d9b55;
+        --good-wash: rgba(29, 155, 85, 0.12);
+        --mint: #17ead9;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1350px; overflow: hidden; background: var(--paper); font-family: "Geist", sans-serif; }
+      #root { position: relative; width: 1080px; height: 1350px; overflow: hidden; background: var(--paper); }
+      .slide { position: absolute; inset: 0; overflow: hidden; background: var(--paper); color: var(--ink); }
+      .slide.dark { background: #111a35; color: #f3efe8; }
+      /* What runs across every slide: as wide as all of them, moved left by one slide each time. Drawings only, no words. */
+      .world { position: absolute; top: 0; width: 5400px; height: 1350px; }
+      .world svg { display: block; width: 5400px; height: 1350px; fill: none; stroke: var(--peri); stroke-width: 14; stroke-linecap: round; }
+      .dark .world svg { stroke: #8e9bf6; }
+      .cover, .big, .ask, .turn, .lead { position: absolute; left: 72px; width: 936px; font-family: "Fraunces", serif; font-weight: 400; letter-spacing: -0.02em; }
+      .cover { top: 200px; font-size: 128px; line-height: 1.02; }
+      .cover span, .cover em, .turn span, .turn em { display: block; }
+      .cover em { color: var(--peri); font-size: 176px; }
+      .big { top: 170px; font-size: 168px; line-height: 1; }
+      .ask { top: 560px; font-size: 76px; font-style: italic; color: var(--peri); line-height: 1.15; }
+      .turn { top: 330px; font-size: 104px; line-height: 1.1; }
+      .turn em { color: #8e9bf6; }
+      .lead { top: 130px; font-size: 96px; line-height: 1.05; }
+      .card { position: absolute; left: 120px; width: 840px; background: var(--card); border-radius: 32px; box-shadow: 0 34px 80px -34px rgba(30, 24, 16, 0.45); }
+      .eyebrow { font-family: "Geist Mono", monospace; font-size: 30px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mono-blue); white-space: nowrap; }
+      #answer .head { display: flex; justify-content: space-between; align-items: center; }
+      .pill-on { font-size: 30px; font-weight: 600; color: var(--good); background: var(--good-wash); border-radius: 999px; padding: 4px 20px; }
+      #answer .q { margin-top: 26px; font-size: 48px; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; }
+      #answer .a { margin-top: 16px; padding-right: 30px; font-size: 40px; line-height: 1.38; color: #3b342b; }
+      #answer .a span { background: rgba(96, 120, 234, 0.16); border-radius: 8px; box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 2px 6px; }
+      #brand { display: flex; align-items: center; gap: 18px; }
+      #lockup { height: 72px; }
+      #name { font-family: "Fraunces", serif; font-size: 44px; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
+      #answer { top: 400px; padding: 40px 46px 46px; }
+      #brand { position: absolute; left: 72px; top: 830px; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="1080" data-height="1350">
+      <section class="clip slide" id="s1" data-slide="1" data-start="0" data-duration="1" data-track-index="1" data-hold>
+        <div class="world" style="left: 0px" data-layout-ignore><svg viewBox="0 0 5400 1350" aria-hidden="true"><path d="M620 1080 C 860 1080 900 1220 1080 1200 S 1500 1040 1700 1130 S 2000 1240 2160 1180 S 2600 1080 2760 1170 S 3100 1230 3240 1190 S 3700 1130 3860 1200 S 4180 1240 4320 1200 S 4600 1090 4780 1050"/></svg></div>
+        <h1 class="cover"><span data-text>What does every caller</span><em data-text>ask first?</em></h1>
+      </section>
+      <section class="clip slide" id="s2" data-slide="2" data-start="1" data-duration="1" data-track-index="1" data-hold>
+        <div class="world" style="left: -1080px" data-layout-ignore><svg viewBox="0 0 5400 1350" aria-hidden="true"><path d="M620 1080 C 860 1080 900 1220 1080 1200 S 1500 1040 1700 1130 S 2000 1240 2160 1180 S 2600 1080 2760 1170 S 3100 1230 3240 1190 S 3700 1130 3860 1200 S 4180 1240 4320 1200 S 4600 1090 4780 1050"/></svg></div>
+        <p class="big" data-text>The price.</p>
+        <p class="ask" data-said>How much is a HydraFacial?</p>
+      </section>
+      <section class="clip slide dark" id="s3" data-slide="3" data-start="2" data-duration="1" data-track-index="1" data-hold>
+        <div class="world" style="left: -2160px" data-layout-ignore><svg viewBox="0 0 5400 1350" aria-hidden="true"><path d="M620 1080 C 860 1080 900 1220 1080 1200 S 1500 1040 1700 1130 S 2000 1240 2160 1180 S 2600 1080 2760 1170 S 3100 1230 3240 1190 S 3700 1130 3860 1200 S 4180 1240 4320 1200 S 4600 1090 4780 1050"/></svg></div>
+        <p class="turn"><span data-text>And the answer changes</span><em data-text>with whoever picks up.</em></p>
+      </section>
+      <section class="clip slide" id="s4" data-slide="4" data-start="3" data-duration="1" data-track-index="1" data-hold>
+        <div class="world" style="left: -3240px" data-layout-ignore><svg viewBox="0 0 5400 1350" aria-hidden="true"><path d="M620 1080 C 860 1080 900 1220 1080 1200 S 1500 1040 1700 1130 S 2000 1240 2160 1180 S 2600 1080 2760 1170 S 3100 1230 3240 1190 S 3700 1130 3860 1200 S 4180 1240 4320 1200 S 4600 1090 4780 1050"/></svg></div>
+        <p class="lead" data-text>Write it down once.</p>
+        <div id="answer" class="card">
+          <div class="head"><span class="eyebrow" data-label>Answers your line can give</span><span class="pill-on" data-label>On</span></div>
+          <div class="q" data-said>How much is a HydraFacial?</div>
+          <div class="a" data-said>A HydraFacial is one hundred and ninety five dollars for the signature treatment and two hundred and fifty for the deluxe.</div>
+        </div>
+      </section>
+      <section class="clip slide" id="s5" data-slide="5" data-start="4" data-duration="1" data-track-index="1" data-hold>
+        <div class="world" style="left: -4320px" data-layout-ignore><svg viewBox="0 0 5400 1350" aria-hidden="true"><path d="M620 1080 C 860 1080 900 1220 1080 1200 S 1500 1040 1700 1130 S 2000 1240 2160 1180 S 2600 1080 2760 1170 S 3100 1230 3240 1190 S 3700 1130 3860 1200 S 4180 1240 4320 1200 S 4600 1090 4780 1050"/></svg></div>
+        <p class="big" data-text>Save this for Monday.</p>
+        <div id="brand"><img id="lockup" src="assets/brand/mark.png" alt="" /><div id="name" data-label>Brin Front Desk</div></div>
+      </section>
+    </div>
+    <script>
+      // Slides have no motion; HyperFrames still wants one registered, paused timeline.
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

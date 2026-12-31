@@ -2,8 +2,8 @@
 checks the page, the captions (and the Opus review), and renders. Throwaway SQLite, nothing sent.
 
 Usage (from the repo root, PYTHONPATH=.):
-    python agent/trial.py <repo with .env> <out-dir> <idea: holidays|clinical|callbacks, or ideas.json:N> [ceiling-usd] [--still]
---still makes a 4:5 feed image instead of a reel. It runs make_reel, exactly what the daily flow runs: the build,
+    python agent/trial.py <repo with .env> <out-dir> <idea: holidays|clinical|callbacks, or ideas.json:N> [ceiling-usd] [--still | --carousel]
+--still makes a 4:5 feed image instead of a reel, --carousel 5 to 8 of them told in order. It runs make_reel, exactly what the daily flow runs: the build,
 then the gate and the cheap fix rounds. Reads ANTHROPIC_API_KEY from <repo>/.env into this process only; never prints it.
 """
 
@@ -18,9 +18,10 @@ from pathlib import Path
 
 repo, out = Path(sys.argv[1]), Path(sys.argv[2])
 which = sys.argv[3]
-still, voice = "--still" in sys.argv, "--voice" in sys.argv
+carousel, voice = "--carousel" in sys.argv, "--voice" in sys.argv
+still = carousel or "--still" in sys.argv
 numbers = [a for a in sys.argv[4:] if not a.startswith("--")]
-budget = float(numbers[0]) if numbers else (2.0 if still else 3.0)
+budget = float(numbers[0]) if numbers else (2.5 if carousel else 2.0 if still else 3.0)
 for line in (repo / ".env").read_text(encoding="utf-8").splitlines():
     line = line.strip()
     if line and not line.startswith("#") and "=" in line:
@@ -97,15 +98,23 @@ def on_log(line: str) -> None:
 claude = Claude(services)
 links = links_for(today, idea.stream, 0)
 made = make_reel(claude, kb, idea, workspace, today, links, budget, agent_env(os.environ["ANTHROPIC_API_KEY"]),
-                 on_log=on_log, cli=CLI, still=still, recent=recent, voice=voice)
+                 on_log=on_log, cli=CLI, still=still, recent=recent, voice=voice, carousel=carousel)
 log_file.close()
 review = float(sum(u.cost_usd for u in services.sessions().scalars(select(UsageEntry))))  # the review and fixes
-print(f"{'IMAGE' if still else 'REEL'}: {made.status} | agent ${made.cost_usd:.2f} + review/fixes ${review:.2f} = "
+print(f"{'CAROUSEL' if carousel else 'IMAGE' if still else 'REEL'}: {made.status} | agent ${made.cost_usd:.2f} + review/fixes ${review:.2f} = "
       f"${made.cost_usd + review:.2f} | {(time.time() - started) / 60:.1f} min")
 print("NOTES:", *made.notes, sep="\n  ")
 if made.status != "passed":
     sys.exit("NOT MADE: " + made.reason)
 (out / "captions-final.json").write_text(json.dumps(made.captions, indent=1, ensure_ascii=False), encoding="utf-8")
+if carousel:
+    from engine.content.brag_agent import check_page
+    from engine.content.carousel import alt_texts
+    made_slides = HyperframesRenderer(CLI, 2).slides(template_for(made.folder, "slide", still), out / "slide.jpg", out / "render")
+    alts = alt_texts(check_page(made.folder / "index.html")[1])
+    (out / "alt-texts.json").write_text(json.dumps(alts, indent=1, ensure_ascii=False), encoding="utf-8")
+    print("SLIDES:", *(f"{s.path.name}: {s.problems or 'fine'}" for s in made_slides), sep="\n  ")
+    sys.exit(0)
 target = out / ("brag-trial.jpg" if still else "brag-trial.mp4")
 result = HyperframesRenderer(CLI, 2)(template_for(made.folder, "brag-trial", still), {}, target, out / "render")
 print("RENDER problems:", result.problems or "none", "| notes:", len(result.notes), "| file:", target)

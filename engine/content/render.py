@@ -249,19 +249,12 @@ class HyperframesRenderer:
         out, work = Path(out).resolve(), Path(work).resolve()
         cli = command_line(self.command)
         project = prepare(template, values, work)
-        checked = _run([*cli, "check", ".", "--json", f"--safe-zone={SAFE_ZONE}"], project, CHECK_TIMEOUT_S, self.extra_env)
-        try:
-            report = json.loads(checked.stdout)
-        except json.JSONDecodeError:
-            raise RenderError(f"The check gave no report (exit {checked.returncode}):\n{_tail(checked.stderr)}") from None
-        if trouble := check_could_not_run(report):
-            raise RenderError(f"The check could not run its browser: {trouble}")
-        problems, notes = check_problems(report, template)
+        problems, notes = self._check(cli, template, project)
         if problems:
             return Rendered(out, problems=problems, notes=notes)
         out.parent.mkdir(parents=True, exist_ok=True)
         if template.format == "image":
-            self._still(cli, template, project, work, out)
+            self._stills(cli, project, work, [(template.still_at, out)])
         else:
             command = [*cli, "render", ".", "--output", str(out), "--variables-file", str(work / "variables.json"),
                        "--strict-variables", "--strict", "--quality", "looks", "--workers", str(self.workers)]
@@ -276,6 +269,32 @@ class HyperframesRenderer:
             if rendered.returncode != 0 or not out.is_file():
                 raise RenderError(f"The render failed (exit {rendered.returncode}):\n"
                                   f"{_tail(rendered.stderr or rendered.stdout)}")
+        return self._probed(template, project, out, notes)
+
+    def slides(self, template: Template, out: Path, work: Path) -> list[Rendered]:
+        """A carousel (one second of the page a slide): <out>-1.jpg, <out>-2.jpg... in order, each checked like an image."""
+        out, work = Path(out).resolve(), Path(work).resolve()
+        cli = command_line(self.command)
+        project = prepare(template, {}, work)
+        problems, notes = self._check(cli, template, project)
+        if problems:
+            return [Rendered(out, problems=problems, notes=notes)]
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shots = [(n - 0.5, out.with_name(f"{out.stem}-{n}.jpg")) for n in range(1, round(template.duration) + 1)]
+        self._stills(cli, project, work, shots)
+        return [self._probed(template, project, path, notes if n == 0 else []) for n, (_, path) in enumerate(shots)]
+
+    def _check(self, cli: list[str], template: Template, project: Path) -> tuple[list[str], list[str]]:
+        checked = _run([*cli, "check", ".", "--json", f"--safe-zone={SAFE_ZONE}"], project, CHECK_TIMEOUT_S, self.extra_env)
+        try:
+            report = json.loads(checked.stdout)
+        except json.JSONDecodeError:
+            raise RenderError(f"The check gave no report (exit {checked.returncode}):\n{_tail(checked.stderr)}") from None
+        if trouble := check_could_not_run(report):
+            raise RenderError(f"The check could not run its browser: {trouble}")
+        return check_problems(report, template)
+
+    def _probed(self, template: Template, project: Path, out: Path, notes: list[str]) -> Rendered:
         probed = _run([*command_line(self.ffprobe), "-v", "error", "-show_entries",
                        "stream=codec_type,codec_name,width,height,pix_fmt:format=duration,size", "-of", "json", str(out)],
                       project, PROBE_TIMEOUT_S, self.extra_env)
@@ -291,24 +310,26 @@ class HyperframesRenderer:
         result.problems = probe_problems(probe, template, out.stat().st_size)
         return result
 
-    def _still(self, cli: list[str], template: Template, project: Path, work: Path, out: Path) -> None:
-        """One picture of the page at the template's still moment, as a high-quality JPG."""
-        taken = _run([*cli, "snapshot", ".", "--at", str(template.still_at), "--no-end", "--output", str(work / "still"),
+    def _stills(self, cli: list[str], project: Path, work: Path, shots: list[tuple[float, Path]]) -> None:
+        """A picture of the page at each moment, as high-quality JPGs."""
+        taken = _run([*cli, "snapshot", ".", "--at", ",".join(str(at) for at, _ in shots), "--no-end", "--output", str(work / "still"),
                       "--json"], project, CHECK_TIMEOUT_S, self.extra_env)
-        png = _still_of(taken.stdout)
-        if taken.returncode != 0 or png is None or not png.is_file():
+        pngs = _stills_of(taken.stdout)
+        if taken.returncode != 0 or len(pngs) != len(shots) or not all(png.is_file() for png in pngs):
             raise RenderError(f"The picture was not taken (exit {taken.returncode}):\n{_tail(taken.stderr or taken.stdout)}")
-        made = _run([*command_line(self.ffmpeg), "-v", "error", "-y", "-i", str(png), "-frames:v", "1", "-q:v", "2",
-                     str(out)], project, PROBE_TIMEOUT_S, self.extra_env)
-        if made.returncode != 0 or not out.is_file():
-            raise RenderError(f"The picture could not be made a JPG (exit {made.returncode}):\n{_tail(made.stderr)}")
+        for png, (_, out) in zip(pngs, shots, strict=True):
+            made = _run([*command_line(self.ffmpeg), "-v", "error", "-y", "-i", str(png), "-frames:v", "1", "-q:v", "2",
+                         str(out)], project, PROBE_TIMEOUT_S, self.extra_env)
+            if made.returncode != 0 or not out.is_file():
+                raise RenderError(f"The picture could not be made a JPG (exit {made.returncode}):\n{_tail(made.stderr)}")
 
 
-def _still_of(report: str) -> Path | None:
+def _stills_of(report: str) -> list[Path]:
+    """The pictures taken, in the order of their moments."""
     try:
-        return Path(json.loads(report)["frames"][0]["path"])
-    except (json.JSONDecodeError, KeyError, IndexError, TypeError):
-        return None
+        return [Path(f["path"]) for f in sorted(json.loads(report)["frames"], key=lambda f: f["time"])]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return []
 
 
 def sha256(path: Path) -> str:

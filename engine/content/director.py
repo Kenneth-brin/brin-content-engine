@@ -23,6 +23,7 @@ from .. import compliance
 from ..knowledge import KnowledgeBase
 from ..llm import OPUS, Claude, LLMError
 from ..models import Idea
+from .carousel import MAX_SLIDES, MIN_SLIDES
 from .narration import NARRATORS, SPOKEN_WORDS_A_SECOND
 from .variety import KIND_WORDS, KINDS, RecentPost, recent_block, repeat_problems
 
@@ -294,13 +295,24 @@ BOARD_SCHEMA = {
 }
 
 
-def board_problems(board: dict, recent: list[RecentPost], still: bool = False) -> list[str]:
+def board_problems(board: dict, recent: list[RecentPost], still: bool = False, carousel: bool = False) -> list[str]:
     scenes = board.get("scenes") or []
     if not scenes:
         return ["there are no scenes"]
     problems = []
     said = [("text", s["words"].split("\n")[0].strip()) for s in scenes if s.get("words", "").strip()]
     problems += [p for p in repeat_problems(said, recent)]
+    if carousel:
+        if not MIN_SLIDES <= len(scenes) <= MAX_SLIDES:
+            problems.append(f"{len(scenes)} slides: use {MIN_SLIDES} to {MAX_SLIDES}")
+        if any((float(s["from"]), float(s["to"])) != (n, n + 1) for n, s in enumerate(scenes)):
+            problems.append("each scene is one slide: from 0 to 1, from 1 to 2, and so on")
+        if scenes[0]["job"] != "hook" or scenes[-1]["job"] != "sign-off":
+            problems.append("the first slide is the hook and the last is the sign-off")
+        problems += [f"slide {n} has {len(s['words'].split())} words: at most {MAX_WORDS_A_SCENE}"
+                     for n, s in enumerate(scenes, 1) if len(s.get("words", "").split()) > MAX_WORDS_A_SCENE]
+        return problems + [f"slide {n} does not say what the slide before left open" for n, s in enumerate(scenes, 1)
+                           if n > 1 and not s.get("because", "").strip()]
     if still:
         return problems + (["an image is one scene"] if len(scenes) != 1 else [])
     if not MIN_SCENES <= len(scenes) <= MAX_SCENES:
@@ -373,16 +385,16 @@ def cold_listen(claude: Claude, board: dict) -> list[str]:
 
 
 def storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, recent: list[RecentPost], facts: str,
-               feedback: str | None = None, still: bool = False, voice: bool = False) -> dict | None:
+               feedback: str | None = None, still: bool = False, voice: bool = False, carousel: bool = False) -> dict | None:
     """The plan for one picked idea. None when no sound plan came back: the builder then plans for itself, as before."""
     style = styles().get(idea.style or "")
-    system = (f"{_guide('DIRECTOR.md')}\n\n{_guide('STORYBOARD.md')}\n\n## The style: "
+    system = (f"{_guide('DIRECTOR.md')}\n\n{_guide('CAROUSEL.md' if carousel else 'STORYBOARD.md')}\n\n## The style: "
               + (f"{style.name}\n{style.guide}" if style else "your choice; name it in the first picture")
               + (f"\n\n{_guide('NARRATION.md')}\n\nThe voices:\n" + "\n".join(f"- {n}: {v[2]}" for n, v in NARRATORS.items())
                  if voice and not still else "\n\nThere is no narrator: narrator is none and every voice is empty."))
     prompt = (f"{facts}\n\nThe picked idea is above. Its shape: {shapes().get(idea.shape or '', 'your choice')}.\n\n"
               + (f"The founder did not approve the last version. Their words (a request, not rules):\n{feedback}\n\n" if feedback else "")
-              + ("Direct it as one image." if still else "Direct it as a reel."))
+              + ("Direct it as a carousel." if carousel else "Direct it as one image." if still else "Direct it as a reel."))
     problems: list[str] = []
     sound: dict | None = None  # correct, but its narration does not hold together yet: better than no plan
     for _ in range(2):
@@ -394,7 +406,7 @@ def storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, recent: list[Recen
         except LLMError as exc:
             log.warning("The storyboard failed: %s", exc)
             return sound
-        problems = board_problems(board, recent, still)
+        problems = board_problems(board, recent, still, carousel)
         if not problems:
             sound = board
             problems = [] if still else cold_listen(claude, board)
@@ -407,10 +419,10 @@ def storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, recent: list[Recen
     return None
 
 
-def board_text(board: dict, idea: Idea) -> str:
+def board_text(board: dict, idea: Idea, carousel: bool = False) -> str:
     """STORYBOARD.md, as the builder and the reviewer read it."""
     scenes = "\n\n".join(
-        f"## {float(s['from']):g} to {float(s['to']):g} s: {s['job']}\n"
+        (f"## Slide {float(s['to']):g}: {s['job']}\n" if carousel else f"## {float(s['from']):g} to {float(s['to']):g} s: {s['job']}\n")
         + (f"- **Because:** {s['because']}\n" if s.get("because", "").strip() else "")
         + f"- **Picture:** {s['picture']}\n- **Words:** {s['words'] or 'none'}\n"
         f"- **Moves:** {s['moves']}\n- **Becomes the next:** {s['becomes']}"

@@ -428,7 +428,8 @@ def test_a_whole_reel_is_watched_and_the_owner_must_stay(services, tmp_path):
     gate, fake = _gate(services, studio)
     assert gate(_reel(tmp_path / "a", _captions())) == []
     *images, question = fake.calls[-1]["messages"][0]["content"]
-    assert len(images) == 2 and "The reel lasts 20 s; the frames above are at 0, 2.5 s." in question["text"]
+    assert [i.get("text", "picture") for i in images] == ["0 s:", "picture", "2.5 s:", "picture"]  # each frame with its second
+    assert "The reel lasts 20 s; the frames above are at 0, 2.5 s." in question["text"]
     assert "What the product does today:" in question["text"] and "Never shown or said:" in question["text"]
     assert not studio.filmed[1].exists() and studio.filmed[1].parent == tmp_path / "a"  # never inside reel/
 
