@@ -43,6 +43,14 @@ def _set(folder, change=lambda page: page, captions=None):
     return reel
 
 
+def stand_in_skills(monkeypatch, tmp_path):
+    """HyperFrames' own skills are on a laptop and in the server's image, not where CI runs the tests."""
+    skill = tmp_path / "skill"
+    skill.mkdir()
+    sources = {n: STYLE_SKILL if n == "brin-reel-style" else skill for n in brag_agent.SKILLS}
+    monkeypatch.setattr(brag_agent, "skill_sources", lambda: sources)
+
+
 class Studio:
     missing = 0
 
@@ -167,7 +175,9 @@ def test_the_director_plans_slides_not_seconds(services):
     assert "## Slide 2: escalation" in director.board_text(made, _idea(), True)
 
 
-def test_the_whole_way_from_idea_to_folder(services, tmp_path):
+def test_the_whole_way_from_idea_to_folder(services, tmp_path, monkeypatch):
+    stand_in_skills(monkeypatch, tmp_path)
+    monkeypatch.setattr(brag_agent, "make_gate", partial(make_gate, studio=Studio()))
     asked = {}
 
     def runner(workspace, limits, env, model, on_log, gate, prompt):
@@ -178,12 +188,8 @@ def test_the_whole_way_from_idea_to_folder(services, tmp_path):
 
     kb = load_knowledge_base(services.settings.knowledge_base_path)
     fake = fc.FakeClient(script_review=fc.script_review_pass)
-    real, brag_agent.make_gate = brag_agent.make_gate, partial(make_gate, studio=Studio())
-    try:
-        made = make_reel(Claude(services, client=fake), kb, _idea(), tmp_path / "ws", date(2026, 12, 30), LINKS, 2.5, {},
-                         runner=runner, carousel=True)
-    finally:
-        brag_agent.make_gate = real
+    made = make_reel(Claude(services, client=fake), kb, _idea(), tmp_path / "ws", date(2026, 12, 30), LINKS, 2.5, {},
+                     runner=runner, carousel=True)
     assert made.status == "passed", made.reason
     assert asked["prompt"] == carousel.PROMPT and asked["page"] == STARTER.read_text(encoding="utf-8")
     assert "## Slide 1: hook" in asked["board"]

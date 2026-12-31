@@ -14,7 +14,7 @@ from engine.content.carousel import looked_before
 from engine.knowledge import load_knowledge_base
 from engine.llm import Claude
 from tests import fake_claude as fc
-from tests.test_carousel import LINKS, Studio, _idea, _set
+from tests.test_carousel import LINKS, Studio, _idea, _set, stand_in_skills
 
 LONG = "M0 0 " + "L10 10 " * 90
 
@@ -107,7 +107,8 @@ def test_the_gate_remembers_and_can_show_the_fixer(services, tmp_path):
     ([["clash: a", "clash: b"], ["clash: c"], []], "round 2", "passed"),
     ([["captions: a"], ["review: b", "review: c"], ["clash: d"]], "round 2", "[kept]"),
 ])
-def test_the_best_version_is_kept_not_the_last(services, tmp_path, rounds, page, says):
+def test_the_best_version_is_kept_not_the_last(services, tmp_path, monkeypatch, rounds, page, says):
+    stand_in_skills(monkeypatch, tmp_path)
     results, asked = iter(rounds), []
 
     def runner(workspace, limits, env, model, on_log, gate, prompt):
