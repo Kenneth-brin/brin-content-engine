@@ -59,7 +59,7 @@ Sibling repos in C:\Users\Kenneth\Documents\brin:
   builder planning for itself); the builder gets STORYBOARD.md and STYLE.md; the watch test holds the film to its hero
   moment. ideas.style and ideas.shape are in migration 0009. Measured: concepts $0.30 to $0.45 a set, a storyboard about $0.28.
   First directed reel, "Okay, Hypothetically" (big words): $2.12, passed every check on the first try. A 60 fps render that
-  is too slow for the server falls back to 30 (render.py). Next: narration (Kokoro), then carousels.
+  is too slow for the server falls back to 30 (render.py).
 - Trials 17 Dec: rounds 1 to 4 cost $4.40, $3.42, $3.72, $2.33 (the last with the meter). Style changes from
   Kenneth: five looks (not only navy to cream), centred on x 540 (checks use the Reels safe zone, not TikTok's),
   big subject and no filler, no names for callers or clients, captions "this is us, how it helps you", no black
@@ -77,7 +77,7 @@ Sibling repos in C:\Users\Kenneth\Documents\brin:
   first, then the LLM review) before it is emailed or rendered.
 - Keys live only in environment variables (Railway). Never in code, files, logs
   or chat. .env is git ignored; .env.example has names only.
-- Times and dates are US Central (engine/config.py: CENTRAL).
+- Times and dates follow SCHEDULE_TIMEZONE (engine/config.py: zone()); production is Asia/Manila.
 
 ## How Kenneth likes to work
 
@@ -107,7 +107,7 @@ Sibling repos in C:\Users\Kenneth\Documents\brin:
 
 Production (Railway) runs start.sh: migrations, then the FastAPI web process,
 and the Procrastinate worker when RUN_JOBS=1. The worker ticks every 5 minutes;
-engine/schedule.py runs each slot once per Central day and skips missed ones.
+engine/schedule.py runs each slot once per day in that zone and skips missed ones.
 
 When upgrading Procrastinate, apply its migrations from
 `procrastinate.schema.SchemaManager.get_migrations_path()` in a new Alembic
@@ -115,25 +115,52 @@ migration (the first migration installs its schema at the pinned version).
 
 ## Current state
 
-**Status 2026-12-18: built, merged (main) and waiting for go-live the week of 2026-12-21.** Nothing is mid-build.
+**Status 2026-12-31: live since 23 Dec, PAUSED by Kenneth on 30 Dec for the holidays. PRs #29, #30 and #31 are on main
+(550b986); nothing is mid-build.** Resume from the dashboard before 6 AM Manila on Monday 4 January 2027 (Sunday evening is
+easiest). Missed slots are skipped; a pick that was waiting is made after Resume. The poster is separate and still publishes
+what the founder approves while the engine is paused.
+
+What #30 and #31 added:
+- Collision check (Studio.clashes), scenes that follow with But or So, and the cold listen (director.cold_listen: the spoken
+  lines alone must say what is wanted, what stops it and what changes).
+- Narrator (engine/content/narration.py, Kokoro, free): off until BRAG_VOICE_ENABLED=1. Heart for regular reels, George for
+  documentaries. Not tried on Railway yet; it needs roughly 1 GB while it speaks (an estimate).
+- The fixer (brag_agent.fix_page, used by live reels and images): it sees pictures of the places the problems name, each
+  labelled with its true slide or second, and is told what earlier rounds did. The best version is kept, a round that is no
+  better is undone, and edits that remove the brand files are refused. About 11 cents a fix (was about 22). Tried for real on
+  the sample carousel only, not on a reel, so watch the first live one.
+- Carousels, engine side only (engine/content/carousel.py, agent/director/CAROUSEL.md, carousel.html in brin-reel-style):
+  5 to 8 slides, 1080x1350 JPG. The daily flow cannot choose one yet and there is no setting for it; only
+  `agent/trial.py --carousel` makes them. The caption repeats the cover's words only; each slide's words become its alt text
+  (this bends the PLAN.md rule on text in images; Kenneth can ask for strict). The sample, "Six answers your phone should never
+  have to make up", cost $3.00 and needed hand fixes.
+
+Next, in order:
+1. Watch the first reel or image after the resume. It may be the first the server makes with the director and the new fixer.
+2. Marketing judges the sample carousel (would he swipe to the end, would he post it?) and the sample reels.
+3. Only if he likes it and Kenneth says go: the poster learns to take several images (postfile.py check_folder refuses more
+   than one media file today; approval page, locking, Instagram and Facebook publishers follow). It must be live before the
+   engine is connected to carousels, or the engine sends folders the poster refuses.
+4. Average watch time of each reel, noted from Instagram, starting with the ones from before the director. Marketing's worry
+   is that people do not watch or leave early, and nothing here measures that yet.
+Later: the narrator on Railway, a small library of approved faceless photos, removing the older reel makers after a week or
+two of good live runs.
+
+Local tests: 4 of 732 fail, all test_every_fixed_sentence_is_the_products_own_words, because the Front Desk redesign on
+Kenneth's PC changed product phrases (CI skips them). Update the engine's lines when that redesign ships. New tests must not
+need the HyperFrames skills installed at home: CI lacks them (tests/test_carousel.py stand_in_skills).
+
+**Before go-live (2026-12-18):**
 Set in Railway on 17 Dec: RESEARCH_OPTIONS=A (won the A/B: 12 vs 6 evidence kept, $0.51 vs $1.00 over 2 days),
 RESEARCH_MODE=as_needed, RESEARCH_RUN_MAX_USD=6, RUN_DAYS=mon,wed,fri, real founder and marketing emails;
 check-settings OK (run it as app: `runuser -u app -- env HOME=/home/app python -m engine check-settings`; as root
 it falsely reports missing HyperFrames skills). Prod tests on 17 Dec: brag reel remade for $2.34, brag image
 remade under the message-first rules ("Your desk is busy. / Calls still answered.").
 
-Left for go-live: review-link secret (POSTER_URL + POSTER_API_TOKEN here, ENGINE_API_TOKEN in the poster), LinkedIn
+Left for go-live, as listed on 18 Dec (some since done): review-link secret (POSTER_URL + POSTER_API_TOKEN here, ENGINE_API_TOKEN in the poster), LinkedIn
 live in the poster (LINKEDIN_ORG_ID, LINKEDIN_TOKEN, LINKEDIN_VERSION, LIVE_PLATFORMS), people items (marketing
 feedback, Zenoti figures, Instagram bio link, baselines). Then watch the first live runs and improve from use.
 Small backlog: check-settings as root, a bigger subject in reels, quote an answer (not the disclosure) on stills.
-
-**Status 2026-12-30: live since 23 Dec; the director and ten video styles are on main (PR #29).** On the branch
-clean-motion-and-narration (not merged yet): the collision check (Studio.clashes), the narrator (engine/content/narration.py,
-Kokoro, off until BRAG_VOICE_ENABLED=1; try it on Railway's memory first), scenes that must follow with But or So and the
-cold listen (director.cold_listen: the spoken lines alone must say what is wanted, what stops it and what changes), and a
-cut-off fixer answer no longer loses a finished reel. Next: carousels (engine and poster; marketing asked), a small library
-of approved faceless photos, then removing the older reel makers after a week or two of good live runs. Marketing's worry is
-that people do not watch or leave early: note each reel's average watch time from Instagram.
 
 Clock (22 Dec): every schedule time follows SCHEDULE_TIMEZONE (engine/config.py zone(); default US Central).
 The team works Manila hours, so production sets Asia/Manila: research 6 AM, ideas 8 AM, reminder noon, pick
