@@ -102,10 +102,17 @@ def test_the_gate_remembers_and_can_show_the_fixer(services, tmp_path):
 
 
 @pytest.mark.parametrize(("rounds", "page", "says"), [
-    ([["clash: a"], ["clash: b", "clash: c"], ["clash: d", "clash: e"]], "as built", "[undone]"),
-    ([["clash: a", "clash: b"], ["clash: c"], ["clash: d", "clash: e"]], "round 1", "[undone]"),
+    ([["watch: a"], ["watch: b", "watch: c"], ["watch: d", "watch: e"]], "as built", "[undone]"),
+    ([["watch: a", "watch: b"], ["watch: c"], ["watch: d", "watch: e"]], "round 1", "[undone]"),
     ([["clash: a", "clash: b"], ["clash: c"], []], "round 2", "passed"),
-    ([["captions: a"], ["review: b", "review: c"], ["clash: d"]], "round 2", "[kept]"),
+    ([["captions: a"], ["review: b", "review: c"], ["watch: d"]], "round 2", "[kept]"),
+    # What runs into what gets two rounds more, and weighs more than what is left to taste.
+    ([["clash: a"], ["clash: b", "clash: c"], ["clash: d", "clash: e"], ["watch: f", "watch: g"]], "round 3", "[kept]"),
+    ([["clash: a"], ["clash: b", "clash: c"], ["clash: d", "clash: e"], ["clash: f", "clash: g"], []], "round 4", "passed"),
+    ([["clash: a"], *[["clash: b", "clash: c"]] * 4], "as built", "[kept]"),
+    # Not being able to look is nothing to fix, and never better than clashes that are known.
+    ([["clash: it could not be measured"]], "as built", "[kept]"),
+    ([["clash: a", "clash: b"], ["clash: it could not be measured"], ["clash: c"], []], "round 3", "passed"),
 ])
 def test_the_best_version_is_kept_not_the_last(services, tmp_path, monkeypatch, rounds, page, says):
     stand_in_skills(monkeypatch, tmp_path)
@@ -127,5 +134,8 @@ def test_the_best_version_is_kept_not_the_last(services, tmp_path, monkeypatch, 
     assert made.status == "passed", made.reason
     assert f"<!-- {page} -->" in (made.folder / "index.html").read_text(encoding="utf-8")
     assert any(says in n for n in made.notes)
+    assert len(asked) == len(rounds) - 1  # nothing is paid for that could not help
+    if not asked:
+        return
     assert ("was undone" in asked[1]) == (badness(rounds[1]) >= badness(rounds[0]))
     assert ("put right, keep them so" in asked[1]) == (badness(rounds[1]) < badness(rounds[0]))

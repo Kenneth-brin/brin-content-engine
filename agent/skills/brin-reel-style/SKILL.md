@@ -79,8 +79,9 @@ Motion that does not help one of the first three is cut. His films feel clear be
    leaves before what is next arrives.
    **Nothing bumps into anything.** Words have their own zone and no object crosses it. In one place, the old thing has
    left completely before the next arrives. Cards, figures and buttons keep 40 px between them, during the movement too:
-   check the frames in the middle of each move, not only where it lands. `data-layout-allow-overlap` is no excuse; code
-   looks without it.
+   check the frames in the middle of each move, not only where it lands. Code measures the real
+   shapes all through the film, whatever `data-layout-allow-overlap` or `data-layout-ignore` say; the motion check lists
+   what touches, with the second and the place.
 2. **Words rise, they do not fade.** `words(line, at)`: each word slides up from behind its own line. `wordsOut` to
    leave. Give each line its own block. The hook at frame 0 is already there: no entrance.
 3. **Things become the next thing.** `openInto`: the Brin square draws itself and opens into a card. A card shrinks into

@@ -105,6 +105,8 @@ Every setting, with its default, is listed in [../.env.example](../.env.example)
 3. **The checks** (engine/content/brag_agent.py, make_gate): the page and caption rules, repeats of recent posts, the brand
    review, then four that look at the film: would it stop an owner, does it freeze, does anything bump into anything, would
    they stay. Those four lead to cheap fixes but never throw a finished reel away; anything untrue or misleading does.
+   For bumping, code measures the real shapes ten times a second. Covered words count as a fault at once; other things that
+   touch are shown to a reviewer, who says whether it is an accident or meant. Images and carousels get the same check.
 4. **What it costs:** about $3 to $3.50 a post in all. The dashboard's Spend page shows it by step.
 
 **The narrator** (a spoken voice, free, made on our own server) is off until `BRAG_VOICE_ENABLED=1` is set in Railway. It

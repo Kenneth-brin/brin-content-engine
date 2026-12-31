@@ -121,7 +121,7 @@ easiest). Missed slots are skipped; a pick that was waiting is made after Resume
 what the founder approves while the engine is paused.
 
 What #30 and #31 added:
-- Collision check (Studio.clashes), scenes that follow with But or So, and the cold listen (director.cold_listen: the spoken
+- Collision check (rebuilt on branch clash-checker, see below), scenes that follow with But or So, and the cold listen (director.cold_listen: the spoken
   lines alone must say what is wanted, what stops it and what changes).
 - Narrator (engine/content/narration.py, Kokoro, free): off until BRAG_VOICE_ENABLED=1. Heart for regular reels, George for
   documentaries. Not tried on Railway yet; it needs roughly 1 GB while it speaks (an estimate).
@@ -134,6 +134,19 @@ What #30 and #31 added:
   `agent/trial.py --carousel` makes them. The caption repeats the cover's words only; each slide's words become its alt text
   (this bends the PLAN.md rule on text in images; Kenneth can ask for strict). The sample, "Six answers your phone should never
   have to make up", cost $3.00 and needed hand fixes.
+
+The clash checker (31 Dec, branch clash-checker; Kenneth: "clashing components that what i dont want to happen"):
+- The old one compared words only, looked at objects on a few frames, and called a page clean when it could not look. Now
+  engine/content/clash.js is put into a copy of the page and measures real shapes every 0.1 s in the browser that
+  `hyperframes check` opens, whatever the page's data-layout-* excuses say. It answers through the console.
+- engine/content/clash.py judges. Certain, nobody is asked: words covered, or two lines of words on each other. Things that
+  touch: a frame of that moment with a red box goes to Opus (step content.brag-clash, 0 to 8 cents a post, nothing when
+  nothing touches), which says accident or meant. At most ten pictures. "Could not be measured" is a problem, never clean.
+- What was judged to be meant is remembered for the other rounds of that post and not asked again until it moves: on a real
+  trial the reviewer changed its mind about spots nobody had touched, and good fixes were undone for it.
+- Two extra fix rounds (CLASH_ROUNDS) only when things still bump and the rest is soft. After them the post still goes to
+  the founder, as before.
+- Tests: tests/test_clash.py, and e2e/test_clash_script.py in a real browser (locally: --browser-channel msedge).
 
 Next, in order:
 1. Watch the first reel or image after the resume. It may be the first the server makes with the director and the new fixer.
@@ -149,6 +162,8 @@ two of good live runs.
 Local tests: 4 of 732 fail, all test_every_fixed_sentence_is_the_products_own_words, because the Front Desk redesign on
 Kenneth's PC changed product phrases (CI skips them). Update the engine's lines when that redesign ships. New tests must not
 need the HyperFrames skills installed at home: CI lacks them (tests/test_carousel.py stand_in_skills).
+Nor ffmpeg or node: CI's test machine has none of them. Before a PR, run the suite with an empty HOME and without them on
+PATH.
 
 **Before go-live (2026-12-18):**
 Set in Railway on 17 Dec: RESEARCH_OPTIONS=A (won the A/B: 12 vs 6 evidence kept, $0.51 vs $1.00 over 2 days),

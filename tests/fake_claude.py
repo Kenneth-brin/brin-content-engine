@@ -78,12 +78,14 @@ class FakeClient:
 
     def __init__(self, plan=None, judge=None, gather=None, generate=None, review=None, rewrite=None,
                  script=None, script_review=None, feedback=None, storyboard=None, fix=None, glance=None, stop=None, watch=None, swipe=None,
+                 places=None,
                  concepts=None, marks=None, board=None, listen=None):
         self.plan, self.judge, self.gather = plan, judge, gather
         self.generate, self.review, self.rewrite = generate, review, rewrite
         self.script, self.script_review, self.feedback = script, script_review, feedback
         self.storyboard, self.fix, self.glance = storyboard, fix, glance
         self.stop, self.watch, self.swipe = stop or stop_pass, watch or watch_pass, swipe or swipe_pass
+        self.places = places or places_meant
         self.concepts, self.marks, self.board = concepts, marks or marks_fair, board or board_sound
         self.listen = listen or listen_follows
         self.calls: list[dict] = []
@@ -106,6 +108,7 @@ class FakeClient:
                             ("queries", self.plan), ("themes", self.judge), ("verdicts", self.review),
                             ("rewrites", self.rewrite), ("ideas", self.generate), ("scenes", self.script),
                             ("takeaway", self.glance), ("first_thought", self.stop), ("stays", self.watch), ("swipes_to_end", self.swipe),
+                            ("places", self.places),
                             ("problems", self.script_review), ("decision", self.feedback), ("edits", self.fix)):
             if key in props:
                 return self._next(source, kwargs)
@@ -156,6 +159,13 @@ def listen_follows(kwargs, missing=(), **said):
 def watch_pass(kwargs):
     """The watch test on a whole reel: they stay, and nothing misleads."""
     return answer({"stays": True, "hero_lands": True, "leaves_at": None, "why": [], "bumps": [], "misleads": []})
+
+
+def places_meant(kwargs, accidents=()):
+    """The look at what touches: every place is meant, except the numbers named."""
+    shown = [b for b in kwargs["messages"][0]["content"] if b["type"] == "image"]
+    return answer({"places": [{"number": n, "seen": "the arm lies across the label", "fix": "Lower the arm.",
+                               "verdict": "accident" if n in accidents else "meant"} for n in range(1, len(shown) + 1)]})
 
 
 def swipe_pass(kwargs, **said):

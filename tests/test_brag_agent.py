@@ -12,10 +12,10 @@ from pathlib import Path
 import pytest
 
 from engine.config import DEFAULT_KNOWLEDGE_BASE
-from engine.content import brag_agent
 from engine.content.brag_agent import (STYLE_SKILL, caption_texts, check_page, glance_prompt, make_gate,
                                       written_message)
 from engine.content.storyboard_writer import links_for
+from engine.content.clash import Clashes
 from engine.content.editor import Film, still_stretches
 from engine.knowledge import load_knowledge_base
 from engine.llm import Claude
@@ -102,7 +102,7 @@ class FakeStudio:
 
     def clashes(self, template, out):
         Path(out).mkdir(parents=True)  # the real one leaves a folder Chrome may still hold: the film needs its own
-        return getattr(self, "bumping", [])
+        return getattr(self, "bumping", Clashes())
 
     def film(self, template, out):
         self.filmed = (template.format, Path(out))
@@ -452,9 +452,9 @@ def test_a_whole_reel_is_watched_and_the_owner_must_stay(services, tmp_path):
     gate, _ = _gate(services, studio)
     assert [p[:36] for p in gate(_reel(tmp_path / "frozen", _captions()))] == ["still: nothing moves from 5.0 to 9.0"]
     studio = FakeStudio()
-    studio.bumping = ["at 21.6 s a text is covered by something: #note and #call"]
+    studio.bumping = Clashes(["at 21.6 s the words #note are covered by #call"])
     gate, _ = _gate(services, studio)
-    assert gate(_reel(tmp_path / "bumping", _captions())) == ["clash: at 21.6 s a text is covered by something: #note and #call"]
+    assert gate(_reel(tmp_path / "bumping", _captions())) == ["clash: at 21.6 s the words #note are covered by #call"]
     studio = FakeStudio()
     studio.made = None
     gate, _ = _gate(services, studio)
@@ -500,42 +500,6 @@ def test_a_reel_that_freezes_is_named_with_its_seconds():
     assert "from 8.8 to 12.9 s, 21.2 to 25.9 s" in selling[0] and "37% of the reel" in selling[1]
     assert only_soft(selling) and not only_soft([]) and not only_soft([*selling, "misleads: x"])
 
-
-def test_collisions_are_named_once_and_small_overlaps_of_a_word_are_not(tmp_path, monkeypatch):
-    # Kenneth, 30 Dec 2026: "some components hit each other". The page had excused its own overlaps.
-    from engine.content import editor
-
-    def finding(code, one, other, at, severity="error"):
-        return {"code": code, "selector": one, "containerSelector": other, "time": at, "severity": severity}
-
-    report = {"layout": {"findings": [
-        finding("text_occluded", "#c6 > span:nth-of-type(2)", "#s5", 14.35),
-        finding("text_occluded", "#c6 > span:nth-of-type(1)", "#s5", 14.4),
-        finding("content_overlap", "#c4 > span", "#c5 > span", 12.05, "warning"), finding("content_overlap", "#a", "#b", 3.0, "info"),
-        finding("text_box_overflow", "#c2 > span", "#c2", 3.15)]}}
-    assert editor.clashes_in(report) == ["at 14.3 s a text is covered by something: #c6 and #s5",
-                                         "at 12.1 s two texts run into each other: #c4 and #c5"]
-    page = tmp_path / "reel"
-    page.mkdir()
-    (page / "index.html").write_text('<p data-layout-allow-overlap data-layout-ignore>a</p>'
-                                     '<p data-layout-allow-occlusion="1">b</p>', encoding="utf-8")
-    seen = {}
-
-    def run(command, cwd, timeout, extra_env=None):
-        seen.update(command=command, page=(Path(cwd) / "index.html").read_text(encoding="utf-8"))
-        return editor.subprocess.CompletedProcess(command, 1, json.dumps(report), "")
-
-    monkeypatch.setattr(editor, "_run", run)
-    template = brag_agent.template_for(page, "t")
-    assert len(editor.Studio().clashes(template, tmp_path / "copy")) == 2
-    assert "--at-transitions" in seen["command"] and "allow-" not in seen["page"] and "data-layout-ignore" in seen["page"]
-    assert "allow-overlap" in (page / "index.html").read_text(encoding="utf-8")  # the reel itself is untouched
-
-    def broken(*args, **kwargs):
-        raise editor.RenderError("Chrome did not start")
-
-    monkeypatch.setattr(editor, "_run", broken)
-    assert editor.Studio().clashes(template, tmp_path / "copy") == []
 
 
 def test_freezes_are_read_from_ffmpeg_even_when_one_runs_to_the_end():
