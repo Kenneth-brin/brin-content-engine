@@ -155,6 +155,13 @@ best one. If anything fails, the storyboard finds its own opening as before. Abo
 piece's notes ([opening]). On four saved ideas a new opening beat the idea's own three times. No reel has been filmed with it
 yet. Showing the end first was tried and dropped: it came last or near last each time.
 
+Music and narration (1 Jan 2027, branch music-and-narration; marketing: narration "would be so game changer", different bgm
+"a vital part"): engine/content/music.py and agent/music/. Seven moods. The storyboard names one, code picks a track that rested
+for four reels (a near mood before a repeat), the builder gets only that track and MUSIC.md. After the build, code adds the
+music if it was left out and lowers it to 0.14 under a narrator; read_captions writes the credit of whatever track the page
+plays. The piece's script JSON keeps "music" and "narrated", so the director sees what the last reels sounded like. With
+BRAG_VOICE_ENABLED=1 the ideas step may write narrated ideas too, about half of the reels.
+
 Next, in order:
 1. Watch the first reel or image after the resume. It may be the first the server makes with the director and the new fixer.
 2. Marketing judges the sample carousel (would he swipe to the end, would he post it?) and the sample reels.

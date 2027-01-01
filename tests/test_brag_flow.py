@@ -28,8 +28,9 @@ def brag(content_services, tmp_path, monkeypatch):  # noqa: F811
     content_services.settings.renders_dir = tmp_path / "renders"
     seen = {"prepared": [], "sessions": 0, "result": None, "gates": 0, "gate_results": []}
 
-    def prepare(workspace, kb, idea, today, feedback=None, still=False, recent=None, board=None, voice=None, carousel=False):
-        seen["voice"] = voice
+    def prepare(workspace, kb, idea, today, feedback=None, still=False, recent=None, board=None, voice=None, carousel=False,
+                track=None):
+        seen["voice"], seen["track"] = voice, track
         seen["recent"], seen["board"] = recent, board
         seen["prepared"].append({"workspace": workspace, "feedback": feedback, "still": still})
         shutil.rmtree(workspace, ignore_errors=True)
@@ -235,6 +236,9 @@ def test_the_next_post_is_shown_what_the_last_one_said_but_a_remake_is_not_compa
     first = piece(session)
     assert seen["recent"] == []  # nothing before it
     lines = json.loads(first.script)["shown"]
+    assert json.loads(first.script)["music"] == "happy-beats-11"  # the kit's track, which this stand-in page plays
+    credit = "Music: Happy Beats / Business Moves Vol. 11 by Sascha Ende, ende.app. CC BY 4.0"
+    assert all(text.count("Music:") == 1 and text.endswith(credit) for text in json.loads(first.captions).values())
     assert "Again." in lines  # what it showed is kept with the post: the server's disk is not
 
     first.status, first.revision = WAITING, 1
@@ -249,7 +253,8 @@ def test_the_next_post_is_shown_what_the_last_one_said_but_a_remake_is_not_compa
     session.add(Piece(idea_id=second.id, run_date=first.run_date, format="reel", status=WAITING))
     session.commit()
     process_picks(services, client=client(), now=NOW)
-    assert [post.lines for post in seen["recent"]] == [tuple(lines)] and seen["gate_recent"] == seen["recent"]
+    assert [(post.lines, post.music) for post in seen["recent"]] == [(tuple(lines), "happy-beats-11")]
+    assert seen["gate_recent"] == seen["recent"]
 
 
 def test_a_rejected_brag_reel_is_remade_with_the_founders_feedback(brag, session):

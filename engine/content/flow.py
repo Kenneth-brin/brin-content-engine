@@ -259,7 +259,8 @@ def _make_with_brag(services: Services, session, piece: Piece, idea: Idea, clien
     if made.status == "passed":
         values.update(status=SCRIPTED, detail=None, variables="{}",
                       script=json.dumps({"folder": str(made.folder), "cost_usd": round(made.cost_usd, 2),
-                                         "shown": brag_agent.shown_texts(made.folder)}, ensure_ascii=False),
+                                         "shown": brag_agent.shown_texts(made.folder), **brag_agent.heard(made)},
+                                        ensure_ascii=False),
                       captions=json.dumps(made.captions, ensure_ascii=False))
     written = session.execute(  # only if nobody failed it meanwhile as stuck
         update(Piece).where(Piece.id == piece.id, Piece.status == SCRIPTING).values(**values)

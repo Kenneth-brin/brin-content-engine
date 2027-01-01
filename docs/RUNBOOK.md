@@ -113,6 +113,12 @@ Every setting, with its default, is listed in [../.env.example](../.env.example)
 **The narrator** (a spoken voice, free, made on our own server) is off until `BRAG_VOICE_ENABLED=1` is set in Railway. It
 needs roughly 1 GB of memory while it speaks, so try it on one post first. If it cannot speak, the reel is made without it.
 
+**The music:** agent/music/library.json lists every track with its moods. The director names a mood, and code takes a track of
+that mood the last four posts did not use, then writes its credit into the captions. To add a track, on a PC with ffmpeg:
+`python agent/music/add.py "Evening" calm` for a title from incompetech.com, or give it a file with --title, --artist and
+--source. Use only music licensed CC BY 4.0, listen to it first, then commit the new file and library.json. To drop a track,
+delete its entry.
+
 To change the taste, edit words, not code: agent/director/DIRECTOR.md (ideas), STORYBOARD.md (plans), NARRATION.md (the
 narrator), styles/*.md (looks),
 agent/skills/brin-reel-style/SKILL.md (what is always Brin).

@@ -121,7 +121,7 @@ def draft_ideas(
                 missing.remove(b.draft.kind)
         if designed:
             raws = director.concepts(claude, kb, themes, recent_titles(session, today), recent_posts(session), missing,
-                                     to_write, refused, suggestion)
+                                     to_write, refused, suggestion, voice=claude.services.settings.brag_voice)
         else:
             answer = claude.structured(
                 step="ideas.suggest" if suggestion else "ideas.generate", model=OPUS, system=prompts.GENERATE_SYSTEM,

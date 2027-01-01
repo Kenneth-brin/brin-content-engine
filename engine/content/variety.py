@@ -20,6 +20,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from . import music
 from ..models import FAILED, NO_TEMPLATE, POSTED, SCRIPTING, WAITING, WITHDRAWN, Idea, Piece
 
 CREATIVE, EDUCATIONAL, SELLING = "creative", "educational", "selling"
@@ -43,6 +44,8 @@ class RecentPost:
     caption: str
     style: str | None = None  # the director's video style
     note: str = ""  # what the founder made of it
+    music: str = ""  # its track, by its id in the music library; empty for posts made before 1 Jan 2027
+    narrated: bool = False
 
 
 def _loads(raw: str | None) -> dict:
@@ -61,13 +64,14 @@ def recent_posts(session: Session, limit: int = RECENT, but_piece: int | None = 
         query = query.where(Piece.id != but_piece)
     out = []
     for piece, idea in session.execute(query.order_by(Piece.run_date.desc(), Piece.id.desc()).limit(limit)).all():
-        lines = tuple(str(x) for x in _loads(piece.script).get("shown") or [])
+        script = _loads(piece.script)
+        lines = tuple(str(x) for x in script.get("shown") or [])
         caption = str(_loads(piece.captions).get("instagram") or "")
         first = next((line.strip() for line in caption.splitlines() if line.strip()), "")
         asked = f"the founder asked for: {json.dumps(piece.feedback[:200], ensure_ascii=False)}" if piece.feedback else ""
         note = "; ".join(x for x in ("the founder approved it" if piece.status == POSTED else "", asked) if x)
         out.append(RecentPost(idea.title, piece.format, idea.kind, idea.angle, lines[0] if lines else first, lines, caption,
-                              idea.style, note))
+                              idea.style, note, str(script.get("music") or ""), bool(script.get("narrated"))))
     return out
 
 
@@ -123,7 +127,8 @@ def recent_block(recent: list[RecentPost]) -> str:
         return "none yet"
     return "\n".join(
         f"- {p.title} ({KIND_WORDS.get(p.kind or '', 'no kind noted')}, {p.format}"
-        + (f", style {p.style}" if p.style else "") + (f", {p.note}" if p.note else "") + f"). Opened with: \"{p.opening}\". "
+        + (f", style {p.style}" if p.style else "") + (f", {mood} music" if (mood := music.mood_of(p.music)) else "")
+        + (", told by a narrator" if p.narrated else "") + (f", {p.note}" if p.note else "") + f"). Opened with: \"{p.opening}\". "
         f"Story: {p.story}" + (f" On screen: {' / '.join(p.lines[:10])}" if p.lines else "")
         for p in recent)
 

@@ -130,9 +130,8 @@ the safe box, not in its top third.
 **With a narrator** (only when VOICE.md is there): the voice leads. Follow VOICE.md's times and levels exactly; the captions are its
 words, the picture lands on them, and the silences between lines are for the picture and the joke.
 
-**Sound:** one track from `assets/music/` that fits the mood (not the one in recent NOTES when you can tell), at about
-0.45 with a 2 s fade out, cut on its beats when it helps; soft accents on what moves. Delete nothing: unused tracks are
-removed for you.
+**Sound:** the one track MUSIC.md names, as it says: it was chosen for this film's mood, so let the cuts and the big moment
+land on its beats, and let it stop when the turn wants silence. Soft accents on what moves. Do not look for other music.
 
 ## Stills (4:5 feed images)
 
@@ -243,8 +242,8 @@ whole frame, and should; mark them `data-layout-ignore`. Reading text is 28 px o
   screen back: tell the story in your own words and quote at most one line from it (word for word). Facebook short
   (two to four short paragraphs); Instagram punchy, ending with a few hashtags; LinkedIn may be longer and reflective.
   Facebook and LinkedIn carry `{link}` exactly once where the demo link goes and no web address; Instagram writes
-  `brinfrontdesk.com/demo` and says "link in bio". No caption line starts with a single word and a colon. When the reel
-  uses brag's music, end each caption with the line `Music: Sascha Ende, ende.app (CC BY 4.0)`.
+  `brinfrontdesk.com/demo` and says "link in bio". No caption line starts with a single word and a colon. Write no
+  music credit: code adds it.
   **Write like a person** (adapted from Corey Haines' marketing skills, MIT: see SOURCE.md): open with something
   specific (a situation, an object, a question an owner hears) and not the way a recent post opened, not a formula. None of these: contrast reveals ("It's not
   X, it's Y"), negation lists ("No X, no Y, no Z"), a claim followed by a comma and more restating clauses,

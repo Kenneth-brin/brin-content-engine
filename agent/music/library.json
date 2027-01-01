@@ -1,0 +1,482 @@
+{
+ "tracks": [
+  {
+   "id": "happy-beats-1",
+   "title": "Happy Beats / Business Moves Vol. 1",
+   "artist": "Sascha Ende",
+   "source": "ende.app",
+   "licence": "CC BY 4.0",
+   "file": "skills/brag/assets/music/happy-beats-business-moves-vol-1-by-ende-dot-app.mp3",
+   "moods": [
+    "upbeat"
+   ],
+   "bpm": 120,
+   "seconds": 164.0,
+   "feel": "a happy business beat",
+   "beats": [
+    16.02,
+    17.02,
+    17.52,
+    18.02,
+    18.52,
+    20.02,
+    21.01,
+    22.01,
+    23.02,
+    23.52
+   ],
+   "edited": false
+  },
+  {
+   "id": "happy-beats-9",
+   "title": "Happy Beats / Business Moves Vol. 9",
+   "artist": "Sascha Ende",
+   "source": "ende.app",
+   "licence": "CC BY 4.0",
+   "file": "skills/brag/assets/music/happy-beats-business-moves-vol-9-by-ende-dot-app.mp3",
+   "moods": [
+    "upbeat",
+    "playful"
+   ],
+   "bpm": 115,
+   "seconds": 113.6,
+   "feel": "a happy business beat",
+   "beats": [
+    3.7,
+    4.23,
+    5.28,
+    6.34,
+    7.92,
+    8.44,
+    10.54,
+    11.6,
+    12.65,
+    23.17
+   ],
+   "edited": false
+  },
+  {
+   "id": "happy-beats-10",
+   "title": "Happy Beats / Business Moves Vol. 10",
+   "artist": "Sascha Ende",
+   "source": "ende.app",
+   "licence": "CC BY 4.0",
+   "file": "skills/brag/assets/music/happy-beats-business-moves-vol-10-by-ende-dot-app.mp3",
+   "moods": [
+    "upbeat"
+   ],
+   "bpm": 110,
+   "seconds": 60.0,
+   "feel": "a happy business beat",
+   "beats": [
+    15.82,
+    18.01,
+    18.55,
+    20.19,
+    20.74,
+    21.83,
+    22.37,
+    22.92,
+    23.46,
+    24.01
+   ],
+   "edited": false
+  },
+  {
+   "id": "happy-beats-11",
+   "title": "Happy Beats / Business Moves Vol. 11",
+   "artist": "Sascha Ende",
+   "source": "ende.app",
+   "licence": "CC BY 4.0",
+   "file": "skills/brag/assets/music/happy-beats-business-moves-vol-11-by-ende-dot-app.mp3",
+   "moods": [
+    "upbeat",
+    "playful"
+   ],
+   "bpm": 115,
+   "seconds": 87.6,
+   "feel": "a happy business beat",
+   "beats": [
+    1.6,
+    3.7,
+    5.8,
+    6.34,
+    8.96,
+    9.5,
+    12.65,
+    17.91,
+    22.65,
+    24.23
+   ],
+   "edited": false
+  },
+  {
+   "id": "happy-beats-12",
+   "title": "Happy Beats / Business Moves Vol. 12",
+   "artist": "Sascha Ende",
+   "source": "ende.app",
+   "licence": "CC BY 4.0",
+   "file": "skills/brag/assets/music/happy-beats-business-moves-vol-12-by-ende-dot-app.mp3",
+   "moods": [
+    "upbeat"
+   ],
+   "bpm": 110,
+   "seconds": 117.4,
+   "feel": "a happy business beat",
+   "beats": [
+    8.74,
+    9.29,
+    10.93,
+    13.11,
+    17.47,
+    18.56,
+    19.66,
+    22.37,
+    22.93,
+    24.56
+   ],
+   "edited": false
+  },
+  {
+   "id": "fuzzball-parade",
+   "title": "Fuzzball Parade",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "bouncy, bright, grooving (cello, violas, drums)",
+   "licence": "CC BY 4.0",
+   "file": "music/fuzzball-parade.mp3",
+   "moods": [
+    "playful",
+    "upbeat"
+   ],
+   "bpm": 98,
+   "seconds": 60.0,
+   "beats": [
+    4.93,
+    9.84,
+    14.73,
+    16.57,
+    19.02,
+    21.77,
+    26.68,
+    29.12
+   ],
+   "edited": true
+  },
+  {
+   "id": "glitter-blast",
+   "title": "Glitter Blast",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "bouncy, bright, grooving (glockenspiel, percussion, bass, flutes, ukulele)",
+   "licence": "CC BY 4.0",
+   "file": "music/glitter-blast.mp3",
+   "moods": [
+    "playful"
+   ],
+   "bpm": 100,
+   "seconds": 59.9,
+   "beats": [
+    4.08,
+    13.66,
+    19.8,
+    24.5
+   ],
+   "edited": true
+  },
+  {
+   "id": "marty-gots-a-plan",
+   "title": "Marty Gots a Plan",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "humorous, bouncy, mysterious (cello, viola, violin, english horn, alto flute, percussion, marimba)",
+   "licence": "CC BY 4.0",
+   "file": "music/marty-gots-a-plan.mp3",
+   "moods": [
+    "sly",
+    "playful"
+   ],
+   "bpm": 140,
+   "seconds": 59.9,
+   "beats": [
+    2.75,
+    6.62,
+    9.18,
+    13.04,
+    19.48,
+    25.48,
+    27.18,
+    29.77
+   ],
+   "edited": true
+  },
+  {
+   "id": "hidden-agenda",
+   "title": "Hidden Agenda",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "humorous, suspenseful (cellos, violas, bassoon, xylophone, glockenspiel, oboe, percussion)",
+   "licence": "CC BY 4.0",
+   "file": "music/hidden-agenda.mp3",
+   "moods": [
+    "sly"
+   ],
+   "bpm": 132,
+   "seconds": 60.0,
+   "beats": [
+    3.65,
+    8.66,
+    12.29,
+    14.55,
+    18.2,
+    21.38,
+    25.02,
+    28.18
+   ],
+   "edited": true
+  },
+  {
+   "id": "i-can-feel-it-coming",
+   "title": "I Can Feel it Coming",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "driving, suspenseful, mysterious (guitar, percussion, synth)",
+   "licence": "CC BY 4.0",
+   "file": "music/i-can-feel-it-coming.mp3",
+   "moods": [
+    "tense"
+   ],
+   "bpm": 94,
+   "seconds": 59.9,
+   "beats": [
+    1.76,
+    4.16,
+    6.08,
+    9.28,
+    11.82,
+    14.38,
+    16.93,
+    29.7
+   ],
+   "edited": true
+  },
+  {
+   "id": "river-of-io",
+   "title": "River of Io",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "driving, mysterious, suspenseful (flute, clarinet, strings, percussion)",
+   "licence": "CC BY 4.0",
+   "file": "music/river-of-io.mp3",
+   "moods": [
+    "tense"
+   ],
+   "bpm": 104,
+   "seconds": 59.9,
+   "beats": [
+    2.31,
+    4.62,
+    6.92,
+    9.23,
+    11.54,
+    13.85,
+    16.16,
+    20.77
+   ],
+   "edited": true
+  },
+  {
+   "id": "inspired",
+   "title": "Inspired",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "bright, relaxed, calming, uplifting (guitar, synths, percussion)",
+   "licence": "CC BY 4.0",
+   "file": "music/inspired.mp3",
+   "moods": [
+    "warm"
+   ],
+   "bpm": 120,
+   "seconds": 60.0,
+   "beats": [],
+   "edited": true
+  },
+  {
+   "id": "almost-bliss",
+   "title": "Almost Bliss",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "bright, calming, relaxed (guitars, percussion)",
+   "licence": "CC BY 4.0",
+   "file": "music/almost-bliss.mp3",
+   "moods": [
+    "warm",
+    "calm"
+   ],
+   "bpm": 90,
+   "seconds": 60.0,
+   "beats": [
+    1.0,
+    5.0,
+    10.5,
+    12.0,
+    15.0,
+    16.0,
+    26.5,
+    28.0
+   ],
+   "edited": true
+  },
+  {
+   "id": "evening",
+   "title": "Evening",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "bright, calming, relaxed (guitar, cello, oboe)",
+   "licence": "CC BY 4.0",
+   "file": "music/evening.mp3",
+   "moods": [
+    "calm",
+    "warm"
+   ],
+   "bpm": 101,
+   "seconds": 59.9,
+   "beats": [
+    2.85,
+    7.14,
+    10.01,
+    12.4,
+    13.82,
+    19.04,
+    25.7,
+    27.14
+   ],
+   "edited": true
+  },
+  {
+   "id": "midnight-tale",
+   "title": "Midnight Tale",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "calming, relaxed (guitar, lute)",
+   "licence": "CC BY 4.0",
+   "file": "music/midnight-tale.mp3",
+   "moods": [
+    "calm"
+   ],
+   "bpm": 73,
+   "seconds": 59.9,
+   "beats": [
+    4.11,
+    10.69,
+    13.15,
+    16.43,
+    19.73,
+    23.02,
+    26.3,
+    27.95
+   ],
+   "edited": true
+  },
+  {
+   "id": "americana",
+   "title": "Americana",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "epic, uplifting (cellos, bass clarinet, alto flute, english horn, clarinet, french horns, trombones, tubas, percussion, celesta, violins, basses)",
+   "licence": "CC BY 4.0",
+   "file": "music/americana.mp3",
+   "moods": [
+    "grand"
+   ],
+   "bpm": 104,
+   "seconds": 60.0,
+   "beats": [
+    8.0,
+    9.0,
+    11.0,
+    13.0,
+    16.5,
+    17.5,
+    19.0,
+    22.0
+   ],
+   "edited": true
+  },
+  {
+   "id": "on-the-shore",
+   "title": "On the Shore",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "calming, mystical, somber (strings, glockenspiel, timpani, flute)",
+   "licence": "CC BY 4.0",
+   "file": "music/on-the-shore.mp3",
+   "moods": [
+    "grand",
+    "warm"
+   ],
+   "bpm": 82,
+   "seconds": 60.0,
+   "beats": [
+    9.0,
+    11.0,
+    12.0,
+    17.5,
+    22.5,
+    24.0,
+    28.5,
+    29.5
+   ],
+   "edited": true
+  },
+  {
+   "id": "newer-wave",
+   "title": "Newer Wave",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "grooving, bright, uplifting (synths, drums)",
+   "licence": "CC BY 4.0",
+   "file": "music/newer-wave.mp3",
+   "moods": [
+    "upbeat"
+   ],
+   "bpm": 110,
+   "seconds": 60.0,
+   "beats": [
+    4.33,
+    8.71,
+    13.06,
+    15.24,
+    17.43,
+    19.61,
+    28.34
+   ],
+   "edited": true
+  },
+  {
+   "id": "getting-it-done",
+   "title": "Getting it Done",
+   "artist": "Kevin MacLeod",
+   "source": "incompetech.com",
+   "feel": "bright, grooving, relaxed (synths, drums)",
+   "licence": "CC BY 4.0",
+   "file": "music/getting-it-done.mp3",
+   "moods": [
+    "upbeat"
+   ],
+   "bpm": 135,
+   "seconds": 60.0,
+   "beats": [
+    6.71,
+    13.38,
+    15.6,
+    17.38,
+    19.14,
+    22.7,
+    24.48,
+    29.82
+   ],
+   "edited": true
+  }
+ ]
+}

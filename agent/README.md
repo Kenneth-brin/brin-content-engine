@@ -36,5 +36,5 @@ from a path without spaces (for example `subst R: <repo>`), as for the render te
 
 - Holidays: 9.6 min, $2.18, 56 turns; render QA clean; the review caught two truths (a time offered on the owner's own
   appointment, "held until you're back"), which the kit and CLEAN.md now prevent.
-- Music: brag's "Happy Beats / Business Moves Vol. 11" by Sascha Ende, CC BY 4.0: every post using it carries
-  "Music: Sascha Ende, ende.app (CC BY 4.0)".
+- Music: agent/music/library.json lists the tracks by mood; code picks one, and writes its credit into the captions
+  (engine/content/music.py). Add one with agent/music/add.py.
