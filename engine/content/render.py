@@ -8,7 +8,9 @@ For one piece, in a fresh work folder:
      warning the template has not been reviewed for (text that no longer
      fits or leaves the safe area);
   3. `hyperframes render` with the same values as a strict variables file;
-  4. ffprobe: the poster's and the template's numbers (size, codecs, length,
+  4. ffmpeg raises the sound to how loud social videos are (the picture is not touched; if this fails, the video stays
+     as it was);
+  5. ffprobe: the poster's and the template's numbers (size, codecs, length,
      sound).
 
 A crash or a timeout is a RenderError (worth one more try); problems found
@@ -42,6 +44,12 @@ CHECK_TIMEOUT_S = 10 * 60
 # right rail is not ours, so its zone (which pushed every reel 60 px left of centre) is not checked.
 SAFE_ZONE = "reels"
 PROBE_TIMEOUT_S = 60
+SOUND_TIMEOUT_S = 3 * 60
+# The mix leaves room for a voice, so finished reels came out near -22 LUFS, far quieter than what plays around them.
+LOUD = -14.0  # LUFS, the usual level on social platforms
+PEAK = -1.5  # dBFS: no moment goes above this
+SQUEEZE = 7.0  # dB: how far the loudest moments may be pressed down to get there; a reel with sharp sounds stays a little quieter
+SILENT = -50.0  # LUFS: nothing worth raising, only noise
 # What a template folder holds that a render needs; previews, renders and caches stay behind.
 COPIED = ("index.html", "hyperframes.json", "meta.json", "package.json", "assets")
 # The CLI quietly: no usage reports, no update checks, no installs at render time.
@@ -269,6 +277,8 @@ class HyperframesRenderer:
             if rendered.returncode != 0 or not out.is_file():
                 raise RenderError(f"The render failed (exit {rendered.returncode}):\n"
                                   f"{_tail(rendered.stderr or rendered.stdout)}")
+            if said := self._louder(project, out, work):
+                notes.append(said)
         return self._probed(template, project, out, notes)
 
     def slides(self, template: Template, out: Path, work: Path) -> list[Rendered]:
@@ -293,6 +303,41 @@ class HyperframesRenderer:
         if trouble := check_could_not_run(report):
             raise RenderError(f"The check could not run its browser: {trouble}")
         return check_problems(report, template)
+
+    def _louder(self, project: Path, out: Path, work: Path) -> str:
+        """Raise the finished video's sound to LOUD, the picture copied as it is. Says what it did, for the piece's notes.
+        Never a reason to lose a post: when anything goes wrong, the video is left as it was."""
+        try:
+            level, peak = self._loudness(project, out)
+            if level <= SILENT:
+                return "The sound was left as it is: the video is silent."
+            gain = min(LOUD - level, PEAK + SQUEEZE - peak)
+            if abs(gain) < 1:
+                return ""
+            louder = work / "louder.mp4"
+            # Limited at four times the rate, where peaks between two samples show; 0.3 dB under PEAK, as AAC adds a little.
+            sound = (f"volume={gain:.2f}dB,aresample=192000,alimiter=limit={10 ** ((PEAK - 0.3) / 20):.3f}:level=false:attack=5:release=80,"
+                     "aresample=48000")
+            made = _run([*command_line(self.ffmpeg), "-v", "error", "-y", "-i", str(out), "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
+                         "-af", sound, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(louder)],
+                        project, SOUND_TIMEOUT_S, self.extra_env)
+            if made.returncode != 0 or not louder.is_file() or not louder.stat().st_size:
+                raise RenderError(_tail(made.stderr, 2) or f"exit {made.returncode}")
+            now, _ = self._loudness(project, louder)
+            shutil.move(louder, out)
+            return f"Sound raised from {level:.1f} to {now:.1f} LUFS." if gain > 0 else f"Sound lowered from {level:.1f} to {now:.1f} LUFS."
+        except (RenderError, OSError) as exc:
+            return f"The sound was left as it is: {exc}"
+
+    def _loudness(self, project: Path, video: Path) -> tuple[float, float]:
+        """How loud a video is (LUFS) and its highest peak (dBFS)."""
+        heard = _run([*command_line(self.ffmpeg), "-hide_banner", "-nostats", "-i", str(video), "-map", "0:a:0", "-af",
+                      "ebur128=peak=true", "-f", "null", "-"], project, SOUND_TIMEOUT_S, self.extra_env)
+        level = re.findall(r"^\s*I:\s*(-?[\d.]+|-inf) LUFS", heard.stderr or "", re.M)
+        peak = re.findall(r"^\s*Peak:\s*(-?[\d.]+|-inf) dBFS", heard.stderr or "", re.M)
+        if heard.returncode != 0 or not level or not peak:
+            raise RenderError("its loudness could not be measured")
+        return float(level[-1]), float(peak[-1])
 
     def _probed(self, template: Template, project: Path, out: Path, notes: list[str]) -> Rendered:
         probed = _run([*command_line(self.ffprobe), "-v", "error", "-show_entries",

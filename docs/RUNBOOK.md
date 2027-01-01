@@ -119,6 +119,9 @@ that mood the last four posts did not use, then writes its credit into the capti
 --source. Use only music licensed CC BY 4.0, listen to it first, then commit the new file and library.json. To drop a track,
 delete its entry.
 
+**How loud a reel is:** after the render, code raises the sound to about -14 LUFS, the usual level on social platforms, and
+leaves the picture alone. The piece's notes say from what to what. If that step fails, the reel goes out at its old level.
+
 To change the taste, edit words, not code: agent/director/DIRECTOR.md (ideas), STORYBOARD.md (plans), NARRATION.md (the
 narrator), styles/*.md (looks),
 agent/skills/brin-reel-style/SKILL.md (what is always Brin).

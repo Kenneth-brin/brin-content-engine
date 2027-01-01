@@ -5,6 +5,7 @@
                               or sleeps FAKE_RENDER_SLEEP seconds first
     snapshot . --at T --no-end --output DIR --json   writes DIR/frame-00.png (one a time in T) and prints where (FAKE_SNAPSHOT_FAIL: fails)
     -v error -y -i IN ... OUT   (as ffmpeg) writes OUT
+    -hide_banner ... -i IN ...  (as ffmpeg) says how loud IN is: FAKE_LOUDNESS ("level peak"), or -22.4 -4.0; a raised one -14.1 -1.5
     -v error ...      (as ffprobe) prints FAKE_PROBE, or a probe: a 1080x1350 JPEG for a .jpg, else a 1080x1920
                       h264 + aac video of FAKE_DURATION seconds
 
@@ -53,8 +54,14 @@ elif args[:1] == ["snapshot"]:
     if os.environ.get("FAKE_SNAPSHOT_FAIL") == "late":  # a picture written, then a crash: not to be trusted
         print("Chrome crashed after the capture", file=sys.stderr)
         sys.exit(4)
+elif args[:1] == ["-hide_banner"]:
+    raised = "louder" in args[args.index("-i") + 1]
+    level, peak = ("-14.1 -1.5" if raised else os.environ.get("FAKE_LOUDNESS") or "-22.4 -4.0").split()
+    print(f"  Integrated loudness:\n    I:         {level} LUFS\n  True peak:\n    Peak:       {peak} dBFS", file=sys.stderr)
 elif args[:3] == ["-v", "error", "-y"]:
     if os.environ.get("FAKE_FFMPEG_FAIL"):
+        if os.environ["FAKE_FFMPEG_FAIL"] == "partial":  # crashed after writing part of the file
+            Path(args[-1]).write_bytes(b"half a file")
         print("Invalid data found when processing input", file=sys.stderr)
         sys.exit(5)
     Path(args[-1]).write_bytes(b"not really a jpg " * 48)

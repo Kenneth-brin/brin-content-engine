@@ -160,6 +160,8 @@ def _render_test(settings: Settings, out: str | None) -> int:
                 continue
             for note in result.notes:
                 print(f"{template.id}: note: {note}")
+                if note.startswith("The sound was left as it is"):  # a post survives this; the server's image must not need to
+                    result.problems.append("its sound could not be raised")
             for problem in result.problems:
                 print(f"{template.id}: PROBLEM: {problem}")
             failed += bool(result.problems)

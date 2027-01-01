@@ -4,6 +4,7 @@ except in the opt-in real render test (RUN_RENDER_TESTS=1), and in CI's image jo
 import json
 import os
 import re
+import shutil
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -100,7 +101,7 @@ def fake_env(tmp_path, monkeypatch):
     log = tmp_path / "calls.jsonl"
     monkeypatch.setenv("FAKE_LOG", str(log))
     for name in ("FAKE_CHECK", "FAKE_RENDER_FAIL", "FAKE_RENDER_SLEEP", "FAKE_PROBE", "FAKE_DURATION", "FAKE_SNAPSHOT_FAIL",
-                 "FAKE_FFMPEG_FAIL"):
+                 "FAKE_FFMPEG_FAIL", "FAKE_LOUDNESS"):
         monkeypatch.delenv(name, raising=False)
     return lambda: [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
 
@@ -108,7 +109,62 @@ def fake_env(tmp_path, monkeypatch):
 def renderer():
     # The stand-in's switches are passed on purpose: nothing else from the environment reaches the CLI.
     switches = {k: v for k, v in os.environ.items() if k.startswith("FAKE_")}
-    return HyperframesRenderer(command=FAKE_CLI, workers=3, ffprobe=FAKE_CLI, extra_env=switches)
+    return HyperframesRenderer(command=FAKE_CLI, workers=3, ffprobe=FAKE_CLI, ffmpeg=FAKE_CLI, extra_env=switches)
+
+
+def test_a_quiet_reel_is_raised_and_its_picture_is_not_touched(tmp_path, fake_env):
+    out = tmp_path / "piece.mp4"
+    result = renderer()(THREE_THINGS, {}, out, tmp_path / "work")
+    _, _, heard, raised, again, _ = (c["args"] for c in fake_env())
+    assert heard[heard.index("-i") + 1] == str(out) and again[again.index("-i") + 1] == raised[-1]
+    assert raised[raised.index("-c:v") + 1] == "copy" and "volume=8.40dB," in raised[raised.index("-af") + 1]  # -22.4 to -14
+    assert "Sound raised from -22.4 to -14.1 LUFS." in result.notes
+    assert out.read_bytes().startswith(b"not really a jpg") and result.sha256 == rd.sha256(out)  # the raised one is posted
+    assert not (tmp_path / "work" / "louder.mp4").exists()
+
+
+@pytest.mark.parametrize("loudness,wanted", [
+    ("-22.6 -1.5", "volume=7.00dB,"),  # sharp sounds: pressed down 7 dB at most, so it stays a little quieter
+    ("-9.0 -0.1", "volume=-5.00dB,"),  # too loud is put right too
+    ("-14.6 -3.0", None), ("-70.0 -60.0", None), ("-inf -inf", None), ("quiet please", None)])
+def test_how_far_a_reel_is_raised(tmp_path, fake_env, monkeypatch, loudness, wanted):
+    monkeypatch.setenv("FAKE_LOUDNESS", loudness)
+    out = tmp_path / "piece.mp4"
+    result = renderer()(THREE_THINGS, {}, out, tmp_path / "work")
+    raised = [c["args"][c["args"].index("-af") + 1] for c in fake_env() if "-af" in c["args"] and "-c:v" in c["args"]]
+    assert result.problems == [] and out.is_file()
+    assert raised[0].startswith(wanted) if wanted else raised == []
+
+
+@pytest.mark.parametrize("how", ["1", "partial"])
+def test_a_reel_is_kept_as_it_was_when_its_sound_cannot_be_raised(tmp_path, fake_env, monkeypatch, how):
+    monkeypatch.setenv("FAKE_FFMPEG_FAIL", how)
+    out = tmp_path / "piece.mp4"
+    result = renderer()(THREE_THINGS, {}, out, tmp_path / "work")
+    assert result.problems == [] and out.read_bytes().startswith(b"not really a video")
+    assert any(n.startswith("The sound was left as it is: Invalid data") for n in result.notes)
+    gone = HyperframesRenderer(command=FAKE_CLI, ffprobe=FAKE_CLI, ffmpeg="no-such-ffmpeg", extra_env=renderer().extra_env)
+    result = gone(THREE_THINGS, {}, tmp_path / "b.mp4", tmp_path / "work-b")
+    assert result.problems == [] and any("Could not run no-such-ffmpeg" in n for n in result.notes)
+
+
+@pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="CI's test machine has no ffmpeg")
+def test_a_real_video_comes_out_loud_with_the_same_frames(tmp_path):
+    import subprocess
+
+    out = tmp_path / "quiet.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x568:rate=30:duration=6", "-f", "lavfi", "-i",
+                    "sine=frequency=330:duration=6", "-af", "volume=-6dB", "-pix_fmt", "yuv420p", "-c:a", "aac", str(out)], check=True)
+
+    def frames():
+        return subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-map", "0:v:0", "-f", "framemd5", "-"], check=True,
+                              capture_output=True, text=True).stdout
+
+    real, before = HyperframesRenderer(), frames()
+    assert real._loudness(tmp_path, out)[0] < -20
+    assert real._louder(tmp_path, out, tmp_path).startswith("Sound raised from -2")
+    level, peak = real._loudness(tmp_path, out)
+    assert -15 < level < -13 and peak < -1 and frames() == before
 
 
 def test_a_render_runs_check_render_and_probe_on_the_copy(tmp_path, fake_env, monkeypatch):
@@ -117,7 +173,7 @@ def test_a_render_runs_check_render_and_probe_on_the_copy(tmp_path, fake_env, mo
     out = tmp_path / "out" / "piece-1.mp4"
     result = renderer()(THREE_THINGS, {"q1": "Is Botox safe while I'm pregnant?"}, out, tmp_path / "work")
     assert result.problems == [] and out.is_file() and result.sha256 == rd.sha256(out)
-    check, render, probe = fake_env()
+    check, render, *sound, probe = fake_env()
     project = str((tmp_path / "work" / "project").resolve())
     # the platforms we post to: Instagram and Facebook reels (not TikTok, whose rail pushed reels off centre)
     assert check["args"] == ["check", ".", "--json", "--safe-zone=reels"] and Path(check["cwd"]).resolve() == Path(project)
@@ -127,8 +183,8 @@ def test_a_render_runs_check_render_and_probe_on_the_copy(tmp_path, fake_env, mo
     assert render["args"][render["args"].index("--variables-file") + 1] == str(tmp_path / "work" / "variables.json")
     assert render["args"][render["args"].index("--workers") + 1] == "3"
     assert probe["args"][:2] == ["-v", "error"] and probe["args"][-1] == str(out)
-    assert all(call["telemetry_off"] for call in (check, render, probe))  # no usage reports from the server
-    assert all(call["secrets"] == [] for call in (check, render, probe))  # no keys or database address for npm code
+    assert all(call["telemetry_off"] for call in (check, render, *sound, probe))  # no usage reports from the server
+    assert all(call["secrets"] == [] for call in (check, render, *sound, probe))  # no keys or database address for npm code
 
 
 def test_a_relative_output_path_lands_where_it_was_asked(tmp_path, fake_env, monkeypatch):
@@ -583,6 +639,8 @@ def _smooth(monkeypatch, tmp_path, fps, slow):
                 raise r.RenderTimeout("too slow")
             Path(command[command.index("--output") + 1]).write_bytes(b"video")
             return r.subprocess.CompletedProcess(command, 0, "", "")
+        if "null" in command:
+            return r.subprocess.CompletedProcess(command, 0, "", "  I: -14.0 LUFS\n  Peak: -2.0 dBFS")
         return r.subprocess.CompletedProcess(command, 0, j.dumps({"format": {"duration": "20", "size": "5"}, "streams": []}), "")
 
     monkeypatch.setattr(r, "_run", run)
@@ -607,3 +665,15 @@ def test_a_fast_enough_film_keeps_60_and_a_slow_30_fps_one_still_fails(monkeypat
     with pytest.raises(RenderTimeout):
         go()
     assert ran == [(False, 25 * 60)]
+
+
+@pytest.mark.parametrize("fails,code", [(False, 0), (True, 1)])
+def test_the_servers_image_must_be_able_to_raise_the_sound(monkeypatch, fails, code):
+    from engine import __main__ as cli
+
+    if fails:
+        monkeypatch.setenv("FAKE_FFMPEG_FAIL", "1")
+    monkeypatch.setattr("engine.content.templates.TEMPLATES", {THREE_THINGS.id: THREE_THINGS})
+    monkeypatch.setattr("engine.content.storyboards.CATALOG", {})
+    monkeypatch.setattr(rd, "HyperframesRenderer", lambda *a: renderer())
+    assert cli._render_test(Settings.from_env({}), None) == code

@@ -155,12 +155,16 @@ best one. If anything fails, the storyboard finds its own opening as before. Abo
 piece's notes ([opening]). On four saved ideas a new opening beat the idea's own three times. No reel has been filmed with it
 yet. Showing the end first was tried and dropped: it came last or near last each time.
 
-Music and narration (1 Jan 2027, branch music-and-narration; marketing: narration "would be so game changer", different bgm
+Music and narration (1 Jan 2027, merged as #34; marketing: narration "would be so game changer", different bgm
 "a vital part"): engine/content/music.py and agent/music/. Seven moods. The storyboard names one, code picks a track that rested
 for four reels (a near mood before a repeat), the builder gets only that track and MUSIC.md. After the build, code adds the
 music if it was left out and lowers it to 0.14 under a narrator; read_captions writes the credit of whatever track the page
 plays. The piece's script JSON keeps "music" and "narrated", so the director sees what the last reels sounded like. With
 BRAG_VOICE_ENABLED=1 the ideas step may write narrated ideas too, about half of the reels.
+
+Loudness (1 Jan 2027, branch louder-reels): finished reels measured about -22 LUFS because the mix leaves room for a voice.
+render.py (_louder) measures the rendered video and raises it to -14, peaks pressed down 7 dB at most, video stream copied.
+It never fails a post; the piece's notes say what it did. Needs only ffmpeg, no AI cost.
 
 Next, in order:
 1. Watch the first reel or image after the resume. It may be the first the server makes with the director and the new fixer.
