@@ -70,4 +70,4 @@ reels. Follow them while you build; then look for each one in your frames before
     any filler (placeholder bars, decorative symbols, rings, faded cards that say nothing): delete it.
 21. Then `snapshot --at` each headline's settled moment and the last frame. Fix, check again, look again.
 22. Read your captions against the rules once more (a scroll-stopping first line from the reel's story; at most one
-    quote, word for word; the link; the music credit), and look again for any name next to a caller or client.
+    quote, word for word; the link), and look again for any name next to a caller or client.

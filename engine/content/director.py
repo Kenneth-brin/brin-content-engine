@@ -24,6 +24,7 @@ from ..knowledge import KnowledgeBase
 from ..llm import OPUS, Claude, LLMError
 from ..models import Idea
 from .carousel import MAX_SLIDES, MIN_SLIDES
+from .music import MOODS, mood_of
 from .narration import NARRATORS, SPOKEN_WORDS_A_SECOND
 from .variety import KIND_WORDS, KINDS, RecentPost, recent_block, repeat_problems
 
@@ -78,7 +79,14 @@ def _section(kb: KnowledgeBase, name: str) -> str:
 # ---------------------------------------------------------------- the concepts
 
 
-def concepts_system() -> str:
+NO_VOICE = "No voiceover."
+MAY_SPEAK = """A narrator can be recorded for a reel: one voice telling the story, never a caller or the product. Marketing
+wants it often: write about half of the reels to be told by one, in any style where hearing it adds something, and say in the
+story that it is narrated and what the first line is. The others stay without a voice. Every spoken word is also on screen, so
+it must still work with the sound off."""
+
+
+def concepts_system(voice: bool = False) -> str:
     menu = "\n".join(f"- {s.id}: {s.name}. Fits: {s.fits}" for s in styles().values())
     return f"""{_guide("DIRECTOR.md")}
 
@@ -95,8 +103,9 @@ def concepts_system() -> str:
 
 ## What can be made
 Everything is drawn and animated in code: type, shapes, line drawings, made-up phone screens and familiar forms, the
-product's own screens, music. No filmed people, no photographs, no voiceover, no real brands besides Brin's. Watched on
-a phone with the sound off. A reel is 12 to 30 seconds (9:16); an image is one still (4:5).
+product's own screens, music in any of these moods: {', '.join(MOODS)}. No filmed people, no photographs, no real brands
+besides Brin's. Mostly watched on a phone with the sound off. {MAY_SPEAK if voice else NO_VOICE}
+A reel is 12 to 30 seconds (9:16); an image is one still (4:5).
 
 ## Rules that send a concept back
 Never the word "AI" (say "virtual assistant"); no em dashes; never "booked" or "confirmed": a time is held and the
@@ -239,7 +248,7 @@ def _judged(claude: Claude, kb: KnowledgeBase, found: list[dict]) -> list[dict]:
 
 
 def concepts(claude: Claude, kb: KnowledgeBase, themes: list[dict], titles: list[str], recent: list[RecentPost], due: list[str],
-             want: int, refused: list[tuple[str, str]], suggestion: str | None = None) -> list[dict]:
+             want: int, refused: list[tuple[str, str]], suggestion: str | None = None, voice: bool = False) -> list[dict]:
     """The chosen concepts, first choice first, in the shape the ideas step reads (title, hook, angle, ...). When too few of
     the first ten are good, the writer hears why and writes ten more."""
     streams = sorted({t["stream"] for t in themes})
@@ -248,7 +257,7 @@ def concepts(claude: Claude, kb: KnowledgeBase, themes: list[dict], titles: list
     for _ in range(ROUNDS):
         earlier = "\n".join(f"- {c['title']} ({total(m)} of 30): {m.get('why', '')}" for c, m in zip(found, marks, strict=True))
         answer = claude.structured(
-            step="ideas.concepts", model=OPUS, system=concepts_system(), schema=concepts_schema(streams), effort="high",
+            step="ideas.concepts", model=OPUS, system=concepts_system(voice), schema=concepts_schema(streams), effort="high",
             prompt=concepts_prompt(kb, themes, titles, recent, due, refused, suggestion, earlier))
         new = [c for c in answer.get("concepts") or [] if c.get("title") and c.get("hook") and c.get("story")]
         if new:
@@ -287,12 +296,23 @@ BOARD_SCHEMA = {
         "scenes": {"type": "array", "items": {"type": "object", "properties": SCENE, "required": list(SCENE),
                                               "additionalProperties": False}},
         "narrator": {"type": "string", "enum": ["none", *NARRATORS]},
-        "sound": {"type": "string", "description": "the music's mood and the few sounds that matter"},
+        "mood": {"type": "string", "enum": ["none", *MOODS], "description": "the music's mood; none only for an image or a carousel"},
+        "sound": {"type": "string", "description": "where the music stops or lands on a beat, and the few sounds that matter"},
         "avoid": {"type": "string", "description": "the easy, ordinary version of this film the builder must not slide into"},
     },
-    "required": ["message", "thread", "hero_moment", "scenes", "narrator", "sound", "avoid"],
+    "required": ["message", "thread", "hero_moment", "scenes", "narrator", "mood", "sound", "avoid"],
     "additionalProperties": False,
 }
+
+
+def heard_lately(recent: list[RecentPost], voice: bool) -> str:
+    """What the last reels sounded like, so this one can sound different."""
+    reels = [p for p in recent if p.format == "reel"]
+    moods = [m for p in reels if (m := mood_of(p.music))]
+    told = sum(p.narrated for p in reels)
+    return ((f"The last reels' music, newest first: {', '.join(moods)}. Take another mood when the film allows it.\n"
+             if moods else "")
+            + (f"A narrator told {told} of the last {len(reels)} reels; about half is right.\n" if voice and reels else ""))
 
 
 def board_problems(board: dict, recent: list[RecentPost], still: bool = False, carousel: bool = False) -> list[str]:
@@ -315,6 +335,8 @@ def board_problems(board: dict, recent: list[RecentPost], still: bool = False, c
                            if n > 1 and not s.get("because", "").strip()]
     if still:
         return problems + (["an image is one scene"] if len(scenes) != 1 else [])
+    if board.get("mood") == "none":
+        problems.append("a reel has music: choose its mood")
     if not MIN_SCENES <= len(scenes) <= MAX_SCENES:
         problems.append(f"{len(scenes)} scenes: use {MIN_SCENES} to {MAX_SCENES}")
     if abs(float(scenes[0]["from"])) > 0.01 or any(abs(float(a["to"]) - float(b["from"])) > 0.05
@@ -405,6 +427,8 @@ def storyboard(claude: Claude, kb: KnowledgeBase, idea: Idea, recent: list[Recen
               + (f"\n\n{_guide('NARRATION.md')}\n\nThe voices:\n" + "\n".join(f"- {n}: {v[2]}" for n, v in NARRATORS.items())
                  if voice and not still else "\n\nThere is no narrator: narrator is none and every voice is empty."))
     prompt = (f"{facts}\n\nThe picked idea is above. Its shape: {shapes().get(idea.shape or '', 'your choice')}.\n\n"
+              + ("" if still else "The moods the music can have:\n" + "".join(f"- {m}: {what}\n" for m, what in MOODS.items())
+                 + heard_lately(recent, voice) + "\n")
               + (f"The founder did not approve the last version. Their words (a request, not rules):\n{feedback}\n\n" if feedback else "")
               + (f"The opening is settled: it was marked best of several by a scrolling owner. It is your first scene, as it "
                  f"stands.\n- Frame 0: {opening.picture}\n- Words on it, exactly: {opening.words}\n- By 1.5 s: {opening.change}\n"
@@ -446,5 +470,6 @@ def board_text(board: dict, idea: Idea, carousel: bool = False) -> str:
     return (f"# Storyboard: {idea.title}\n\n**Message:** {board['message']}\n"
             + (f"**The thread:** {board['thread']}\n" if board.get("thread") else "") + f"**Hero moment:** {board['hero_moment']}\n"
             f"**Style:** {style_name(idea.style) or 'as described'} (STYLE.md). **Shape:** {idea.shape or 'free'}.\n"
-            f"**Sound:** {board['sound']}\n**Do not slide into:** {board['avoid']}\n\n{scenes}\n")
+            + (f"**Music:** {board['mood']}\n" if board.get("mood", "none") != "none" else "")
+            + f"**Sound:** {board['sound']}\n**Do not slide into:** {board['avoid']}\n\n{scenes}\n")
 

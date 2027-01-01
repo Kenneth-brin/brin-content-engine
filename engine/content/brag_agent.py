@@ -36,7 +36,7 @@ from ..llm import OPUS, LLMError, Truncated
 from ..models import Idea
 from . import captions as cap
 from . import carousel as slides
-from . import clash, director, narration, openings
+from . import clash, director, music, narration, openings
 from .editor import ACCEPTED_WARNINGS, FACES, SENTENCES, UI_LABELS, _FORBIDDEN_JS, detail_problem, label_problem, said_problem
 from .lines import ACCEPTED_SHAPE, OFFER_SHAPE
 from .script import _idea_block, _lines_block, _pain_point_block, _product_facts, _section
@@ -54,7 +54,7 @@ HYPERFRAMES_SKILLS = ("hyperframes", "hyperframes-cli", "media-use")  # shipped 
 OPTIONAL_SKILLS = ("hyperframes-registry",)
 SKILLS = ("brag", "brin-reel-style", *HYPERFRAMES_SKILLS)
 CLI = "npx --yes hyperframes@0.10.22"
-MUSIC_CREDIT = "Music: Sascha Ende, ende.app (CC BY 4.0)"
+MUSIC_FILE = "MUSIC.md"  # the film's one track and how to use it, for the builder
 BOARD_FILE = "STORYBOARD.md"  # the director's plan, beside reel/, for the builder and for the watch test
 VOICE_FILE, VOICE_LINES = "VOICE.md", "voice.json"  # the narrator's lines, for the builder and for code
 RECENT_FILE = "recent.json"  # the recent posts, beside reel/, for the agent's own lock check
@@ -212,7 +212,7 @@ def give_voice(board: dict | None, folder: Path, cli: str) -> tuple[dict | None,
 
 def prepare(workspace: Path, kb: KnowledgeBase, idea: Idea, today: date, feedback: str | None = None,
             still: bool = False, recent: list[RecentPost] | None = None, board: dict | None = None,
-            voice: "Voice | None" = None, carousel: bool = False) -> dict[str, Path]:
+            voice: "Voice | None" = None, carousel: bool = False, track: "music.Track | None" = None) -> dict[str, Path]:
     if workspace.exists():
         shutil.rmtree(workspace)
     skills_dir = workspace / ".claude" / "skills"
@@ -232,8 +232,13 @@ def prepare(workspace: Path, kb: KnowledgeBase, idea: Idea, today: date, feedbac
         shutil.copy2(STYLE_SKILL / "carousel.html", workspace / "reel" / "index.html")
     if not still:  # the kit's assets, but an empty page: starting from the kit's scenes made every reel the kit's reel
         shutil.copy2(STYLE_SKILL / "blank.html", workspace / "reel" / "index.html")
-        for track in (sources["brag"] / "assets" / "music").glob("*.mp3"):  # all of them, so reels do not share one
-            shutil.copy2(track, workspace / "reel" / "assets" / "music" / track.name)
+        beds = workspace / "reel" / "assets" / "music"
+        for old in beds.glob("*.mp3"):  # the kit's own: every reel would sound like the kit
+            old.unlink()
+        if track:
+            beds.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(track.path, beds / track.path.name)
+            (workspace / MUSIC_FILE).write_text(music.sheet(track, voice is not None), encoding="utf-8")
     (workspace / "BRIEF.md").write_text(brief(kb, idea, today, feedback, recent), encoding="utf-8")
     if board:
         (workspace / BOARD_FILE).write_text(director.board_text(board, idea, carousel), encoding="utf-8")
@@ -317,9 +322,9 @@ it yourself. Read BRIEF.md (its kind and its recent posts), the skill's "The thr
 and the pattern reel (patterns/) show how pieces are built cleanly: borrow a move or a card, never their story, their
 scenes or their order. Your project is reel/ (an empty page with the fonts, the palette and the moves). Format: vertical
 1080x1920, 60 fps (data-fps on the root), 15 to 32 s. When VOICE.md is there, a narrator has been
-recorded: put it in exactly as VOICE.md says; without it there is no voiceover. Before you stop, snapshot 0, 1 and 2 s
-(frame 0 is the cover on
-the grid) and run `python -m engine.content.brag_agent motion reel`: it drafts the film and says where nothing moves
+recorded: put it in exactly as VOICE.md says; without it there is no voiceover. MUSIC.md names the film's one track.
+Before you stop, snapshot 0, 1 and 2 s (frame 0 is the cover on the grid) and run
+`python -m engine.content.brag_agent motion reel`: it drafts the film and says where nothing moves
 and where things run into each other. Fix those; an overlap may stay only when it is the point of the shot.
 Work in this folder only. When reel/ passes `npx --yes hyperframes@0.10.22 check` with 0 errors and no layout warnings,
 and reel/captions.json and reel/NOTES.md are written, stop. Before you stop, run
@@ -614,7 +619,9 @@ def read_captions(reel: Path) -> dict[str, str]:
         data = json.loads((reel / "captions.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return {p: str(data.get(p, "")).strip() for p in cap.PLATFORMS}
+    page = reel / "index.html"
+    playing = page.read_text(encoding="utf-8") if page.is_file() else ""
+    return {p: music.credited(str(data.get(p, "")).strip(), playing) for p in cap.PLATFORMS}
 
 
 GLANCE_SYSTEM = """You are the owner of a small US med spa, scrolling Instagram between clients. An image from Brin
@@ -1013,7 +1020,9 @@ def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: dat
     recorded = workspace.with_name(workspace.name + "-voice")  # beside the workspace, which prepare() starts afresh
     on_log("recording the narrator")
     board, narrator = give_voice(board, recorded, cli)
-    prepare(workspace, kb, idea, today, feedback, still, recent, board, narrator, carousel)
+    lately = [p.music for p in recent or [] if p.format == "reel"]
+    track = None if still else music.choose((board or {}).get("mood", ""), lately, idea.title)
+    prepare(workspace, kb, idea, today, feedback, still, recent, board, narrator, carousel, track)
     shutil.rmtree(recorded, ignore_errors=True)
     # The session builds only: fixing inside it re-reads its whole conversation every turn ($2.76 for 5 turns).
     session = runner(workspace, AgentLimits(budget_usd=build_budget(ceiling), fix_rounds=0), env=env, model=OPUS,
@@ -1028,10 +1037,11 @@ def make_reel(claude, kb: KnowledgeBase, idea: Idea, workspace: Path, today: dat
         shutil.rmtree(workspace / extra, ignore_errors=True)
     reel = workspace / "reel"
     page = reel / "index.html"
-    used = page.read_text(encoding="utf-8") if page.is_file() else ""
-    for track in (reel / "assets" / "music").glob("*.mp3"):  # only the track it chose is kept
-        if track.name not in used:
-            track.unlink()
+    if track and page.is_file():
+        built = page.read_text(encoding="utf-8")
+        if (heard := music.settle(built, track, narrator is not None)) != built:
+            page.write_text(heard, encoding="utf-8")
+        notes.insert(1, f"[music] {track.title} ({', '.join(track.moods)})")
     if session.hit_ceiling or session.is_error:
         why = "it reached its spending limit" if session.hit_ceiling else (session.subtype or "the agent stopped")
         return ReelOutcome("failed", cost_usd=session.cost_usd, notes=notes,
@@ -1262,6 +1272,13 @@ def missing_pieces() -> list[str]:
     sources = skill_sources()
     missing += [f"the {name} skill" for name in SKILLS if name not in sources]
     return missing
+
+
+def heard(made: ReelOutcome) -> dict:
+    """What a finished post sounds like, for the memory of recent posts."""
+    page = made.folder / "index.html"
+    track = music.used(page.read_text(encoding="utf-8")) if page.is_file() else None
+    return {"music": track.id if track else "", "narrated": any(n.startswith("[narrator]") for n in made.notes)}
 
 
 def shown_texts(folder: Path) -> list[str]:

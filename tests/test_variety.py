@@ -58,6 +58,11 @@ def test_recent_posts_are_what_people_saw_newest_first(session):
     remade = session.query(Piece).filter(Piece.script.contains("Hello.")).one()
     assert [p.title for p in recent_posts(session, but_piece=remade.id)] == ["Post 1"]
     assert load(dump(posts)) == posts
+    assert [(p.music, p.narrated) for p in posts] == [("", False), ("", False)]  # made before this was kept
+    remade.script = json.dumps({"shown": ["Hello."], "music": "happy-beats-9", "narrated": True})
+    session.commit()
+    assert [(p.music, p.narrated) for p in recent_posts(session)] == [("happy-beats-9", True), ("", False)]
+    assert "upbeat music, told by a narrator" in recent_block(recent_posts(session))
 
 
 def test_the_director_hears_what_the_founder_made_of_each_post(session):
@@ -99,7 +104,7 @@ def test_a_recent_line_or_product_sentence_is_refused():
 def test_the_first_idea_is_the_kind_most_overdue_and_the_directors_choices_are_kept(services, session):
     import dataclasses
 
-    services.settings = dataclasses.replace(services.settings, brag_enabled=True)
+    services.settings = dataclasses.replace(services.settings, brag_enabled=True, brag_voice=True)
     _post(session, 1, "selling")
     offered = [fc.concept("A", "selling", "product-demo"), fc.concept("B", "educational", "blueprint"),
                fc.concept("C", "creative", "parody")]
@@ -112,6 +117,7 @@ def test_the_first_idea_is_the_kind_most_overdue_and_the_directors_choices_are_k
     asked = fake.calls[0]
     prompt = asked["messages"][0]["content"]
     assert "Kinds needed most, in order: creative (Super creative)" in prompt and "Post 1 (Selling, reel)" in prompt
+    assert "A narrator can be recorded" in asked["system"]  # marketing, 1 Jan 2027: half the reels, once it can speak
     assert "template" not in asked["system"].lower()  # 29 Dec 2026: ideas were still cut to the old templates
 
     fake = fc.FakeClient(concepts=lambda k: fc.answer({"truths": [], "concepts": offered}), review=fc.review_pass_all)
